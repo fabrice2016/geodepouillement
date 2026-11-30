@@ -23,6 +23,8 @@ import { ChampInput, Releves, condOk } from './RawPage'
 import { PAL, SpecChart, type Handle, type Spec } from './SpecChart'
 import { applyBorne, qcItems } from './pressio'
 import { confirm } from '@/components/confirm'
+import { SEUIL_DEF, seuilCls, seuilGet } from './seuils'
+import { SeuilsDialog } from './SeuilsDialog'
 
 const M = () => engine.METHODES.pressio
 const fx = (v: number | null | undefined, d = 2) => (ok(v) ? (v as number).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—')
@@ -289,10 +291,12 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   const setPage = useUI((s) => s.setPage)
   const sd = project.sondages.find((s) => s.id === sdId)
   const spt = kind === 'spt'
+  const seuils = useUI((st) => st.seuils)
+  const [seuilOpen, setSeuilOpen] = React.useState(false)
   const L = depOf(project).essais.filter((x) => x.sd === sdId && x.key === kind).map((x) => { const R = computeEssai(project, x); if (spt && ok(R.out.N)) { const n60 = engine.n60Of(x, R.out.N); R.out = { ...R.out, N60: ok(n60) ? n60 : R.out.N } } return { e: x, R } }).filter((o) => (spt ? ok(o.R.out.N) : ok(o.R.out.EM) || ok(o.R.out.Pl)))
   const K1 = spt ? 'N' : 'EM', K2 = spt ? 'N60' : 'Pl', F2 = spt ? 1 : 10
   if (!sd || !L.length) return null
-  const W = 330, H = 340, ml = 34, mr = 12, mt = 26, mb = 24
+  const W = spt ? 330 : 430, H = 340, ml = 34, mr = spt ? 12 : 104, mt = 26, mb = 24
   const zs = L.map((o) => o.e.z)
   const z0 = Math.max(0, Math.floor(Math.min(...zs) - 1)), z1 = Math.ceil(Math.max(Math.max(...zs) + 1, ...sd.strata.map((q) => q.base)))
   const vm = Math.max(1, ...L.map((o) => Math.max((o.R.out[K1] as number) || 0, ((o.R.out[K2] as number) || 0) * F2)))
@@ -317,9 +321,30 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
           {Array.from({ length: Math.floor((z1 - Math.ceil(z0 / 2) * 2) / 2) + 1 }, (_, i) => Math.ceil(z0 / 2) * 2 + i * 2).map((z) => <g key={z}><line x1={ml} x2={W - mr} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ml - 4} y={Y(z) + 3.5} textAnchor="end" fill="hsl(var(--muted-foreground))">{z}</text></g>)}
           {[0, 0.5, 1].map((t) => <g key={t}><line x1={X(t * xm)} x2={X(t * xm)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(t * xm)} y={H - mb + 13} textAnchor="middle" fill="hsl(var(--muted-foreground))">{fmtNum(t * xm, 0)}</text></g>)}
           {ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1 && <line x1={ml} x2={W - mr} y1={Y(sd.nappe)} y2={Y(sd.nappe)} stroke={PAL.c3} strokeDasharray="6 4" />}
+          {!spt && (() => {
+            const g = seuilGet(seuils, 'pressio')
+            const vf = (o: { e: Essai; R: RawResult }): number | null => { const q = o.R.out as Record<string, number>; return g.p === 'Pn' ? (ok(q.Pl) && ok(q.p0) ? q.Pl - q.p0 : null) : ok(q[g.p]) ? q[g.p] : null }
+            const Q = L.filter((o) => ok(vf(o))).sort((a, b) => a.e.z - b.e.z)
+            const lname = (z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top).find((q) => z >= q.top && z < q.base); return project.layers.find((l) => l.id === st?.layerId)?.name ?? '' }
+            const cls = seuilCls(g, Q.map(vf), lname)
+            const strs = [...sd.strata].sort((a, b) => a.top - b.top)
+            const si = (z: number) => { const k = strs.findIndex((q) => z >= q.top && z < q.base); return k < 0 ? strs.length - 1 : k }
+            const zs = Q.map((o) => o.e.z)
+            const bands = Q.map((o, i) => { let lo = i ? (zs[i - 1] + zs[i]) / 2 : zs[i], hi = i < Q.length - 1 ? (zs[i] + zs[i + 1]) / 2 : zs[i]; if (strs.length) { const k = si(zs[i]); if (i && si(zs[i - 1]) !== k) lo = strs[k].top; if (i < Q.length - 1 && si(zs[i + 1]) !== k) hi = strs[k].base; if (i === 0 || si(zs[i - 1]) !== k) lo = Math.min(lo, strs[k].top); if (i === Q.length - 1 || si(zs[i + 1]) !== k) hi = Math.max(hi, strs[k].base) } return { lo, hi, v: vf(o) as number } })
+            const x0 = W - 98, w = 94
+            return (
+              <g>
+                <text x={x0 + w / 2} y={11} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>Couches ({g.P.l})</text>
+                <text x={x0 + w / 2} y={22} textAnchor="middle" fontSize={9}>{g.guide ? 'guide ISO 22476' : 'seuils perso.'}</text>
+                {bands.map((b, i) => { const c = cls(b.v, { top: b.lo, base: b.hi }), ya = Y(Math.max(b.lo, z0)), yb = Y(Math.min(b.hi, z1)), h = yb - ya, dark = c[2] > 1 && c[0] / (c[2] - 1) > 0.45, tc = dark ? '#fff' : '#3a2e18', nm = String(c[1]).split(' : ').pop() as string; const a = [239, 227, 189], bb = [122, 82, 48], t = c[2] > 1 ? c[0] / (c[2] - 1) : 0, col = '#' + a.map((v, k) => Math.round(v + (bb[k] - v) * t).toString(16).padStart(2, '0')).join('')
+                  return h > 1 ? <g key={i}><title>{`${fmtNum(b.lo)} → ${fmtNum(b.hi)} m · ${c[1]} · ${fmtNum(b.v, g.P.d)} ${g.P.u}`}</title><rect x={x0} y={ya} width={w} height={h} fill={col} stroke="hsl(var(--card))" strokeWidth={1.5} />{h > 14 && <text x={x0 + w / 2} y={ya + h / 2 + (h > 28 ? -2 : 4)} textAnchor="middle" fontSize={10} fontWeight={700} style={{ fill: tc }}>{nm.length > 14 ? nm.slice(0, 13) + '…' : nm}</text>}{h > 28 && <text x={x0 + w / 2} y={ya + h / 2 + 10} textAnchor="middle" fontSize={9.5} style={{ fill: tc }}>{fmtNum(b.v, g.P.d)} {g.P.u}</text>}</g> : null })}
+              </g>
+            )
+          })()}
           {line(K1, 1, '#D96B27')}{line(K2, F2, '#2563eb', '2 3')}
         </svg>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils des couches</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+        {!spt && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}
       </div>
     </Wrap>
   )

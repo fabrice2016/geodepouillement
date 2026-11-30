@@ -9,10 +9,12 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { NumInput, Swatch } from '@/components/common'
 import { engine, type Essai, type RawResult } from '@/core/raw/api'
 import { ok } from '@/core/geocore'
-import { GD_FAM, GD_GRID, gdCls, gdFam } from '@/features/guide/guide'
 import { actions, useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { fmtNum } from '@/lib/utils'
+import { useUI } from '@/store/ui'
+import { SEUIL_DEF, seuilCls, seuilGet, type ClsFn, type SeuilPrefs } from './seuils'
+import { SeuilsDialog } from './SeuilsDialog'
 import type { Sondage } from '@/core/types'
 
 type Row = Record<string, number | null | boolean>
@@ -54,32 +56,27 @@ function segments(rows: Row[], f: (r: Row) => number | null, bounds: number[]): 
 }
 const isoCol = (i: number, n: number) => { const a = [239, 227, 189], b = [122, 82, 48], t = n > 1 ? i / (n - 1) : 0; return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('') }
 
-interface Strip { title: string; unit: string; dec: number; sub: string; f: (r: Row) => number | null; cls: (m: number, seg: { top: number; base: number }) => [number, string, number]; useBounds: boolean }
-function stripOf(kind: string, sd: Sondage | undefined, layerName: (z: number) => string): Strip | null {
-  if (kind === 'cpt' || kind === 'pdg') {
-    const dflt = kind === 'cpt' ? [1, 5, 15] : [2, 5, 10], names = kind === 'cpt' ? ['mou', 'moyen', 'ferme', 'très ferme'] : ['meuble', 'moyen', 'compact', 'très compact']
-    return {
-      title: `Couches (${kind === 'cpt' ? 'qc' : 'qd'})`, unit: 'MPa', dec: 1, sub: 'guide ISO 22476', f: (r) => num(kind === 'cpt' ? r.qc : r.qd), useBounds: true,
-      cls: (m, seg) => {
-        const z = (seg.top + seg.base) / 2, fam = kind === 'pdg' ? null : gdFam(layerName(z)), G = GD_GRID[kind === 'cpt' ? 'cpt' : 'dp']
-        const gr = kind === 'cpt' ? (fam === 'argile' ? G.argile : fam === 'sable' ? G.sable : null) : G.all
-        if (gr) { const c = gdCls(gr, m) as string; return [gr.n.indexOf(c), (kind === 'cpt' && fam ? GD_FAM[fam] + ' : ' : '') + c, gr.n.length] }
-        const i = m < dflt[0] ? 0 : m < dflt[1] ? 1 : m < dflt[2] ? 2 : 3
-        return [i, names[i], 4]
-      },
-    }
-  }
-  if (kind === 'forage') {
-    const t = [0.3, 0.5, 0.8], names = ['très décomprimé', 'décomprimé', 'compact', 'horizon dur']
-    return { title: 'Couches (Ir)', unit: '', dec: 2, sub: 'seuils provisoires', f: (r) => num(r.Ir), useBounds: false, cls: (m) => { const i = m < t[0] ? 0 : m < t[1] ? 1 : m < t[2] ? 2 : 3; return [i, names[i], 4] } }
-  }
-  void sd
-  return null
+interface Strip { title: string; unit: string; dec: number; sub: string; f: (r: Row) => number | null; cls: ClsFn; useBounds: boolean }
+const ROWF: Record<string, Record<string, (r: Row) => number | null>> = {
+  cpt: { qc: (r) => num(r.qc), fs: (r) => num(r.fs), u2: (r) => num(r.u2), rf: (r) => (ok(r.fs) && (r.qc as number) > 0 ? ((r.fs as number) / (r.qc as number)) * 100 : null) },
+  pdg: { qd: (r) => num(r.qd), nd: (r) => num(r.nd), cr: (r) => num(r.cr) },
+  forage: Object.fromEntries(['Ir', 'Es', 'Rdn', 'POn', 'CRn', 'CR', 'VIA', 'PO', 'PI', 'Id'].map((k) => [k, (r: Row) => num(r[k])])),
+}
+function stripOf(kind: string, rows: Row[], prefs: SeuilPrefs, layerName: (z: number) => string): Strip | null {
+  if (!SEUIL_DEF[kind] || !ROWF[kind]) return null
+  let g = seuilGet(prefs, kind)
+  let f = ROWF[kind][g.p]
+  // forage : sans Ir exploitable, on découpe sur CR (paramètre de repli de l'application d'origine)
+  if (kind === 'forage' && !rows.some((r) => ok(f(r)))) { g = seuilGet(prefs, kind, 'CR'); f = ROWF[kind].CR }
+  if (!f) return null
+  return { title: `Couches (${g.P.l})`, unit: g.P.u, dec: g.P.d, sub: g.guide ? 'guide ISO 22476' : 'seuils personnalisés', f, useBounds: g.guide, cls: seuilCls(g, rows.map(f), layerName) }
 }
 
 export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
   const project = useProject((s) => s.project)
   const sd = project.sondages.find((s) => s.id === e.sd)
+  const seuils = useUI((s) => s.seuils)
+  const [seuilOpen, setSeuilOpen] = React.useState(false)
   const kind = e.key
   const box = React.useRef<HTMLDivElement>(null)
   const [W, setW] = React.useState(800)
@@ -110,7 +107,7 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
 
   const zmaxD = Math.max(...rows.map((r) => r.z as number))
   const z0 = za ?? 0, z1 = zb !== null && zb > z0 ? zb : zmaxD
-  const strip = stripOf(kind, sd, layerName)
+  const strip = stripOf(kind, rows, seuils, layerName)
   const ml = 66, mr = 8 + (strip ? 108 : 0), mt = 50, mb = 10, n = T.length, gap = 10
   const tw = (W - ml - mr - gap * (n - 1)) / n
   const Y = (z: number) => mt + ((z - z0) / (z1 - z0 || 1)) * (H - mt - mb)
@@ -163,7 +160,7 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
           <span className="flex items-center gap-1.5"><b className="font-medium">Profondeur</b><NumInput className="h-8 w-16 border-input" value={za} placeholder="0" onCommit={setZa} /><span className="text-muted-foreground">→</span><NumInput className="h-8 w-16 border-input" value={zb} placeholder={fmtNum(zmaxD, 1)} onCommit={setZb} /><span className="text-xs text-muted-foreground">m</span></span>
           {T.map((t, i) => <span key={t.l} className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: COL[i % 5] }} /><span>{t.l} max</span><NumInput className="h-8 w-16 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></span>)}
-          <Button size="xs" variant="ghost" className="ml-auto" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Auto</Button>
+          <span className="ml-auto flex items-center gap-1">{SEUIL_DEF[kind] && <Button size="xs" variant="outline" onClick={() => setSeuilOpen(true)}>Seuils des couches</Button>}<Button size="xs" variant="ghost" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Auto</Button></span>
         </div>
         <div className="overflow-hidden rounded-xl border bg-card" style={{ cursor: pick ? 'crosshair' : undefined }}>
           <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={`Profil vertical : ${T.map((t) => t.l).join(', ')} en fonction de la profondeur`} style={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} onClick={onClickChart}>
@@ -235,6 +232,7 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
             })}
           </svg>
         </div>
+        {SEUIL_DEF[kind] && <SeuilsDialog kind={kind} open={seuilOpen} onOpenChange={setSeuilOpen} />}
         {pick && <p className="flex items-center gap-2 text-sm text-primary"><MousePointerClick className="h-4 w-4" />Cliquez sur le tracé à la profondeur où l’outil est à vide ({pick === 'd' ? 'début' : 'fin'} de forage).</p>}
       </div>
 
