@@ -1,4 +1,4 @@
-import { BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, Gauge, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
+import { Droplets, BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, Gauge, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
 import type { Page } from '@/store/ui'
 
 /**
@@ -26,6 +26,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
     items: [
       { page: 'bruts', label: 'Essais bruts', icon: FlaskConical, hint: 'Dépouillement des courbes, PV de laboratoire' },
       { page: 'mesures', label: 'Mesures', icon: Table2, hint: 'Valeurs retenues par sondage' },
+      { page: 'agress', label: 'Agressivité béton', icon: Droplets, hint: 'Sols et eaux vis-à-vis du béton (NF EN 206), import des rapports PDF' },
       { page: 'sondes', label: 'Sondes', icon: Gauge, hint: 'Étalonnage et calibrage des sondes pressiométriques' },
     ],
   },

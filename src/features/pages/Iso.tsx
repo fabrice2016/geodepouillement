@@ -16,7 +16,7 @@ import { StratiView } from '@/features/iso/StratiView'
 import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
 import { useVisible } from '@/lib/useVisible'
-import { PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
@@ -89,7 +89,10 @@ export function IsoPage() {
         </div>
         {!hide && (
           <aside className="min-h-0 space-y-2 overflow-y-auto border-l bg-card/30 p-3 scroll-thin">
-            <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => set({ open: { data: true, champ: true, tranche: true, plan: true, c3: true, vue: true } })}>Déplier</Button><Button size="xs" variant="outline" onClick={() => set({ open: {} })}>Replier</Button><Button size="xs" variant="ghost" className="ml-auto" onClick={() => ui.set({ iso: { ...ISO_INIT, view: cfg.view } })}>Réinitialiser</Button></div>
+            {(() => { const allOpen = ['data', 'champ', 'tranche', 'vue', ...(view === '3d' ? ['c3'] : []), ...(view === 'plan' ? ['plan'] : [])].every((k) => cfg.open[k]); return (
+              <div className="flex items-center gap-1 px-1 pb-1"><span className="mr-auto text-xs font-semibold uppercase tracking-wide text-muted-foreground">Réglages</span>
+                <Button size="xs" variant="ghost" className="text-muted-foreground" title={allOpen ? 'Replier toutes les sections' : 'Déplier toutes les sections'} onClick={() => set({ open: allOpen ? {} : { data: true, champ: true, tranche: true, plan: true, c3: true, vue: true } })}>{allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}{allOpen ? 'Tout replier' : 'Tout déplier'}</Button>
+                <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => ui.set({ iso: { ...ISO_INIT, view: cfg.view } })}><RotateCcw /> Réinitialiser</Button></div>) })()}
 
             <Sec id="data" title="Données" cfg={cfg} set={set}>
               <Row label="Couche : limite les valeurs à une couche"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Toutes les couches'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>
@@ -151,6 +154,16 @@ export function IsoPage() {
               <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['cont', 'Contours continus (isolignes)'], ['curves', 'Courbes de valeurs']]} /></Row>
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
+                <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>
+                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">Valeur interpolée couche par couche entre les sondages (1/d²) ; au-delà de la portée verticale, la couche reste grisée.</p>}
+                <div className="space-y-2 rounded-lg border border-[#2563eb]/25 bg-[#2563eb]/5 p-2">
+                  <div className="text-xs font-medium text-[#1d4ed8]">Nappe</div>
+                  <Sw label="Surface de la nappe" v={cfg.wSurf} on={(b) => set({ wSurf: b })} />
+                  <Sw label="Volume d’eau (zone saturée)" v={cfg.wVol} on={(b) => set({ wVol: b })} />
+                  <Sw label="Écoulement (flèches)" v={cfg.wFlow} on={(b) => set({ wFlow: b })} />
+                  {cfg.wFlow && <Sw label="Animer l’écoulement" v={cfg.wAnim} on={(b) => set({ wAnim: b })} />}
+                  {(cfg.wVol || cfg.wSurf || cfg.wFlow) && <Row label="Porosité efficace n" val={fmtNum(cfg.npor, 2)}><Slider min={0.02} max={0.5} step={0.01} value={[cfg.npor]} onValueChange={(v) => set({ npor: v[0] })} /></Row>}
+                </div>
                 <Row label="Opacité des couches" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row>
                 <Sw label="Tubes en transparence" v={cfg.xray} on={(b) => set({ xray: b })} />
                 <div className="space-y-1"><div className="text-xs text-muted-foreground">Couches affichées</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>

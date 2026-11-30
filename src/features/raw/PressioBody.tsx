@@ -313,7 +313,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
     <Wrap>
       <div>
         <p className="mb-1 text-xs text-muted-foreground">{spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai</p>
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
+        <svg viewBox={`0 0 ${W} ${H}`} className={cn('h-auto w-full', bare ? '' : spt ? 'max-w-[420px]' : 'max-w-[560px]')} role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
           {sd.strata.map((s) => { if (s.base <= z0 || s.top >= z1) return null; const l = project.layers.find((x) => x.id === s.layerId); const ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)); return <g key={s.id}><rect x={ml} y={ya} width={W - ml - mr} height={yb - ya} fill={l?.color ?? '#ddd'} opacity={0.2} />{yb - ya > 16 && <text x={ml + 5} y={ya + 12} fill="hsl(var(--muted-foreground))">{l?.name}</text>}</g> })}
           {Array.from({ length: Math.floor((z1 - Math.ceil(z0 / 2) * 2) / 2) + 1 }, (_, i) => Math.ceil(z0 / 2) * 2 + i * 2).map((z) => <g key={z}><line x1={ml} x2={W - mr} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ml - 4} y={Y(z) + 3.5} textAnchor="end" fill="hsl(var(--muted-foreground))">{z}</text></g>)}
           {[0, 0.5, 1].map((t) => <g key={t}><line x1={X(t * xm)} x2={X(t * xm)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(t * xm)} y={H - mb + 13} textAnchor="middle" fill="hsl(var(--muted-foreground))">{fmtNum(t * xm, 0)}</text></g>)}

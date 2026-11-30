@@ -1112,7 +1112,170 @@ export const CATALOG_DATA: TestSpec[] = [
    }
   ],
   "derived": []
- }
+ },
+{
+ "key": "agsol",
+ "tab": "labo",
+ "group": "Chimie et agressivité",
+ "track": "ident",
+ "label": "Agressivité du sol (béton)",
+ "title": "Agressivité du sol vis-à-vis du béton (NF EN 206)",
+ "hint": "Colonnes : z (toit de l'échantillon), base, SO₄²⁻ total (mg/kg MS), acidité Baumann-Gully (ml/kg MS), matière sèche. Indicateurs « < LQ » : 1 si la valeur est inférieure à la limite de quantification. Classe XA calculée (0 = hors classe).",
+ "cols": [
+  {
+   "k": "SO4",
+   "l": "SO₄²⁻",
+   "u": "mg/kg",
+   "d": 0,
+   "plot": "mark"
+  },
+  {
+   "k": "BG",
+   "l": "Baumann-Gully",
+   "u": "ml/kg",
+   "d": 0
+  },
+  {
+   "k": "MS",
+   "l": "Mat. sèche",
+   "u": "%",
+   "d": 1,
+   "nostat": 1
+  },
+  {
+   "k": "zb",
+   "l": "base éch.",
+   "u": "m",
+   "d": 2,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "lt_SO4",
+   "l": "SO₄ < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "lt_BG",
+   "l": "B-G < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "xaLab",
+   "l": "classe labo",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  }
+ ],
+ "derived": [
+  {
+   "id": "XA",
+   "l": "Classe XA",
+   "u": "",
+   "d": 0,
+   "plot": "mark"
+  }
+ ]
+},
+{
+ "key": "ageau",
+ "tab": "labo",
+ "group": "Chimie et agressivité",
+ "track": "ident",
+ "label": "Agressivité de l'eau (béton)",
+ "title": "Agressivité de l'eau vis-à-vis du béton (NF EN 206)",
+ "hint": "Colonnes : z, pH, CO₂ agressif, NH₄⁺, Mg²⁺, SO₄²⁻ (mg/l). Indicateurs « < LQ » : 1 si inférieur à la limite de quantification. Classe XA calculée (0 = hors classe).",
+ "cols": [
+  {
+   "k": "pH",
+   "l": "pH",
+   "u": "",
+   "d": 1,
+   "plot": "mark"
+  },
+  {
+   "k": "CO2",
+   "l": "CO₂ agressif",
+   "u": "mg/l",
+   "d": 0
+  },
+  {
+   "k": "NH4",
+   "l": "NH₄⁺",
+   "u": "mg/l",
+   "d": 1
+  },
+  {
+   "k": "Mg",
+   "l": "Mg²⁺",
+   "u": "mg/l",
+   "d": 0
+  },
+  {
+   "k": "SO4",
+   "l": "SO₄²⁻",
+   "u": "mg/l",
+   "d": 0
+  },
+  {
+   "k": "lt_CO2",
+   "l": "CO₂ < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "lt_NH4",
+   "l": "NH₄ < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "lt_Mg",
+   "l": "Mg < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "lt_SO4",
+   "l": "SO₄ < LQ",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  },
+  {
+   "k": "xaLab",
+   "l": "classe labo",
+   "u": "",
+   "d": 0,
+   "nostat": 1,
+   "notip": 1
+  }
+ ],
+ "derived": [
+  {
+   "id": "XA",
+   "l": "Classe XA",
+   "u": "",
+   "d": 0,
+   "plot": "mark"
+  }
+ ]
+}
 ] as unknown as TestSpec[]
 
-export const SMART_RAW: Record<string, string[]> = {"em":["pressio.EM"],"module":["pressio.EM"],"modulepressiometrique":["pressio.EM"],"emenard":["pressio.EM"],"modulemenard":["pressio.EM"],"pl":["pressio.Pl"],"plimite":["pressio.Pl"],"pressionlimite":["pressio.Pl"],"plnette":["pressio.Pl"],"pf":["pressio.Pf"],"pressiondefluage":["pressio.Pf"],"fluage":["pressio.Pf"],"p0":["pressio.p0"],"pression0":["pressio.p0"],"qc":["cpt.qc"],"pointe":["cpt.qc"],"resistancedepointe":["cpt.qc"],"qccpt":["cpt.qc"],"fs":["cpt.fs"],"frottement":["cpt.fs"],"frottementlateral":["cpt.fs"],"u2":["cpt.u2"],"pressioninterstitielle":["cpt.u2"],"qd":["pdg.qd","panda.qd"],"resistancedynamique":["pdg.qd"],"qdpdg":["pdg.qd"],"nd10":["pdg.nd"],"nd":["pdg.nd"],"coups":["pdg.nd"],"nbcoups":["pdg.nd"],"nombredecoups":["pdg.nd"],"nspt":["spt.N"],"spt":["spt.N"],"n":["spt.N"],"nspt30":["spt.N"],"er":["spt.ER"],"energie":["spt.ER"],"rendementenergie":["spt.ER"],"fc":["spt.fc"],"cbcscr":["spt.fc"],"acone":["cpt.a"],"rapportdesurface":["cpt.a"],"ir":["forage.Ir"],"qdpanda":["panda.qd"],"panda":["panda.qd"],"via":["forage.VIA"],"vitesse":["forage.VIA"],"vitesseavancement":["forage.VIA"],"vitessedavancement":["forage.VIA"],"po":["forage.PO"],"pressionoutil":["forage.PO"],"pressionsurloutil":["forage.PO"],"cr":["forage.CR"],"couple":["forage.CR"],"couplederotation":["forage.CR"],"pi":["forage.PI"],"pressioninjection":["forage.PI"],"pressiondinjection":["forage.PI"],"ed":["dmt.ED"],"id":["dmt.ID"],"kd":["dmt.KD"],"cu":["scisso.cu","triax.cu"],"cuscisso":["scisso.cu"],"cohesionnondrainee":["scisso.cu"],"cuvane":["scisso.cu"],"cur":["scisso.cur"],"curesiduel":["scisso.cur"],"cures":["scisso.cur"],"cphico":["phico.c"],"phiphico":["phico.phi"],"ev1":["plaque.EV1"],"ev2":["plaque.EV2"],"evd":["dynaplaque.Evd"],"dynaplaque":["dynaplaque.Evd"],"rhogamma":["gamma.rho"],"rhodgamma":["gamma.rhod"],"wgamma":["gamma.w"],"k":["lefranc.k","nasberg.k","matsuo.k"],"klefranc":["lefranc.k"],"permeabilite":["lefranc.k"],"kms":["lefranc.k"],"kporchet":["nasberg.k"],"knasberg":["nasberg.k"],"kmatsuo":["matsuo.k"],"ul":["lugeon.UL"],"lugeon":["lugeon.UL"],"unitelugeon":["lugeon.UL"],"t":["pompage.T"],"transmissivite":["pompage.T"],"s":["pompage.S"],"emmagasinement":["pompage.S"],"coefficientdemmagasinement":["pompage.S"],"niveau":["piezo.niv"],"niv":["piezo.niv"],"nappe":["piezo.niv"],"niveaupiezometrique":["piezo.niv"],"niveaupiezo":["piezo.niv"],"dh":["inclino.dh"],"deplacement":["inclino.dh"],"deplacementhorizontal":["inclino.dh"],"tassement":["tasso.s"],"settlement":["tasso.s"],"w":["w.w","gamma.w"],"teneureneau":["w.w"],"teneur":["w.w"],"wnat":["w.w"],"rho":["w.rho","gamma.rho"],"massevolumique":["w.rho"],"massevolumiquehumide":["w.rho"],"rhoh":["w.rho"],"rhod":["w.rhod","gamma.rhod"],"massevolumiquesche":["w.rhod"],"rhosec":["w.rhod"],"rhos":["w.rhos"],"massevolumiquedesgrains":["w.rhos"],"p80":["granulo.p80"],"80um":["granulo.p80"],"passant80um":["granulo.p80"],"passant80":["granulo.p80"],"fines":["granulo.p80"],"fins":["granulo.p80"],"tamisat80um":["granulo.p80"],"p2":["granulo.p2"],"2um":["granulo.p2"],"passant2um":["granulo.p2"],"d50":["granulo.d50"],"wl":["atterberg.wL"],"limitedeliquidite":["atterberg.wL"],"liquidite":["atterberg.wL"],"wp":["atterberg.wP"],"limitedeplasticite":["atterberg.wP"],"plasticite":["atterberg.wP"],"ip":["atterberg.IP"],"indicedeplasticite":["atterberg.IP"],"vbs":["vbs.VBS"],"bleu":["vbs.VBS"],"bleudemethylene":["vbs.VBS"],"es":["vbs.ES"],"equivalentdesable":["vbs.ES"],"mo":["chimie.MO"],"matieresorganiques":["chimie.MO"],"matiereorganique":["chimie.MO"],"caco3":["chimie.CaCO3"],"carbonates":["chimie.CaCO3"],"sigp":["oedo.sigp"],"sigmap":["oedo.sigp"],"pressiondepreconsolidation":["oedo.sigp"],"preconsolidation":["oedo.sigp"],"cc":["oedo.Cc"],"indicedecompression":["oedo.Cc"],"cs":["oedo.Cs"],"indicedegonflement":["oedo.Cs"],"e0":["oedo.e0"],"indicedesvides":["oedo.e0"],"c":["boite.c","triax.c","phico.c"],"cprime":["boite.c","triax.c","phico.c"],"cohesion":["boite.c"],"cboite":["boite.c"],"phi":["boite.phi","triax.phi","phico.phi"],"phiprime":["boite.phi","triax.phi","phico.phi"],"angledefrottement":["boite.phi"],"phiboite":["boite.phi"],"cutriax":["triax.cu"],"cuuu":["triax.cu"],"ctriax":["triax.c"],"phitriax":["triax.phi"],"e50":["triax.E50"],"rc":["rc.Rc"],"compressionsimple":["rc.Rc"],"rt":["bresilien.Rt"],"traction":["bresilien.Rt"],"resistanceatraction":["bresilien.Rt"],"wopt":["proctor.wopt"],"teneureneauoptimale":["proctor.wopt"],"rhodmax":["proctor.rhodmax"],"massevolumiquesechemax":["proctor.rhodmax"],"cbr":["cbr.CBR"],"ipi":["cbr.IPI"],"fr":["frdg.FR"],"fragmentabilite":["frdg.FR"],"dg":["frdg.DG"],"degradabilite":["frdg.DG"],"la":["lamde.LA"],"losangeles":["lamde.LA"],"mde":["lamde.MDE"],"microdeval":["lamde.MDE"]}
+export const SMART_RAW: Record<string, string[]> = {"em":["pressio.EM"],"module":["pressio.EM"],"modulepressiometrique":["pressio.EM"],"emenard":["pressio.EM"],"modulemenard":["pressio.EM"],"pl":["pressio.Pl"],"plimite":["pressio.Pl"],"pressionlimite":["pressio.Pl"],"plnette":["pressio.Pl"],"pf":["pressio.Pf"],"pressiondefluage":["pressio.Pf"],"fluage":["pressio.Pf"],"p0":["pressio.p0"],"pression0":["pressio.p0"],"qc":["cpt.qc"],"pointe":["cpt.qc"],"resistancedepointe":["cpt.qc"],"qccpt":["cpt.qc"],"fs":["cpt.fs"],"frottement":["cpt.fs"],"frottementlateral":["cpt.fs"],"u2":["cpt.u2"],"pressioninterstitielle":["cpt.u2"],"qd":["pdg.qd","panda.qd"],"resistancedynamique":["pdg.qd"],"qdpdg":["pdg.qd"],"nd10":["pdg.nd"],"nd":["pdg.nd"],"coups":["pdg.nd"],"nbcoups":["pdg.nd"],"nombredecoups":["pdg.nd"],"nspt":["spt.N"],"spt":["spt.N"],"n":["spt.N"],"nspt30":["spt.N"],"er":["spt.ER"],"energie":["spt.ER"],"rendementenergie":["spt.ER"],"fc":["spt.fc"],"cbcscr":["spt.fc"],"acone":["cpt.a"],"rapportdesurface":["cpt.a"],"ir":["forage.Ir"],"qdpanda":["panda.qd"],"panda":["panda.qd"],"via":["forage.VIA"],"vitesse":["forage.VIA"],"vitesseavancement":["forage.VIA"],"vitessedavancement":["forage.VIA"],"po":["forage.PO"],"pressionoutil":["forage.PO"],"pressionsurloutil":["forage.PO"],"cr":["forage.CR"],"couple":["forage.CR"],"couplederotation":["forage.CR"],"pi":["forage.PI"],"pressioninjection":["forage.PI"],"pressiondinjection":["forage.PI"],"ed":["dmt.ED"],"id":["dmt.ID"],"kd":["dmt.KD"],"cu":["scisso.cu","triax.cu"],"cuscisso":["scisso.cu"],"cohesionnondrainee":["scisso.cu"],"cuvane":["scisso.cu"],"cur":["scisso.cur"],"curesiduel":["scisso.cur"],"cures":["scisso.cur"],"cphico":["phico.c"],"phiphico":["phico.phi"],"ev1":["plaque.EV1"],"ev2":["plaque.EV2"],"evd":["dynaplaque.Evd"],"dynaplaque":["dynaplaque.Evd"],"rhogamma":["gamma.rho"],"rhodgamma":["gamma.rhod"],"wgamma":["gamma.w"],"k":["lefranc.k","nasberg.k","matsuo.k"],"klefranc":["lefranc.k"],"permeabilite":["lefranc.k"],"kms":["lefranc.k"],"kporchet":["nasberg.k"],"knasberg":["nasberg.k"],"kmatsuo":["matsuo.k"],"ul":["lugeon.UL"],"lugeon":["lugeon.UL"],"unitelugeon":["lugeon.UL"],"t":["pompage.T"],"transmissivite":["pompage.T"],"s":["pompage.S"],"emmagasinement":["pompage.S"],"coefficientdemmagasinement":["pompage.S"],"niveau":["piezo.niv"],"niv":["piezo.niv"],"nappe":["piezo.niv"],"niveaupiezometrique":["piezo.niv"],"niveaupiezo":["piezo.niv"],"dh":["inclino.dh"],"deplacement":["inclino.dh"],"deplacementhorizontal":["inclino.dh"],"tassement":["tasso.s"],"settlement":["tasso.s"],"w":["w.w","gamma.w"],"teneureneau":["w.w"],"teneur":["w.w"],"wnat":["w.w"],"rho":["w.rho","gamma.rho"],"massevolumique":["w.rho"],"massevolumiquehumide":["w.rho"],"rhoh":["w.rho"],"rhod":["w.rhod","gamma.rhod"],"massevolumiquesche":["w.rhod"],"rhosec":["w.rhod"],"rhos":["w.rhos"],"massevolumiquedesgrains":["w.rhos"],"p80":["granulo.p80"],"80um":["granulo.p80"],"passant80um":["granulo.p80"],"passant80":["granulo.p80"],"fines":["granulo.p80"],"fins":["granulo.p80"],"tamisat80um":["granulo.p80"],"p2":["granulo.p2"],"2um":["granulo.p2"],"passant2um":["granulo.p2"],"d50":["granulo.d50"],"wl":["atterberg.wL"],"limitedeliquidite":["atterberg.wL"],"liquidite":["atterberg.wL"],"wp":["atterberg.wP"],"limitedeplasticite":["atterberg.wP"],"plasticite":["atterberg.wP"],"ip":["atterberg.IP"],"indicedeplasticite":["atterberg.IP"],"vbs":["vbs.VBS"],"bleu":["vbs.VBS"],"bleudemethylene":["vbs.VBS"],"es":["vbs.ES"],"equivalentdesable":["vbs.ES"],"mo":["chimie.MO"],"matieresorganiques":["chimie.MO"],"matiereorganique":["chimie.MO"],"caco3":["chimie.CaCO3"],"carbonates":["chimie.CaCO3"],"sigp":["oedo.sigp"],"sigmap":["oedo.sigp"],"pressiondepreconsolidation":["oedo.sigp"],"preconsolidation":["oedo.sigp"],"cc":["oedo.Cc"],"indicedecompression":["oedo.Cc"],"cs":["oedo.Cs"],"indicedegonflement":["oedo.Cs"],"e0":["oedo.e0"],"indicedesvides":["oedo.e0"],"c":["boite.c","triax.c","phico.c"],"cprime":["boite.c","triax.c","phico.c"],"cohesion":["boite.c"],"cboite":["boite.c"],"phi":["boite.phi","triax.phi","phico.phi"],"phiprime":["boite.phi","triax.phi","phico.phi"],"angledefrottement":["boite.phi"],"phiboite":["boite.phi"],"cutriax":["triax.cu"],"cuuu":["triax.cu"],"ctriax":["triax.c"],"phitriax":["triax.phi"],"e50":["triax.E50"],"rc":["rc.Rc"],"compressionsimple":["rc.Rc"],"rt":["bresilien.Rt"],"traction":["bresilien.Rt"],"resistanceatraction":["bresilien.Rt"],"wopt":["proctor.wopt"],"teneureneauoptimale":["proctor.wopt"],"rhodmax":["proctor.rhodmax"],"massevolumiquesechemax":["proctor.rhodmax"],"cbr":["cbr.CBR"],"ipi":["cbr.IPI"],"fr":["frdg.FR"],"fragmentabilite":["frdg.FR"],"dg":["frdg.DG"],"degradabilite":["frdg.DG"],"la":["lamde.LA"],"losangeles":["lamde.LA"],"mde":["lamde.MDE"],"microdeval":["lamde.MDE"],"so4":["agsol.SO4"],"sulfates":["agsol.SO4"],"baumanngully":["agsol.BG"],"degredacidite":["agsol.BG"],"acidite":["agsol.BG"],"ph":["ageau.pH"],"co2agressif":["ageau.CO2"],"ammonium":["ageau.NH4"],"magnesium":["ageau.Mg"]}

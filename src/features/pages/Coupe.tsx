@@ -29,6 +29,12 @@ export function CoupePage() {
   const { project, list, active } = useVisible()
   const ui = useUI()
   const wrapRef = React.useRef<HTMLDivElement>(null)
+  const [wrapW, setWrapW] = React.useState<number | undefined>(undefined)
+  React.useEffect(() => {
+    const el = wrapRef.current; if (!el) return
+    const on = () => setWrapW(el.clientWidth - 4)
+    on(); const ro = new ResizeObserver(on); ro.observe(el); return () => ro.disconnect()
+  }, [])
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [hoverZ, setHoverZ] = React.useState<number | null>(null)
   const [selId, setSelId] = React.useState<string | null>(null)
@@ -66,7 +72,7 @@ export function CoupePage() {
         <div ref={wrapRef} className="min-h-0 overflow-auto scroll-thin bg-muted/20">
           {multi
             ? <MultiView project={project} list={list} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
-            : <SingleView project={project} sd={active} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />}
+            : <SingleView avail={wrapW} project={project} sd={active} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />}
         </div>
         <Inspector project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi={multi} />
       </div>
@@ -165,7 +171,7 @@ const sortedStrata = (sd: Sondage) => [...sd.strata].sort((a, b) => a.top - b.to
 const elevOf = (project: Project, sd: Sondage, z: number, axis: 'depth' | 'ngf') => (axis === 'ngf' && ok(sd.zt) ? sd.zt - z : z)
 
 /* ---------------------------------------------------------------- un sondage */
-export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId, avail }: { avail?: number; project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
   const ui = useUI()
   const pxm = ui.coupeScale
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
@@ -176,7 +182,10 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const yTop = 52 + maxLegend * 13
   const H = yTop + zmax * pxm + 36
   const eqW = hasEquip(sd.equip) ? 84 : 0
-  const W = AXW + LW + 24 + eqW + tracks.length * (TW + GAP) + 20
+  // les pistes se partagent la largeur disponible (176 px au minimum)
+  const fixedW = AXW + LW + 24 + eqW + 20
+  const TW = Math.max(176, avail && tracks.length ? Math.floor((avail - fixedW) / tracks.length - GAP) : 176)
+  const W = fixedW + tracks.length * (TW + GAP)
   const y = (z: number) => yTop + z * pxm
   const strata = sortedStrata(sd)
   const lay = (id: string) => project.layers.find((l) => l.id === id)

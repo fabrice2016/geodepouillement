@@ -16,6 +16,8 @@ import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { BarChart3 } from 'lucide-react'
 import { toast } from 'sonner'
+import { ModeleGeoCard } from './ModeleGeo'
+import { CasagrandeCard } from './Casagrande'
 
 interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
 
@@ -39,6 +41,7 @@ export function SynthesePage() {
     return globalSummary(project, list).map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m`, color: g.color, groups: g.groups, cross: g.cross }))
   }, [project, scope])
 
+  const scopeList = React.useMemo(() => scope.startsWith('sd:') ? project.sondages.filter((s) => 'sd:' + s.id === scope) : scope.startsWith('grp:') ? project.sondages.filter((s) => s.grp === scope.slice(4)) : project.sondages, [project, scope])
   const ql = q.trim().toLowerCase()
   const shown = blocks.map((b) => ({ ...b, groups: b.groups.map((g) => ({ ...g, params: g.params.filter((p) => !ql || (g.label + ' ' + p.P.l).toLowerCase().includes(ql)) })).filter((g) => g.params.length) })).filter((b) => b.groups.length)
 
@@ -60,6 +63,9 @@ export function SynthesePage() {
         </Select>
         <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
+
+      <ModeleGeoCard project={project} list={scopeList} />
+      <CasagrandeCard project={project} list={scopeList} />
 
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />

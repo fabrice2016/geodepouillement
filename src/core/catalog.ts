@@ -1,4 +1,5 @@
 import { CATALOG_DATA, SMART_RAW } from './catalog.data'
+import { xaOfRow } from './agress'
 import { median, n60, ok, p0Auto, par, qt, stress } from './geocore'
 import type { Ctx, Param, Row, TestSpec } from './types'
 
@@ -122,6 +123,8 @@ const DERIVED_FN: Record<string, Fn> = {
     const w = ok(r.z) ? wNear(c, r.z) : null
     return ok(r.wL) && ip !== null && ip > 0 && w !== null ? (r.wL - w) / ip : null
   },
+  'agsol.XA': (r) => xaOfRow('sol')(r),
+  'ageau.XA': (r) => xaOfRow('eau')(r),
   'oedo.OCR': (r, c) => {
     const sv = sigAt(r, c, 'eff')
     return ok(r.sigp) && ok(sv) && sv > 0 ? r.sigp / sv : null

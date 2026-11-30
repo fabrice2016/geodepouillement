@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, Layers } from 'lucide-react'
+import { ChevronsLeft, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
@@ -15,14 +15,19 @@ export function Sidebar() {
   const nErr = qc.filter((q) => q.sev === 'err').length
   return (
     <aside className={cn('hidden md:flex shrink-0 flex-col border-r bg-sidebar transition-[width] duration-200', sidebar ? 'w-60' : 'w-[60px]')}>
-      <div className="flex h-14 items-center gap-2.5 border-b px-3.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm"><Layers className="h-4.5 w-4.5" /></div>
-        {sidebar && (
-          <div className="min-w-0 leading-tight">
-            <div className="truncate text-sm font-semibold">GéoDépouillement</div>
-            <div className="truncate text-xs text-muted-foreground" title={name}>{name}</div>
-          </div>
-        )}
+      <div className={cn('flex h-14 items-center gap-2 border-b', sidebar ? 'px-3' : 'justify-center px-0')}>
+        <Tip label={sidebar ? 'Réduire le menu' : 'Étendre le menu'} side="right">
+          <button onClick={() => set({ sidebar: !sidebar })} aria-label={sidebar ? 'Réduire le menu' : 'Étendre le menu'} className="flex min-w-0 items-center gap-2.5 rounded-lg text-left outline-none ring-ring focus-visible:ring-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105"><Layers className="h-4.5 w-4.5" /></span>
+            {sidebar && (
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold">GéoDépouillement</span>
+                <span className="block truncate text-xs text-muted-foreground" title={name}>{name}</span>
+              </span>
+            )}
+          </button>
+        </Tip>
+        {sidebar && <Button variant="ghost" size="icon-sm" className="ml-auto shrink-0 text-muted-foreground" onClick={() => set({ sidebar: false })} aria-label="Réduire le menu"><ChevronsLeft /></Button>}
       </div>
       <nav className="flex-1 overflow-y-auto scroll-thin p-2" aria-label="Navigation principale">
         {NAV.map((g, gi) => (
@@ -46,11 +51,6 @@ export function Sidebar() {
           </div>
         ))}
       </nav>
-      <div className="border-t p-2">
-        <Button variant="ghost" size="sm" className={cn('w-full text-muted-foreground', sidebar ? 'justify-start' : 'justify-center px-0')} onClick={() => set({ sidebar: !sidebar })} aria-label={sidebar ? 'Réduire le menu' : 'Étendre le menu'}>
-          {sidebar ? <><ChevronsLeft /> Réduire</> : <ChevronsRight />}
-        </Button>
-      </div>
     </aside>
   )
 }

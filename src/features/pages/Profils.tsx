@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChartSpline, Download, FileDown } from 'lucide-react'
+import { ChartSpline, Copy, Download, FileDown, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -7,14 +7,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState, Field, PageHeader } from '@/components/common'
-import { depthMax, groupColor } from '@/core/calc'
+import { depthMax, groupColor, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { CAT, computeEssai, depOf } from '@/core/raw/api'
 import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
-import { fmtNum } from '@/lib/utils'
+import { cn, fmtNum } from '@/lib/utils'
 
 const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#65a30d', '#4f46e5', '#0d9488', '#b45309']
 
@@ -30,6 +30,12 @@ export function ProfilsPage() {
   const [adjust, setAdjust] = React.useState(false)
   const dragRef = React.useRef<{ eid: string; x0: number; y0: number; on: boolean; lock: 'v' | 'z' | 'both' | null; z0: number; c0: number | null } | null>(null)
   const cur = opts.find((o) => o.id === sel) ?? opts[0]
+  // sélections rectangulaires (profondeur × valeur) et leur synthèse
+  const [sels, setSels] = React.useState<Selection[]>([])
+  const [draw, setDraw] = React.useState<{ a: [number, number]; b: [number, number] } | null>(null)
+  const drawRef = React.useRef<{ a: [number, number]; b: [number, number] } | null>(null)
+  const [byLayer, setByLayer] = React.useState(true)
+  React.useEffect(() => { setSels([]) }, [cur?.id])
 
   const C = cur ? CAT[cur.test] : null
   const canAdjust = !!cur && !!C && !C.profile && C.sorties.some((q) => q.k === cur.param.id)
@@ -55,6 +61,16 @@ export function ProfilsPage() {
   const X = (v: number) => L + (((useLog ? Math.log10(v) - Math.log10(lo) : v - lo) / ((useLog ? Math.log10(hi) - Math.log10(lo) : hi - lo) || 1)) * (W - L - R))
   const Y = (z: number) => T + (z / zmax) * (H - T - B)
   const colOf = (x: (typeof series)[number]) => (byGroup && x.s.grp ? groupColor(project, x.s.grp) : PAL[x.i % PAL.length])
+  const toSvg = (ev: React.PointerEvent): [number, number] => { const sv = svgRef.current!; const pt = sv.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(sv.getScreenCTM()!.inverse()); return [Math.max(L, Math.min(W - R, q.x)), Math.max(T, Math.min(H - B, q.y))] }
+  const Xinv = (px: number) => { const t = (px - L) / (W - L - R); return useLog ? Math.pow(10, Math.log10(lo) + t * (Math.log10(hi) - Math.log10(lo))) : lo + t * (hi - lo) }
+  const Zinv = (py: number) => ((py - T) / (H - T - B)) * zmax
+  const layerAt = (sd: (typeof list)[number], z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const q = st.find((t) => z >= t.top - 1e-9 && z < t.base) ?? st.filter((t) => z >= t.top).pop(); return project.layers.find((l) => l.id === q?.layerId)?.name ?? '(hors couche)' }
+  const ptsIn = (q: { z0: number; z1: number; v0: number; v1: number }) => shown.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1 && p.v >= q.v0 && p.v <= q.v1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
+  const layerRows = () => {
+    const all = shown.flatMap((x) => x.pts.map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
+    const order = project.layers.map((l) => l.name)
+    return [...new Set(all.map((p) => p.layer))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((nm) => ({ key: 'L:' + nm, name: nm, col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: all.filter((p) => p.layer === nm), layer: true }))
+  }
   const xt = Array.from({ length: 6 }, (_, i) => (useLog ? Math.pow(10, Math.log10(lo) + (i / 5) * (Math.log10(hi) - Math.log10(lo))) : lo + (i / 5) * (hi - lo)))
   const zt = Array.from({ length: Math.floor(zmax / (zmax > 30 ? 5 : 2)) + 1 }, (_, i) => i * (zmax > 30 ? 5 : 2))
 
@@ -83,7 +99,7 @@ export function ProfilsPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
         <Card className="overflow-auto p-2 scroll-thin">
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full max-w-[900px]" role="img" aria-label={`Profils de ${cur.label}`}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full max-w-[900px] select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
             {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text></g>)}
             <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="hsl(var(--border))" />
@@ -101,7 +117,22 @@ export function ProfilsPage() {
                   onPointerUp={editing ? () => { const d = dragRef.current; dragRef.current = null; if (d?.on) toast.success('Essai ajusté', { description: 'Valeur ajustée à la main : rétablissez le calcul depuis la fiche de l’essai.' }) } : undefined}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}${p.adj ? ' (ajustée)' : ''}`}</title></circle>)}
               </g>
             ))}
+            {/* sélections */}
+            {!editing && <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="transparent" style={{ cursor: 'crosshair' }}
+              onPointerDown={(ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const q = toSvg(ev); drawRef.current = { a: q, b: q }; setDraw(drawRef.current) }}
+              onPointerMove={(ev) => { if (drawRef.current) { drawRef.current = { a: drawRef.current.a, b: toSvg(ev) }; setDraw(drawRef.current) } }}
+              onPointerCancel={() => { drawRef.current = null; setDraw(null) }}
+              onPointerUp={(ev) => { const dr = drawRef.current; drawRef.current = null; setDraw(null); if (!dr) return; const [ax, ay] = dr.a, [bx, by] = toSvg(ev); if (Math.abs(ax - bx) < 6 || Math.abs(ay - by) < 6) return
+                const v0 = Xinv(Math.min(ax, bx)), v1 = Xinv(Math.max(ax, bx)), z0 = Zinv(Math.min(ay, by)), z1 = Zinv(Math.max(ay, by))
+                const pts = ptsIn({ z0, z1, v0, v1 }); if (!pts.length) { toast.info('Aucun point dans la sélection'); return }
+                const nb = new Map<string, number>(); pts.forEach((p) => nb.set(p.layer, (nb.get(p.layer) ?? 0) + 1))
+                const dom = [...nb.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+                setSels((S) => { const used = new Set(S.map((q) => q.name)); let nm = dom || `Sélection ${S.length + 1}`; if (used.has(nm)) nm = `${nm} (${S.length + 1})`; return [...S, { id: Math.random().toString(36).slice(2, 8), name: nm, z0, z1, v0, v1, col: SELCOL[S.length % SELCOL.length] }] }) }} />}
+            {sels.map((q) => <g key={q.id} pointerEvents="none"><rect x={X(q.v0)} y={Y(q.z0)} width={X(q.v1) - X(q.v0)} height={Y(q.z1) - Y(q.z0)} fill={q.col} fillOpacity={0.1} stroke={q.col} strokeWidth={1.5} strokeDasharray="5 3" /><text x={X(q.v0) + 4} y={Y(q.z0) + 13} fontSize={11} fontWeight={600} fill={q.col}>{q.name}</text></g>)}
+            {sels.flatMap((q) => ptsIn(q).map((p, k) => <circle key={q.id + k} cx={X(p.v)} cy={Y(p.z)} r={4.2} fill="none" stroke={q.col} strokeWidth={1.6} pointerEvents="none" />))}
+            {draw && <rect x={Math.min(draw.a[0], draw.b[0])} y={Math.min(draw.a[1], draw.b[1])} width={Math.abs(draw.a[0] - draw.b[0])} height={Math.abs(draw.a[1] - draw.b[1])} fill="hsl(var(--primary))" fillOpacity={0.08} stroke="hsl(var(--primary))" strokeDasharray="4 3" pointerEvents="none" />}
           </svg>
+          {!editing && <p className="px-2 pb-1 text-xs text-muted-foreground">Tracez un rectangle sur le graphique pour sélectionner des points : la synthèse de chaque sélection s’affiche sous le graphique.</p>}
         </Card>
         <Card className="p-3">
           <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
@@ -111,6 +142,63 @@ export function ProfilsPage() {
           </div>
         </Card>
       </div>
+      <SynthCard unit={cur.unit} label={cur.param.l} rows={[
+        ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
+        ...(byLayer ? layerRows() : []),
+      ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />
     </div>
+  )
+}
+
+/* ---------- sélections et synthèse ---------- */
+interface Selection { id: string; name: string; z0: number; z1: number; v0: number; v1: number; col: string }
+const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
+interface SynthRow { key: string; name: string; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
+
+function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file }: { rows: SynthRow[]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string }) {
+  const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—' : fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d))
+  const data = rows.map((r) => {
+    const s = stats(r.pts.map((p) => p.v))
+    const zs = r.pts.map((p) => p.z)
+    return { r, s, cv: s && s.std !== null && s.mean ? (s.std / s.mean) * 100 : null, zr: zs.length ? `${fmtNum(Math.min(...zs), 1)} → ${fmtNum(Math.max(...zs), 1)}` : '—', nsd: new Set(r.pts.map((p) => p.sd)).size }
+  })
+  const head = ['Sélection / couche', 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2']
+  const cells = (d: (typeof data)[number]) => [d.r.name, String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—']
+  const copy = async () => {
+    const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 ? 'left' : 'center'}">${t}</td>`
+    const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>`
+    const txt = [head, ...data.map(cells)].map((r) => r.join('\t')).join('\n')
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Tableau copié : collez-le dans Word ou Excel') }
+    catch { try { await navigator.clipboard.writeText(txt); toast.success('Tableau copié (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
+  }
+  const csv = () => { download('﻿' + [head, ...data.map(cells)].map((r) => r.join(';')).join('\r\n'), file + '.csv', 'text/csv;charset=utf-8'); toast.success('Synthèse exportée (.csv)') }
+  return (
+    <Card className="p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mr-auto"><div className="text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}</div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par couche (tous les points affichés)' : ''}.</div></div>
+        <label className="flex items-center gap-2 text-xs"><Switch checked={byLayer} onCheckedChange={setByLayer} /> Synthèse par couche</label>
+        {clear && <Button size="sm" variant="ghost" onClick={clear}><Trash2 /> Effacer les sélections</Button>}
+        <Button size="sm" variant="outline" onClick={copy} disabled={!data.length}><Copy /> Copier le tableau</Button>
+        <Button size="sm" variant="outline" onClick={csv} disabled={!data.length}><FileDown /> CSV</Button>
+      </div>
+      {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
+        <div className="overflow-x-auto scroll-thin rounded-lg border">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
+            <tbody>
+              {data.map((d, k) => (
+                <tr key={d.r.key} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', d.r.layer && k > 0 && !data[k - 1].r.layer && 'border-t-2 border-foreground/20')}>
+                  <td className="px-2.5 py-1.5"><span className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 shrink-0', d.r.layer ? 'rounded-sm' : 'rounded-full')} style={{ background: d.r.col }} />
+                    {d.r.onRename ? <input className="w-36 rounded border border-transparent bg-transparent px-1 font-medium hover:border-input focus:border-input focus:outline-none" defaultValue={d.r.name} onBlur={(ev) => ev.target.value.trim() && d.r.onRename!(ev.target.value.trim())} aria-label="Nom de la sélection" /> : <b className="font-medium">{d.r.name}</b>}</span></td>
+                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 ? 'text-left text-muted-foreground' : 'text-center')}>{c}</td>)}
+                  <td className="px-1">{d.r.onDel && <Button variant="ghost" size="icon-sm" aria-label="Supprimer la sélection" onClick={d.r.onDel}><X /></Button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">Dispersion = σ / moyenne. Usage courant au pressiomètre : E<sub>M</sub> en moyenne harmonique, p<sub>LM</sub>* en moyenne géométrique, valeur caractéristique prudente ≈ moyenne − σ/2.</p>
+    </Card>
   )
 }

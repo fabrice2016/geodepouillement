@@ -5,7 +5,7 @@ const KEYS: [string, string][] = [
   ['Ctrl S', 'Exporter le projet (.json)'],
   ['Ctrl O', 'Ouvrir un projet (.json)'],
   ['Ctrl Z / Ctrl Maj Z', 'Annuler / rétablir'],
-  ['Alt 1 … Alt 9', 'Aller à l’étape 1 à 9 du menu (Aperçu → Profils)'],
+  ['Alt 1 … Alt 9', 'Aller à l’étape 1 à 9 du menu (Aperçu → Coupe)'],
   ['Alt PgPréc / PgSuiv', 'Étape précédente / suivante du menu'],
   ['Alt ↑ / Alt ↓', 'Sondage précédent / suivant (selon le filtre de groupe)'],
   ['?', 'Cette aide'],

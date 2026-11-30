@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ArrowDown, ArrowUp, Download, ImagePlus, Layers, Maximize2, Minus, PanelRightClose, PanelRightOpen, Plus, Printer, RotateCcw, Save, Settings2, Trash2, ChevronDown, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, ImagePlus, Layers, Maximize2, Minus, PanelRightClose, PanelRightOpen, Plus, Printer, RotateCcw, Save, Settings2, Trash2, ChevronDown, ChevronsDownUp, ChevronsUpDown, MousePointerClick, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,6 +15,7 @@ import { download, slug, stamp } from '@/lib/io'
 import { actions, useProject } from '@/store/project'
 import { CP_INIT, useUI, type CoupeCfg } from '@/store/ui'
 import { cn } from '@/lib/utils'
+import { usePrintInteract } from './PrintInteract'
 import type { Sondage } from '@/core/types'
 
 /* Les pages sont générées par le moteur de l'application d'origine (mise en page, pistes, figurés, en-tête…) : ce composant en pilote les réglages */
@@ -42,10 +43,11 @@ export function PrintPage() {
     try {
       useEngineFor(project)
       A().setSeuils(ui.seuils); A().setLogo(logo)
-      return A().coupeBuild(JSON.parse(JSON.stringify(cfg)), false) as { html: string; pages: number; n: number }
+      return A().coupeBuild(JSON.parse(JSON.stringify(cfg)), true) as { html: string; pages: number; n: number }
     } catch (err) { console.error(err); return null }
   }, [project, JSON.stringify(cfg), logo, ui.seuils]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) })
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
   const union = (() => { try { return A().coupeUnion(JSON.parse(JSON.stringify(cfg))) as { id: string; grp: string; kind: string; title: string; unit?: string; col?: string; series: unknown[] }[] } catch { return [] } })()
@@ -66,9 +68,10 @@ export function PrintPage() {
     const nodes = Array.from(document.querySelectorAll('#print-area .cpage svg')) as SVGSVGElement[]
     if (!nodes.length) return
     const w = +(nodes[0].getAttribute('data-w') ?? 297), h = +(nodes[0].getAttribute('data-h') ?? 210)
-    const out = nodes.map((n, i) => { const c = n.cloneNode(true) as SVGSVGElement; c.setAttribute('x', '0'); c.setAttribute('y', String(i * (h + 5))); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); return new XMLSerializer().serializeToString(c) })
+    const out = nodes.map((n, i) => { const c = n.cloneNode(true) as SVGSVGElement; c.querySelectorAll('.cpdrag').forEach((q) => q.remove()); c.setAttribute('x', '0'); c.setAttribute('y', String(i * (h + 5))); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); return new XMLSerializer().serializeToString(c) })
     download(resolveCssVars(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${nodes.length * (h + 5)}" width="${w}mm" height="${nodes.length * (h + 5)}mm">${out.join('')}</svg>`), `${slug(project.name)}_coupes_${stamp()}.svg`, 'image/svg+xml'); toast.success('Coupes exportées (.svg)')
   }
+  const allOpen = ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].every((k) => C.open[k])
   const zoomPage = () => { const el = wrapRef.current; if (!el) return; const r = cfg.orient === 'l' ? 210 / 297 : 297 / 210; const z = Math.max(0.3, Math.min(1.6, (el.clientHeight - 24) / ((el.clientWidth - 24) * r))); setC({ zoom: +z.toFixed(2) }) }
 
   const section = (key: string, title: string, body: React.ReactNode, dflt = false) => (
@@ -123,12 +126,17 @@ export function PrintPage() {
       </div>
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin">
-          <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1 }} dangerouslySetInnerHTML={{ __html: built?.html || '' }} />
+          {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de couche ou la nappe ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
+          <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1, touchAction: 'none' }} {...inter.handlers} dangerouslySetInnerHTML={{ __html: built?.html || '' }} />
+          {inter.dialog}
           {!built?.html && <EmptyState icon={<Layers />} title="Cochez au moins une coupe à afficher" />}
         </div>
         {!C.hide && (
           <aside className="min-h-0 space-y-2 overflow-y-auto border-l bg-card/30 p-3 scroll-thin">
-            <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => { const o: Record<string, boolean> = {}; ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].forEach((k) => (o[k] = true)); setC({ open: o }) }}>Déplier</Button><Button size="xs" variant="outline" onClick={() => setC({ open: {} })}>Replier</Button></div>
+            <div className="flex items-center justify-between px-1 pb-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Réglages de la coupe</span>
+              <Button size="xs" variant="ghost" className="text-muted-foreground" title={allOpen ? 'Replier toutes les sections' : 'Déplier toutes les sections'} onClick={() => { if (allOpen) setC({ open: {} }); else { const o: Record<string, boolean> = {}; ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].forEach((k) => (o[k] = true)); setC({ open: o }) } }}>{allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}{allOpen ? 'Tout replier' : 'Tout déplier'}</Button>
+            </div>
 
             {section('print', '1 · Coupes à imprimer', <>
               <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, true])) })}>Tout cocher</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: {} })}>Aucun</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, !pick[s.id]])) })}>Inverser</Button></div>
@@ -168,7 +176,7 @@ export function PrintPage() {
             {section('trk', '4 · Pistes', <div className="space-y-2">
               <Input className="h-8" type="search" placeholder="Filtrer…" aria-label="Filtrer les pistes" value={q} onChange={(e) => setQ(e.target.value)} />
               {editT && (
-                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                <div id="cp-track-edit" className="space-y-2 rounded-lg border border-primary/40 bg-muted/30 p-3">
                   <div className="flex items-center justify-between text-sm font-semibold">Piste : {editT.title}<Button variant="ghost" size="icon-sm" aria-label="Fermer" onClick={() => setC({ edit: null })}><X /></Button></div>
                   {((A().CP_TF.common as Field[]).filter((f) => !(f[0] === 'col' && !editT.col && !editT.series.length) && !(['min', 'max', 'tick'].includes(f[0]) && ['text', 'obs', 'ann', 'interp'].includes(editT.kind)) && !(f[0] === 'hatch' && !editT.col))).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, { col: editT.col, title: editT.title, unit: editT.unit }))}
                   {((A().CP_TF[editT.kind] ?? []) as Field[]).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, null))}

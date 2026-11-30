@@ -2,11 +2,12 @@ import * as React from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { depthMax } from '@/core/calc'
+import { fmtNum } from '@/lib/utils'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
 import { colorOf, isoSegs, levelAt, planGrid, pointsOf, ramp, rampCss, type ParamOpt, type Pt } from './field'
 import { Legend } from './shared'
-import { buildVolumes } from './volume'
+import { buildVolumes, buildWater, fieldSampler } from './volume'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
 
@@ -14,25 +15,79 @@ export interface SceneApi { view: (k: 'iso' | 'front' | 'side' | 'top') => void;
 
 export default function Scene3D({ project, list, opt, cfg, api }: { project: Project; list: Sondage[]; opt?: ParamOpt; cfg: IsoCfg; api: React.MutableRefObject<SceneApi | null> }) {
   const mount = React.useRef<HTMLDivElement>(null)
-  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene }>({})
+  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene; dirty?: boolean; placed?: boolean; labels?: { el: HTMLDivElement; v: THREE.Vector3 }[]; anim?: (() => void) | null }>({})
+  const [info, setInfo] = React.useState<{ i: number | null; az: number | null; Vsat: number; allZt: boolean } | null>(null)
   const log = !!opt?.param.log
   const filt = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
   const data = React.useMemo(() => list.map((s) => (opt ? pointsOf(project, s, opt, 0.5, filt) : [] as Pt[])), [project, list, opt, filt])
   const range = React.useMemo(() => { const v = data.flat().map((p) => p.v); return v.length ? { lo: Math.min(...v), hi: Math.max(...v) } : null }, [data])
   const bands = cfg.fmode === 'bands', n = Math.max(3, cfg.nlev)
 
+  // calculs lourds mis en cache : positions, modèle de couches, nappe, champ du paramètre
+  const pos = React.useMemo(() => list.map((s) => ({ s, ...posOf(project, s) })), [project, list])
+  const vol = React.useMemo(() => (cfg.v3 === 'vol' ? buildVolumes({ project, list, xy: pos, ngf: cfg.ngf, wallStep: cfg.vcol === 'param' ? 0.6 : 0 }) : null), [project.sondages, project.layers, list, pos, cfg.ngf, cfg.v3, cfg.vcol]) // eslint-disable-line react-hooks/exhaustive-deps
+  const water = React.useMemo(() => {
+    if (!vol) return null
+    const W = list.map((s, i) => ({ s, i })).filter(({ s }) => ok(s.nappe))
+    if (!W.length) return null
+    const allZt = W.every(({ s }) => ok(s.zt))
+    return buildWater(vol.grid, W.map(({ i }) => [pos[i].x, pos[i].y]), W.map(({ s }) => (allZt ? (s.zt as number) : 0) - (s.nappe as number)), W.map(({ s }) => (cfg.ngf && ok(s.zt) ? (s.zt as number) : 0) - (s.nappe as number)))
+  }, [vol, list, pos, cfg.ngf])
+  const allPts = React.useMemo(() => list.map((s) => (opt ? pointsOf(project, s, opt, 0.5) : [] as Pt[])), [project, list, opt])
+  const sampler = React.useMemo(() => {
+    if (!vol || !opt || cfg.vcol !== 'param') return null
+    const prof = list.map((s, i) => {
+      const z0 = cfg.ngf && ok(s.zt) ? (s.zt as number) : 0, m = new Map<string, { e: number; v: number }[]>()
+      const st = [...s.strata].sort((a, b) => a.top - b.top)
+      allPts[i].forEach((p) => { const t = st.find((q) => p.z >= q.top && p.z <= q.base); if (!t) return; const arr = m.get(t.layerId) ?? []; arr.push({ e: z0 - p.z, v: p.v }); m.set(t.layerId, arr) })
+      m.forEach((arr) => arr.sort((a, b) => b.e - a.e))
+      return m
+    })
+    return fieldSampler(pos.map((p) => [p.x, p.y]), prof, Math.max(0.5, cfg.fdist), log)
+  }, [vol, opt, cfg.vcol, cfg.ngf, cfg.fdist, list, allPts, pos, log])
+
+  // scène, caméra et contrôles : créés une seule fois ; l'image n'est redessinée que si quelque chose change
   React.useEffect(() => {
     const el = mount.current!
     const w = el.clientWidth, h = el.clientHeight
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); renderer.setSize(w, h)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio)); renderer.setSize(w, h)
     el.appendChild(renderer.domElement)
     const scene = new THREE.Scene()
     const cam = new THREE.PerspectiveCamera(40, w / h, 0.1, 8000)
     scene.add(new THREE.AmbientLight(0xffffff, 0.8))
     const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(60, 120, 80); scene.add(sun)
+    const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true
+    st.current = { ...st.current, cam, ctl, gl: renderer, sc: scene, dirty: true, placed: false }
+    ctl.addEventListener('change', () => { st.current.dirty = true })
+    let raf = 0
+    const tmp = new THREE.Vector3()
+    const loop = () => {
+      raf = requestAnimationFrame(loop)
+      ctl.update()
+      const s = st.current
+      if (s.anim) { s.anim(); s.dirty = true }
+      if (!s.dirty) return
+      s.dirty = false
+      renderer.render(scene, cam)
+      const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight
+      ;(s.labels ?? []).forEach(({ el: e, v }) => { tmp.copy(v).project(cam); e.style.display = tmp.z < 1 ? 'block' : 'none'; e.style.left = `${(tmp.x * 0.5 + 0.5) * W}px`; e.style.top = `${(-tmp.y * 0.5 + 0.5) * H}px` })
+    }
+    loop()
+    const ro = new ResizeObserver(() => { const W = el.clientWidth, H = el.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); st.current.dirty = true })
+    ro.observe(el)
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); renderer.dispose(); el.removeChild(renderer.domElement) }
+  }, [])
+
+  // contenu de la scène : reconstruit quand les données ou les réglages changent (la caméra est conservée)
+  React.useEffect(() => {
+    const el = mount.current!
+    const S0 = st.current
+    if (!S0.sc || !S0.cam || !S0.ctl) return
+    const root = new THREE.Group(); S0.sc.add(root)
+    const scene = root
     const ve = cfg.ve
-    const pos = list.map((s) => ({ s, ...posOf(project, s) }))
+    let anim: (() => void) | null = null
     const cx = pos.reduce((a, p) => a + p.x, 0) / (pos.length || 1), cy = pos.reduce((a, p) => a + p.y, 0) / (pos.length || 1)
     const extent = Math.max(30, ...pos.map((p) => Math.hypot(p.x - cx, p.y - cy)))
     const maxD = Math.max(5, ...list.map(depthMax))
@@ -87,20 +142,69 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     })
 
     // volume des couches : interfaces interpolées entre sondages, couches fermées (toit, base, parois)
-    if (mode === 'vol') {
-      const V = buildVolumes({ project, list, xy: pos.map((p) => ({ x: p.x, y: p.y })), ngf: cfg.ngf })
-      V?.vols.forEach((L) => {
+    if (mode === 'vol' && vol) {
+      const T3 = (a: Float32Array) => { const b = new Float32Array(a.length); for (let q = 0; q < a.length; q += 3) { b[q] = a[q] - cx; b[q + 1] = (a[q + 1] - zref) * ve; b[q + 2] = -(a[q + 2] - cy) } return b }
+      const byParam = cfg.vcol === 'param' && !!sampler && !!range
+      vol.vols.forEach((L) => {
         if (hidden.has(L.layerId)) return
-        const a = L.pos, b = new Float32Array(a.length)
-        for (let q = 0; q < a.length; q += 3) { b[q] = a[q] - cx; b[q + 1] = (a[q + 1] - zref) * ve; b[q + 2] = -(a[q + 2] - cy) }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(b, 3)); geo.computeVertexNormals()
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(T3(L.pos), 3)); geo.computeVertexNormals()
+        if (byParam) {
+          // champ volumique : couleur de chaque sommet = valeur interpolée dans la couche (gris clair hors de portée des mesures)
+          const a = L.pos, cols = new Float32Array(a.length), base = new THREE.Color(L.color).lerp(new THREE.Color('#e5e7eb'), 0.55)
+          const cache = new Map<string, [number, number, number]>()
+          for (let q = 0; q < a.length; q += 3) {
+            const key = `${a[q].toFixed(2)}|${a[q + 1].toFixed(2)}|${a[q + 2].toFixed(2)}`
+            let c3 = cache.get(key)
+            if (!c3) { const v = sampler!(L.layerId, a[q], a[q + 2], a[q + 1]); if (v === null) c3 = [base.r, base.g, base.b]; else { const [r, g2, b2] = colorOf(v, range!.lo, range!.hi, log, bands, n); c3 = [r / 255, g2 / 255, b2 / 255] } cache.set(key, c3) }
+            cols[q] = c3[0]; cols[q + 1] = c3[1]; cols[q + 2] = c3[2]
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+        }
         const op = cfg.vop
-        const mat = new THREE.MeshLambertMaterial({ color: L.color, side: THREE.DoubleSide, transparent: op < 1, opacity: op, depthWrite: op >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        const mat = new THREE.MeshLambertMaterial({ color: byParam ? 0xffffff : L.color, vertexColors: byParam, side: THREE.DoubleSide, transparent: op < 1, opacity: op, depthWrite: op >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
         const m = new THREE.Mesh(geo, mat); m.renderOrder = op < 1 ? 1 : 0; scene.add(m); dispose.push(geo, mat)
         // arêtes vives (contour des couches) pour lire les limites
         const eg = new THREE.EdgesGeometry(geo, 35), el2 = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: new THREE.Color(L.color).multiplyScalar(0.55), transparent: true, opacity: Math.min(1, op + 0.2) }))
         scene.add(el2); dispose.push(eg, el2.material as THREE.Material)
       })
+      // nappe : surface piézométrique, volume d'eau, écoulement
+      if (water && (cfg.wSurf || cfg.wVol || cfg.wFlow)) {
+        if (cfg.wSurf && water.surf.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(T3(water.surf), 3)); g2.computeVertexNormals(); const mt = new THREE.MeshPhongMaterial({ color: 0x2563eb, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, shininess: 80 }); const m = new THREE.Mesh(g2, mt); m.renderOrder = 3; scene.add(m); dispose.push(g2, mt) }
+        if (cfg.wVol && water.body.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(T3(water.body), 3)); const mt = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }); const m = new THREE.Mesh(g2, mt); m.renderOrder = 2; scene.add(m); dispose.push(g2, mt) }
+        if (cfg.wFlow) {
+          const g = vol.grid, sx = Math.max(1, Math.round(g.nx / 9)), sy = Math.max(1, Math.round(g.ny / 9))
+          const gs: { x: number; y: number; gx: number; gy: number }[] = []
+          for (let j = sy; j < g.ny; j += sy) for (let i = sx; i < g.nx; i += sx) { const x = g.x0 + i * g.step, y = g.y0 + j * g.step, [gx, gy] = water.grad(x, y); gs.push({ x, y, gx, gy }) }
+          const gmax = Math.max(1e-9, ...gs.map((q) => Math.hypot(q.gx, q.gy)))
+          gs.forEach((q) => {
+            const m = Math.hypot(q.gx, q.gy); if (m < gmax * 0.02) return
+            const dir = new THREE.Vector3(-q.gx, 0, q.gy).normalize() // écoulement = −grad h (z de la scène = −y)
+            const len = g.step * Math.max(sx, sy) * (0.45 + 0.5 * (m / gmax))
+            const o = new THREE.Vector3(q.x - cx, (water.head(q.x, q.y) - zref) * ve + 0.05, -(q.y - cy)).addScaledVector(dir, -len / 2)
+            const ar = new THREE.ArrowHelper(dir, o, len, 0x1e3a8a, len * 0.35, len * 0.22); scene.add(ar)
+            dispose.push(ar.line.geometry, ar.line.material as THREE.Material, ar.cone.geometry, ar.cone.material as THREE.Material)
+          })
+          if (cfg.wAnim) {
+            // particules transportées le long de −grad h
+            const NP = 260, ppos = new Float32Array(NP * 3), age = new Float32Array(NP), bb = vol.bbox
+            const spawn = (k: number) => { const x = bb.x0 + Math.random() * (bb.x1 - bb.x0), y = bb.y0 + Math.random() * (bb.y1 - bb.y0); ppos[k * 3] = x; ppos[k * 3 + 2] = y; age[k] = Math.random() * 120 }
+            for (let k = 0; k < NP; k++) spawn(k)
+            const pg = new THREE.BufferGeometry(), arr = new Float32Array(NP * 3); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3))
+            const pm = new THREE.PointsMaterial({ color: 0x0ea5e9, size: Math.max(0.6, g.step * 0.35), transparent: true, opacity: 0.9, depthWrite: false })
+            const pts = new THREE.Points(pg, pm); pts.renderOrder = 4; scene.add(pts); dispose.push(pg, pm)
+            const spd = g.step * 0.12
+            anim = () => {
+              for (let k = 0; k < NP; k++) {
+                const x = ppos[k * 3], y = ppos[k * 3 + 2], [gx, gy] = water.grad(x, y), m = Math.hypot(gx, gy)
+                if (m < gmax * 0.01 || (age[k] += 1) > 160 || x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1) { spawn(k); age[k] = 0; continue }
+                ppos[k * 3] = x - (gx / m) * spd * (0.4 + m / gmax); ppos[k * 3 + 2] = y - (gy / m) * spd * (0.4 + m / gmax)
+                arr[k * 3] = ppos[k * 3] - cx; arr[k * 3 + 1] = (water.head(ppos[k * 3], ppos[k * 3 + 2]) - zref) * ve + 0.12; arr[k * 3 + 2] = -(ppos[k * 3 + 2] - cy)
+              }
+              pg.attributes.position.needsUpdate = true
+            }
+          }
+        }
+      }
     }
 
     // rideaux : champ interpolé entre sondages consécutifs
@@ -151,26 +255,17 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     }
 
     const d = extent * 2.6 + maxD
-    cam.position.set(d * 0.8, d * 0.6, d * 0.9)
-    const ctl = new OrbitControls(cam, renderer.domElement)
-    ctl.target.set(0, -maxD * ve * 0.4, 0); ctl.enableDamping = true; ctl.update()
-    st.current = { cam, ctl, d, maxD, ve, gl: renderer, sc: scene }
-    let raf = 0
-    const tmp = new THREE.Vector3()
-    const loop = () => {
-      raf = requestAnimationFrame(loop); ctl.update(); renderer.render(scene, cam)
-      const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight
-      labelEls.forEach(({ el: e, v }) => { tmp.copy(v).project(cam); e.style.display = tmp.z < 1 ? 'block' : 'none'; e.style.left = `${(tmp.x * 0.5 + 0.5) * W}px`; e.style.top = `${(-tmp.y * 0.5 + 0.5) * H}px` })
-    }
-    loop()
-    const ro = new ResizeObserver(() => { const W = el.clientWidth, H = el.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix() })
-    ro.observe(el)
+    if (!S0.placed) { S0.cam.position.set(d * 0.8, d * 0.6, d * 0.9); S0.ctl.target.set(0, -maxD * ve * 0.4, 0); S0.ctl.update(); S0.placed = true }
+    S0.d = d; S0.maxD = maxD; S0.ve = ve; S0.labels = labelEls; S0.anim = anim; S0.dirty = true
+    if (water) setInfo({ i: water.plane?.i ?? null, az: water.plane?.az ?? null, Vsat: water.Vsat, allZt: list.filter((s) => ok(s.nappe)).every((s) => ok(s.zt)) }); else setInfo(null)
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); renderer.dispose(); dispose.forEach((x) => x.dispose())
-      scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.() })
-      el.removeChild(renderer.domElement); el.removeChild(host)
+      S0.anim = null; S0.labels = []
+      S0.sc?.remove(root); dispose.forEach((x) => x.dispose())
+      root.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.() })
+      if (host.parentNode === el) el.removeChild(host)
+      S0.dirty = true
     }
-  }, [project, list, opt, data, range, cfg.v3, cfg.ve, cfg.vop, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, list, opt, data, range, vol, water, sampler, pos, cfg.v3, cfg.ve, cfg.vop, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev, cfg.wSurf, cfg.wVol, cfg.wFlow, cfg.wAnim]) // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     api.current = {
@@ -178,7 +273,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         const s = st.current; if (!s.cam || !s.ctl) return
         const d = s.d ?? 100, ty = -(s.maxD ?? 10) * (s.ve ?? 1) * 0.4
         const p = { iso: [0.8, 0.6, 0.9], front: [0, 0.15, 1.4], side: [1.4, 0.15, 0], top: [0, 1.8, 0.01] }[k]
-        s.cam.position.set(d * p[0], d * p[1] + (k === 'top' ? 0 : 0), d * p[2]); s.ctl.target.set(0, ty, 0); s.ctl.update()
+        s.cam.position.set(d * p[0], d * p[1], d * p[2]); s.ctl.target.set(0, ty, 0); s.ctl.update(); s.dirty = true
       },
       png: () => { const s = st.current; if (!s.gl || !s.sc || !s.cam) return null; s.gl.render(s.sc, s.cam); return s.gl.domElement.toDataURL('image/png') },
     }
@@ -190,7 +285,18 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       <div ref={mount} className="relative h-[calc(100vh-15rem)] min-h-[460px] w-full bg-gradient-to-b from-muted/40 to-background" />
       {showLeg && <div className="absolute bottom-3 right-3 rounded-lg border bg-card/90 p-2 shadow-sm backdrop-blur"><Legend opt={opt} lo={range.lo} hi={range.hi} log={log} bands={bands} n={n} /></div>}
       <div className="absolute bottom-3 left-3 rounded bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">Glisser : tourner · molette : zoom · clic droit : déplacer</div>
+      {cfg.v3 === 'vol' && info && (cfg.wSurf || cfg.wVol || cfg.wFlow) && (
+        <div className="absolute left-3 top-3 max-w-xs rounded-lg border bg-card/90 p-2.5 text-xs shadow-sm backdrop-blur">
+          <div className="mb-1 font-semibold text-[#1d4ed8]">Nappe</div>
+          {info.i !== null && info.az !== null ? <div>Gradient moyen i ≈ <b className="num">{fmtNum(info.i * 100, 2)} %</b> · écoulement vers <b>{dirOf(info.az)}</b> ({fmtNum(info.az, 0)}°)</div> : <div className="text-muted-foreground">Gradient : 3 sondages avec nappe au moins.</div>}
+          <div>Volume saturé du modèle ≈ <b className="num">{fmtNum(info.Vsat, 0)} m³</b></div>
+          <div>Volume d’eau ≈ <b className="num">{fmtNum(info.Vsat * cfg.npor, 0)} m³</b> <span className="text-muted-foreground">(porosité n = {fmtNum(cfg.npor, 2)})</span></div>
+          {!info.allZt && <div className="mt-1 text-warning">Cotes de tête incomplètes : charges estimées d’après les profondeurs.</div>}
+          <div className="mt-1 text-[10px] text-muted-foreground">Estimation sur le bloc interpolé, à confirmer par une étude hydrogéologique.</div>
+        </div>
+      )}
     </div>
   )
 }
 void rampCss
+const dirOf = (az: number) => ['le nord', 'le nord-est', 'l’est', 'le sud-est', 'le sud', 'le sud-ouest', 'l’ouest', 'le nord-ouest'][Math.round(az / 45) % 8]

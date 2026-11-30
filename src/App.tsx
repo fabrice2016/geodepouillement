@@ -24,6 +24,7 @@ import { SondesPage } from '@/features/raw/SondesPage'
 import { ProfilsPage } from '@/features/pages/Profils'
 import { PrintPage } from '@/features/pages/Print'
 import { IsoPage } from '@/features/pages/Iso'
+import { AgressPage } from '@/features/pages/Agress'
 import { BrutsHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
 
@@ -63,7 +64,7 @@ export default function App() {
 
   const [visited, setVisited] = React.useState(false)
   React.useEffect(() => { if (page === 'bruts' && rawMode === 'advanced') setVisited(true) }, [page, rawMode])
-  const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage }[page]
+  const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage, agress: AgressPage }[page]
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-full flex-col md:flex-row bg-background text-foreground">

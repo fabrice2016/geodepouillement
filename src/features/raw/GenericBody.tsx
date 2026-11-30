@@ -15,6 +15,7 @@ import { RowsProfile } from './charts'
 import { SpecChart, type Spec } from './SpecChart'
 import { LabViz } from './LabViz'
 import { StrataCard, VProfile } from './VProfile'
+import { CbrViz, ProctorViz, ScissoViz } from './LabExtra'
 import { OverridePopover } from './Override'
 import { LAB_REP } from '@/core/raw/api'
 import { useProject } from '@/store/project'
@@ -67,7 +68,9 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
         </div>
 
         {['w', 'granulo', 'atterberg', 'oedo', 'triax', 'boite', 'spt'].includes(e.key) && <LabViz e={e} />}
-        {isV ? <Card className="p-3"><VProfile e={e} R={R} /></Card>
+        {e.key === 'cbr' && <CbrViz e={e} R={R} />}
+        {e.key === 'proctor' && <ProctorViz e={e} R={R} />}
+        {e.key === 'scisso' ? <ScissoViz e={e} R={R} /> : isV ? <Card className="p-3"><VProfile e={e} R={R} /></Card>
           : asProfile ? <Card className="p-3"><RowsProfile rows={rows} cols={pcols.map((k, i) => ({ k, ...lab(k), color: PCOL[i % 5] }))} height={480} /></Card> : null}
         {showSpecs && specs.map((sp) => (
           <Card key={sp.id}><CardContent className="p-3"><div className="relative">

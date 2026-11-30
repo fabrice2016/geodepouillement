@@ -84,7 +84,17 @@
 .cpages { display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .cpage { background: #fff; width: calc(100% * var(--z, 1)); max-width: none; flex: none; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); border-radius: 4px; overflow: hidden; margin-inline: auto; }
 .cpage svg { display: block; width: 100%; height: auto; }
-.cpages [data-e], .cpj { cursor: default; }
+.cpages { user-select: none; }
+.cpages [data-e], .cpages [data-l], .cpages [data-trk], .cpages [data-eqm] { cursor: pointer; }
+.cpages [data-e]:hover, .cpages [data-l]:hover > text, .cpages [data-trk]:hover text { opacity: .65; }
+.cpages [data-l]:hover > rect:first-of-type { stroke: #2563eb; stroke-width: .5; }
+@media screen {
+  .cpdrag .hit { stroke: transparent; stroke-width: 3.2; cursor: ns-resize; pointer-events: stroke; }
+  .cpdrag .grip { fill: #2563eb; opacity: 0; }
+  .cpdrag:hover .hit, .cpdrag.on .hit { stroke: rgba(37, 99, 235, .45); }
+  .cpdrag:hover .grip, .cpdrag.on .grip { opacity: 1; }
+}
+@media print { .cpdrag { display: none !important; } }
 @media print {
   .cpages { display: block !important; margin: 0 !important; gap: 0 !important; }
   .cpage { width: var(--pw) !important; height: var(--ph) !important; max-width: none !important; overflow: hidden; margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; break-after: page; page-break-after: always; break-inside: avoid; }
