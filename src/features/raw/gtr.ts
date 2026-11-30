@@ -1,0 +1,126 @@
+import { computeEssai, depOf, engine, type Essai } from '@/core/raw/api'
+import { ok } from '@/core/geocore'
+import type { Project } from '@/core/types'
+
+/* Classification GTR 2024 (guide des terrassements routiers, fascicule 2, annexe 1) — règles reprises de l'application d'origine */
+export const GTR_NOM: Record<string, string> = {
+  F1: 'Limons peu plastiques, loess, silts alluvionnaires, sables fins peu pollués', F2: 'Sables fins argileux, limons, argiles et marnes peu plastiques', F3: 'Argiles et argiles marneuses, limons très plastiques', F4: 'Argiles et argiles marneuses très plastiques', 'F4+': 'Argiles très plastiques (IP > 55)',
+  I1: 'Sables et graves très silteux', I2: 'Sables et graves argileux à très argileux',
+  S1: 'Sables propres, silteux, granulométrie étalée', S2: 'Sables propres, mal gradués', S3: 'Sables limoneux ou argileux, granulométrie étalée', S4: 'Sables limoneux ou argileux, mal gradués',
+  G1: 'Graves contenant peu de fines, granulométrie étalée', G2: 'Graves homométriques contenant peu de fines', G3: 'Graves silteuses ou argileuses, granulométrie étalée', G4: 'Graves silteuses ou argileuses, mal graduées',
+  F: 'Sol fin (plus de 35 % < 63 µm) : sous-classe F1 à F4 à préciser', I: 'Sol intermédiaire (15 à 35 % de fines) : I1 ou I2', 'S · G': 'Sol sableux ou graveleux (15 % de fines au plus) : sous-classe à préciser', VC: 'Sol à gros éléments (Dmax > 63 mm)',
+}
+const GTR_IC: Record<string, number[]> = { F2: [0.95, 1.05, 1.15, 1.3], F3: [0.85, 1, 1.1, 1.25], F4: [0.8, 1, 1.1, 1.2], I2: [0.85, 1, 1.15, 1.25] }
+export const ETAT: Record<string, string> = { th: 'très humide (th)', h: 'humide (h)', m: 'moyen (m)', s: 'sec (s)', ts: 'très sec (ts)' }
+export const gtrEtat = (k: string, ic: number | null) => { const t = GTR_IC[k]; if (!t || !ok(ic)) return null; return ic <= t[0] ? 'th' : ic <= t[1] ? 'h' : ic <= t[2] ? 'm' : ic <= t[3] ? 's' : 'ts' }
+export const gtrHasIc = (k: string) => !!GTR_IC[k]
+
+export interface Klass { cls?: string; other?: string; by?: string; miss?: string[] }
+export function gtrClass(p63: number | null, p2m: number | null, dmax: number | null, ip: number | null, vbs: number | null, cu: number | null): Klass {
+  const hasIp = ok(ip), hasV = ok(vbs)
+  if (!ok(p63)) return { miss: ['courbe granulométrique'] }
+  if (ok(dmax) && dmax > 63) return { cls: 'VC', other: 'Dmax > 63 mm : classe VC, à rattacher à la classe de la fraction 0/63 mm' }
+  if (p63 > 35) {
+    if (hasIp && ip! > 12) return { cls: ip! <= 22 ? 'F2' : ip! <= 40 ? 'F3' : ip! <= 55 ? 'F4' : 'F4+', by: 'IP' }
+    if (hasV) return { cls: vbs! <= 2.5 ? 'F1' : vbs! <= 6 ? 'F2' : vbs! <= 8 ? 'F3' : 'F4', by: 'VBS' }
+    if (hasIp) return { cls: 'F1', by: 'IP' }
+    return { cls: 'F', miss: ['VBS ou IP (Atterberg à ±1,5 m)'] }
+  }
+  if (p63 > 15) {
+    if (hasV) return { cls: vbs! <= 1.5 ? 'I1' : 'I2', by: 'VBS' }
+    if (hasIp) return { cls: ip! <= 12 ? 'I1' : 'I2', by: 'IP' }
+    return { cls: 'I', miss: ['VBS ou IP (Atterberg à ±1,5 m)'] }
+  }
+  if (!ok(p2m)) return { cls: 'S · G', miss: ['passant à 2 mm'] }
+  if (!ok(cu)) return { cls: 'S · G', miss: ['Cu (la courbe doit atteindre 10 %)'] }
+  const sand = p2m - p63! >= 100 - p2m
+  return { cls: (sand ? 'S' : 'G') + (cu! >= 6 ? (p63! <= 5 ? 1 : 3) : p63! <= 5 ? 2 : 4) }
+}
+type Lv = 'ok' | 'cond' | 'no' | 'na'
+const insens = (p63: number, vbs: number | null) => ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 < 12 && vbs < 0.1))
+export function gtrUse(c: string, p63: number, vbs: number | null): { cdf: [Lv, string]; rem: [Lv, string] } | null {
+  const ins = insens(p63, vbs)
+  if (c === 'F1' || c === 'F2') return { cdf: ['cond', 'traitement obligatoire (liant hydraulique ± chaux)'], rem: ['cond', 'selon l’état hydrique (th : inutilisable en l’état)'] }
+  if (c === 'F3') return { cdf: ['cond', 'traitement : chaux + liant, ou chaux seule (étude)'], rem: ['cond', 'selon l’état hydrique (th : inutilisable en l’état)'] }
+  if (c === 'F4') return { cdf: ['no', 'sols normalement inutilisables'], rem: ['cond', 'remblai de faible hauteur, traitement et étude spécifique'] }
+  if (c === 'F4+') return { cdf: ['no', 'sols normalement inutilisables'], rem: ['no', 'non envisageable en l’état hors étude spécifique'] }
+  if (c === 'I1' || c === 'I2') return { cdf: ['cond', 'traitement obligatoire (liant ± chaux)'], rem: ['cond', 'selon l’état hydrique'] }
+  if (/^S/.test(c)) return ins ? { cdf: ['cond', 'insensible à l’eau, mais peu traficable : en l’état ou traité'], rem: ['ok', 'insensible à l’eau'] } : { cdf: ['cond', 'sensible à l’eau : traitement au liant hydraulique'], rem: ['cond', 'selon l’état hydrique'] }
+  if (/^G/.test(c)) return ins ? { cdf: ['ok', 'insensible à l’eau : en l’état (LA, MDE, gel, Dmax à vérifier)'], rem: ['ok', 'insensible à l’eau'] } : { cdf: ['cond', 'sensible à l’eau : traitement ou élimination des fines'], rem: ['cond', 'selon l’état hydrique'] }
+  return null
+}
+export interface Cell { v: Lv; t: string; c: string }
+export function gtrMeteo(c: string, p63: number, vbs: number | null): { cells: Cell[]; note: string } | null {
+  const ins = insens(p63, vbs)
+  const N: Cell = { v: 'no', t: 'NON', c: '' }, NA: Cell = { v: 'na', t: 'non précisé', c: '' }
+  const Z = (v: Lv, t: string, cc: string): Cell => ({ v, t, c: cc })
+  if (c === 'F1' || c === 'F2') return { cells: [N, N, Z('cond', 'traitement liant ± chaux', '0122')], note: '' }
+  if (c === 'F3') return { cells: [N, Z('cond', 'chaux + liant, ou chaux seule', '0132 / 0142'), Z('cond', 'chaux + liant, ou chaux seule', '0132 / 0142')], note: 'F3 : évaporation importante = NON ; sol sec déconseillé (humidification difficile).' }
+  if (c === 'F4' || c === 'F4+') return { cells: [N, N, N], note: 'Sols normalement inutilisables en couche de forme.' }
+  if (c === 'I1') return { cells: [N, N, Z('cond', 'traitement liant ± chaux', '0121')], note: '' }
+  if (c === 'I2') return { cells: [N, N, Z('cond', 'traitement chaux + liant', '0131')], note: '' }
+  if (/^S/.test(c)) return ins ? { cells: [NA, Z('ok', 'en l’état', '0000'), Z('cond', 'liant ou en l’état', '0152 / 0000')], note: 'Insensible à l’eau si grains résistants (LA, MDE) ; sinon traitement obligatoire (0152).' } : { cells: [N, N, Z('cond', 'traitement liant hydraulique', '0112')], note: '' }
+  if (/^G/.test(c)) return ins ? { cells: [Z('ok', 'en l’état', '0000'), Z('ok', 'en l’état', '0000'), Z('ok', 'en l’état ou liant', '0000 / 0111')], note: 'Si grains résistants (LA, MDE) ; vérifier gel et Dmax (fascicule 1).' } : { cells: [NA, N, Z('cond', 'liant, ou élimination des fines', '0111')], note: '' }
+  return null
+}
+const PST: Record<string, string[]> = {
+  PST1: ['PST1', 'AR1 · 20 MPa', '75 cm', '100 cm'], PST2: ['PST2', 'AR1 · 20 MPa', '50 cm', '75 cm'],
+  PST3a: ['PST3 (arase AR1)', 'AR1 · 20 MPa', '40 cm', '65 cm'], PST3b: ['PST3 (arase AR2)', 'AR2 · 50 MPa', '30 cm', '40 cm'],
+  PST4: ['PST4', 'AR2 · 50 MPa', 'réglage 10-15 cm*', '40 cm'], PST5: ['PST5', 'AR2 · 50 MPa', 'réglage 10-15 cm*', '40 cm'], PST6: ['PST6', 'AR2 · 50 MPa', 'réglage 10-15 cm*', '40 cm'],
+}
+export function gtrPlat(c: string, et: string | null, ins: boolean): { why: string; rows: string[][] } | null {
+  let keys: string[] = [], why = ''
+  if (/^S/.test(c) && ins) { keys = ['PST5']; why = 'sable insensible à l’eau (VBS faible) : PST5' }
+  else if (/^G/.test(c) && ins) { keys = ['PST6']; why = 'grave insensible à l’eau (VBS faible) : PST6' }
+  else if (c === 'F4+' || !c) return null
+  else if (et === 'th') return { why: 'état très humide (th) : PST0, pas de couche de forme sans reclassement (drainage, purge, substitution, traitement)', rows: [] }
+  else if (et === 'h') { keys = ['PST1']; why = 'état humide (h) : PST1, ou traitement en place pour passer en PST3-4' }
+  else if (et === 'm' || et === 's') { keys = ['PST2', 'PST3a', 'PST3b']; why = 'état moyen ou sec : PST2, ou PST3 sans risque de remontée de nappe (drainage)' }
+  else { keys = ['PST1', 'PST2', 'PST3a']; why = 'état hydrique à préciser (Atterberg + w) : PST1 si humide, PST2-3 si moyen ou sec' }
+  return { why, rows: keys.map((k) => PST[k]) }
+}
+
+export interface GtrResult {
+  p63: number | null; p2m: number | null; dmax: number | null; cu: number | null; ip: number | null; ipZ: number | null; vbs: number | null
+  K: Klass; use: ReturnType<typeof gtrUse> | null; meteo: ReturnType<typeof gtrMeteo> | null; ic: number | null; wZ: number | null; etat: string | null
+  plat: ReturnType<typeof gtrPlat> | null; layer: { name: string; top: number; base: number } | null
+}
+/** Classification GTR d'un essai de granulométrie, avec les Atterberg et teneurs en eau voisins (± 1,5 m) */
+export function gtrOf(project: Project, e: Essai): GtrResult | null {
+  if (e.key !== 'granulo') return null
+  const R = computeEssai(project, e)
+  const rows = (R.rows ?? []).filter((r) => ok(r.d) && ok(r.pas)) as { d: number; pas: number }[]
+  const has = rows.length >= 3
+  const X = rows.map((r) => Math.log10(r.d)), Y = rows.map((r) => r.pas)
+  const pAt = (d: number) => { if (!has) return null; const lx = Math.log10(d); const v = engine.interpX(X, Y, lx); if (ok(v)) return v as number; return lx > X[X.length - 1] ? Y[Y.length - 1] : null }
+  const dAt = (p: number) => { for (let i = 0; i + 1 < rows.length; i++) if (Y[i + 1] > Y[i] && p >= Y[i] && p <= Y[i + 1]) return Math.pow(10, X[i] + ((p - Y[i]) / (Y[i + 1] - Y[i])) * (X[i + 1] - X[i])); return null }
+  const p63 = ok(pAt(0.063)) ? pAt(0.063) : (R.out.p80 as number | null)
+  const p2m = pAt(2)
+  let dmax: number | null = null
+  for (const r of rows) if (r.pas >= 95) { dmax = r.d; break }
+  const D10 = dAt(10), D60 = dAt(60)
+  const cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
+  let at: { ip: number; wL: number; dz: number; z: number } | null = null, wn: { w: number; dz: number; z: number } | null = null
+  depOf(project).essais.filter((x) => x.sd === e.sd).forEach((x) => {
+    const dz = Math.abs(x.z - e.z)
+    if (dz > 1.5) return
+    const o = computeEssai(project, x).out
+    if (x.key === 'atterberg' && ok(o.IP) && (!at || dz < at.dz)) at = { ip: o.IP as number, wL: o.wL as number, dz, z: x.z }
+    if (x.key === 'w' && ok(o.w) && (!wn || dz < wn.dz)) wn = { w: o.w as number, dz, z: x.z }
+  })
+  const A = at as { ip: number; wL: number; dz: number; z: number } | null, Wn = wn as { w: number; dz: number; z: number } | null
+  const vbs = ok(e.par.vbs) ? (e.par.vbs as number) : null
+  const K = gtrClass(p63, p2m, dmax, A ? A.ip : null, vbs, cu)
+  const use = K.cls && ok(p63) ? gtrUse(K.cls, p63 as number, vbs) : null
+  const ic = A && Wn && A.ip > 0 ? (A.wL - Wn.w) / A.ip : null
+  const etat = K.cls ? gtrEtat(K.cls, ic) : null
+  const sd = project.sondages.find((s) => s.id === e.sd)
+  const st = sd?.strata.find((s) => e.z >= s.top && e.z < s.base)
+  const lay = st ? project.layers.find((l) => l.id === st.layerId) : null
+  return {
+    p63: p63 as number | null, p2m, dmax, cu, ip: A ? A.ip : null, ipZ: A ? A.z : null, vbs, K, use, ic, wZ: Wn ? Wn.z : null, etat,
+    meteo: K.cls && ok(p63) && use ? gtrMeteo(K.cls, p63 as number, vbs) : null,
+    plat: K.cls && use ? gtrPlat(K.cls, etat, insens(p63 as number, vbs)) : null,
+    layer: st ? { name: lay?.name ?? 'couche', top: st.top, base: st.base } : null,
+  }
+}

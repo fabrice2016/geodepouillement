@@ -42,7 +42,7 @@ export function useEngineFor(project: Project) {
   S.proj = { ...project, sondages: project.sondages.map(({ data, ...s }) => ({ ...s, ...data })) }
   const dep = depOf(project)
   S.dep = { fv: 2, essais: dep.essais, sondes: dep.sondes }
-  if (!prev || prev.sondages !== project.sondages || prev.layers !== project.layers || prev.par !== project.par) engine.touchAll()
+  if (!prev || prev.sondages !== project.sondages || prev.layers !== project.layers || prev.par !== project.par || prev.depouillement !== project.depouillement) engine.touchAll()
   return engine
 }
 export const computeEssai = (project: Project, e: Essai): RawResult => useEngineFor(project).compute(e)
@@ -71,3 +71,9 @@ export const newEssaiFor = (project: Project, key: string, sdId: string, z: numb
   return eng.newEssai(key, sdId, z)
 }
 export const resultOf = (project: Project, e: Essai) => useEngineFor(project).resultOf(e)
+
+export const sondeCalc = (project: Project, s: Sonde): any => useEngineFor(project).sondeCalc(s)
+export const SONDE_CAT: Record<string, { l: string; lc: number; lt: number; V0: [number, number]; pe: number; a: number }> = engine.SONDE_CAT
+export const PE_METHODES: Record<string, string> = engine.PE_METHODES
+export const newSonde = (nom: string): Sonde => engine.newSonde(nom)
+export const normSonde = (s: Sonde): Sonde => engine.normSonde(JSON.parse(JSON.stringify(s)))

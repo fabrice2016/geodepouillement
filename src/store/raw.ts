@@ -1,7 +1,7 @@
 import type { Draft } from 'immer'
 import { toast } from 'sonner'
 import { DATA_KEYS } from '@/core/catalog'
-import { CAT, depOf, newEssaiFor, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
+import { CAT, depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
 import { useProject } from './project'
 
@@ -44,6 +44,31 @@ export function syncMeasures(merge: string) {
     const dep = ensureDep(d)
     dep.essais.forEach((e) => { const r = results.get(e.id); if (r) (e as any).resultat = r })
   }, { merge })
+}
+
+export const sondeActions = {
+  add(nom?: string) {
+    const st = useProject.getState()
+    const sonde = newSonde(nom ?? `Sonde ${depOf(st.project).sondes.length + 1}`)
+    st.edit((d) => { ensureDep(d).sondes.push(sonde as any) }, { merge: 'sonde-' + sonde.id })
+    return sonde.id
+  },
+  patch(id: string, fn: (s: any) => void) {
+    useProject.getState().edit((d) => { const s = ensureDep(d).sondes.find((x) => x.id === id); if (s) fn(s) }, { merge: 'sonde-' + id })
+    syncMeasures('sonde-' + id)
+  },
+  duplicate(id: string) {
+    const st = useProject.getState()
+    const src = depOf(st.project).sondes.find((x) => x.id === id)
+    if (!src) return null
+    const c = JSON.parse(JSON.stringify(src)); c.id = 'SO' + Math.random().toString(36).slice(2, 9); c.nom = src.nom + ' (copie)'
+    st.edit((d) => { ensureDep(d).sondes.push(c) }, { merge: 'sonde-' + c.id })
+    return c.id as string
+  },
+  remove(id: string) {
+    useProject.getState().edit((d) => { const dep = ensureDep(d); dep.sondes = dep.sondes.filter((x) => x.id !== id); dep.essais.forEach((e) => { if (e.sonde === id) e.sonde = null }) }, { merge: 'sonde-del-' + id })
+    syncMeasures('sonde-del-' + id)
+  },
 }
 
 export const rawActions = {

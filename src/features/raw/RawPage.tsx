@@ -23,6 +23,7 @@ import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { RowsProfile, XYChart } from './charts'
 import { RawCoupe } from './RawCoupe'
+import { GtrCard } from './GtrCard'
 import { toast } from 'sonner'
 
 const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-muted-foreground/40', revoir: 'bg-warning' }
@@ -170,6 +171,7 @@ function Results({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
             {f.l === 'err' ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" /> : f.l === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}<span>{f.t}</span></div>))}</div>
       ) : (e.brut.length > 0 || !C.brut) && <div className="flex items-center gap-2 text-sm text-success"><CheckCircle2 className="h-4 w-4" /> Aucune alerte de contrôle.</div>}
       <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Courbe</CardTitle></CardHeader><CardContent><Curve e={e} R={R} /></CardContent></Card>
+      {e.key === 'granulo' && <GtrCard id={e.id} />}
       <Collapsible><CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="text-muted-foreground"><Info /> Hypothèses et points à vérifier ({C.verifier.length})</Button></CollapsibleTrigger>
         <CollapsibleContent><ul className="mt-2 list-disc space-y-1.5 pl-6 text-xs text-muted-foreground">{C.verifier.map((v, i) => <li key={i}>{v}</li>)}</ul></CollapsibleContent></Collapsible>
     </div>
@@ -318,7 +320,7 @@ function Params({ e }: { e: Essai }) {
       {!C.gen && (
         <Card><CardHeader className="pb-3"><CardTitle className="text-sm">Sonde et étalonnage</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field label="Sonde" hint="L’étalonnage de la sonde prime sur la saisie directe. La création et l’étalonnage des sondes se font dans le moteur complet.">
+            <Field label="Sonde" hint="L’étalonnage de la sonde prime sur la saisie directe. Les sondes se créent et s’étalonnent dans la page Sondes.">
               <Select value={e.sonde ?? '__none'} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.sonde = v === '__none' ? null : v })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="__none">(saisie directe)</SelectItem>{sondes.map((s) => <SelectItem key={s.id} value={s.id}>{s.nom ?? s.name}</SelectItem>)}</SelectContent></Select>
             </Field>

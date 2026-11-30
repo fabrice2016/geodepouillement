@@ -1,4 +1,4 @@
-import { BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, Gauge, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
 import type { Page } from '@/store/ui'
 
 export const NAV: { group: string; items: { page: Page; label: string; icon: typeof Layers; hint: string }[] }[] = [
@@ -7,6 +7,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
     group: 'Données',
     items: [
       { page: 'bruts', label: 'Essais bruts', icon: FlaskConical, hint: 'Dépouillement des courbes, étalonnages, PV de laboratoire' },
+      { page: 'sondes', label: 'Sondes', icon: Gauge, hint: 'Étalonnage et calibrage des sondes pressiométriques' },
       { page: 'sondages', label: 'Sondages & strates', icon: Ruler, hint: 'Implantation, nappe, stratigraphie' },
       { page: 'mesures', label: 'Mesures', icon: Table2, hint: 'Valeurs des essais par sondage' },
     ],
