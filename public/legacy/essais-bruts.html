@@ -2752,6 +2752,7 @@ if (window.__EMBED) {
     if (m.gd === 'load') {
       try { loadProject(m.project, m.name || ''); if (m.sel && sdOf(m.sel)) { S.selSd = m.sel; S.navExp.add(m.sel); S.selE = (essaisOf(m.sel)[0] || {}).id || null; } S.dirty = false; renderAll(); setSaved('ok', 'Projet de la synthèse'); }
       catch (err) { console.error(err); }
+    } else if (m.gd === 'view') { if (m.v === 'coupe' && S.view !== 'coupe') act('coupe'); else if (m.v === 'essai' && S.view !== 'essai') act(S.view === 'coupe' ? 'coupe' : 'essais');
     } else if (m.gd === 'files') { importFiles(Array.from(m.files || [])).catch(x => toast('Import impossible : ' + x.message));
     } else if (m.gd === 'demo') { demoLoad(); pushHost();
     } else if (m.gd === 'flush') { if (saveT) { clearTimeout(saveT); saveT = 0; pushHost(); } parent.postMessage({ gd:'flushed' }, '*'); }

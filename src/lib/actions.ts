@@ -5,7 +5,7 @@ import { exportJson, readText } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { countRows } from '@/core/calc'
-import { queueFiles } from '@/features/pages/Bruts'
+import { queueFiles, queueView } from '@/features/pages/Bruts'
 
 const hasWork = () => {
   const p = useProject.getState().project
@@ -60,4 +60,11 @@ export function importRawFiles(files: File[]) {
   useUI.getState().setPage('bruts')
   queueFiles(files)
   toast.info(`${files.length} fichier(s) transmis au moteur d’analyse`, { description: 'Vérifiez l’aperçu proposé, puis validez la création des essais.' })
+}
+
+/** Ouvre les coupes de sondage imprimables (PDF / SVG) du moteur complet */
+export function openPrintableCoupes() {
+  useUI.getState().set({ rawMode: 'advanced' })
+  useUI.getState().setPage('bruts')
+  queueView('coupe')
 }

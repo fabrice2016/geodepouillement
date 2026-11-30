@@ -11,6 +11,8 @@ import { useProject } from '@/store/project'
  */
 /** Fichiers à transmettre au moteur (relevés d'appareils, PV de laboratoire PDF) dès qu'il est prêt */
 const fileQueue: File[][] = []
+export const queueView = (v: 'coupe' | 'essai') => { viewQueue.push(v); window.dispatchEvent(new Event('gd-files')) }
+const viewQueue: string[] = []
 export const queueFiles = (files: File[]) => { fileQueue.push(files); window.dispatchEvent(new Event('gd-files')) }
 
 export function BrutsHost({ visible }: { visible: boolean }) {
@@ -27,6 +29,7 @@ export function BrutsHost({ visible }: { visible: boolean }) {
 
   const flush = React.useCallback(() => {
     if (!state.current.ready) return
+    while (viewQueue.length) frame.current?.contentWindow?.postMessage({ gd: 'view', v: viewQueue.shift() }, '*')
     while (fileQueue.length) frame.current?.contentWindow?.postMessage({ gd: 'files', files: fileQueue.shift() }, '*')
   }, [])
   React.useEffect(() => {
