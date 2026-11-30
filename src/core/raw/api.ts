@@ -77,3 +77,7 @@ export const SONDE_CAT: Record<string, { l: string; lc: number; lt: number; V0: 
 export const PE_METHODES: Record<string, string> = engine.PE_METHODES
 export const newSonde = (nom: string): Sonde => engine.newSonde(nom)
 export const normSonde = (s: Sonde): Sonde => engine.normSonde(JSON.parse(JSON.stringify(s)))
+
+export interface LabViz { title: string; sub: string; W: number; H: number; g: string; aria: string; tc: string; plot: string }
+export const labVizOf = (project: Project, e: Essai): LabViz | null => { try { return useEngineFor(project).labViz(e) } catch (err) { console.error(err); return null } }
+export const LAB_REP = ['granulo', 'oedo', 'boite', 'spt']

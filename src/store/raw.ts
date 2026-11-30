@@ -46,6 +46,7 @@ export function syncMeasures(merge: string) {
   }, { merge })
 }
 
+let lazyT: ReturnType<typeof setTimeout> | undefined
 export const sondeActions = {
   add(nom?: string) {
     const st = useProject.getState()
@@ -80,14 +81,15 @@ export const rawActions = {
     return e.id
   },
   /** Modifie un essai : `fn` reçoit l'essai (brouillon immer) */
-  patch(id: string, fn: (e: Draft<Essai>) => void, sync = true) {
+  patch(id: string, fn: (e: Draft<Essai>) => void, sync: boolean | 'lazy' = true) {
     useProject.getState().edit((d) => {
       const e = ensureDep(d).essais.find((x) => x.id === id)
       if (!e) return
       fn(e as Draft<Essai>)
       e.maj = new Date().toISOString()
     }, { merge: 'raw-' + id })
-    if (sync) syncMeasures('raw-' + id)
+    if (sync === 'lazy') { clearTimeout(lazyT); lazyT = setTimeout(() => syncMeasures('raw-' + id), 250) }
+    else if (sync) syncMeasures('raw-' + id)
   },
   remove(id: string) {
     const st = useProject.getState()

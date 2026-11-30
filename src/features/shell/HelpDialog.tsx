@@ -9,7 +9,9 @@ const KEYS: [string, string][] = [
   ['Glisser une limite', 'Coupe : déplacer la limite de strate (Maj = pas de 1 cm)'],
   ['Double-clic strate', 'Coupe : scinder la strate'],
   ['Double-clic limite', 'Coupe : fusionner les deux strates'],
-  ['Glisser p1 / p2', 'Essais bruts, pressiomètre : bornes pseudo-élastiques'],
+  ['Alt ← / Alt →', 'Essais bruts : essai précédent / suivant'],
+  ['Ctrl Entrée', 'Essais bruts : retenir l’essai et passer au suivant'],
+  ['Glisser p1 / p2 / pf', 'Pressiomètre : plage pseudo-élastique et pression de fluage (libre, ou aimantée aux paliers)'],
   ['Molette / glisser', 'Plan : zoom et déplacement'],
 ]
 export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {

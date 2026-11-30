@@ -24,10 +24,12 @@ import { cn, fmtNum } from '@/lib/utils'
 import { RowsProfile, XYChart } from './charts'
 import { RawCoupe } from './RawCoupe'
 import { GtrCard } from './GtrCard'
+import { PressioBody } from './PressioBody'
+import { GenericBody } from './GenericBody'
 import { toast } from 'sonner'
 
-const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-muted-foreground/40', revoir: 'bg-warning' }
-const PCOL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
+export const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-muted-foreground/40', revoir: 'bg-warning' }
+export const PCOL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
 
 export function RawNative() {
   const { project, list, active } = useVisible()
@@ -39,6 +41,18 @@ export function RawNative() {
   const sel = all.find((e) => e.id === rawSel) ?? null
   const ids = new Set(list.map((s) => s.id))
   const match = (e: Essai) => ids.has(e.sd) && (stat === 'all' || e.statut === stat) && (!q || (CAT[e.key].label + ' ' + e.z).toLowerCase().includes(q.toLowerCase()))
+  const flat = list.flatMap((sd) => all.filter((e) => e.sd === sd.id && match(e)).sort((a, b) => a.key.localeCompare(b.key) || a.z - b.z))
+  React.useEffect(() => {
+    const h = (ev: KeyboardEvent) => {
+      const t = ev.target as HTMLElement
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const i = flat.findIndex((x) => x.id === rawSel)
+      if (ev.altKey && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); const n = flat[Math.max(0, Math.min(flat.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)))]; if (n) set({ rawSel: n.id }) }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter' && i >= 0) { ev.preventDefault(); rawActions.patch(flat[i].id, (d) => { d.statut = 'retenu' }); const n = flat[i + 1]; if (n) set({ rawSel: n.id }); else toast.success('Dernier essai : tous les essais sont passés en revue') }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  })
   const counts = { retenu: all.filter((e) => e.statut === 'retenu').length, revoir: all.filter((e) => e.statut === 'revoir').length, ecarte: all.filter((e) => e.statut === 'ecarte').length }
 
   return (
@@ -120,7 +134,7 @@ function EssaiView({ id }: { id: string }) {
   const hasBrut = !!C.brut
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
+    <div className={cn('mx-auto space-y-4 p-4 md:p-6', e.key === 'pressio' ? 'max-w-[1400px]' : 'max-w-6xl')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight">{C.label}</h1>
@@ -141,16 +155,7 @@ function EssaiView({ id }: { id: string }) {
         <Field label="Commentaire" className="min-w-48 flex-1"><TextInput className="h-9 border-input" value={e.com} placeholder="Observation, justification du statut…" onCommit={(v) => rawActions.patch(e.id, (d) => { d.com = v }, false)} /></Field>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="resultats">Résultats</TabsTrigger>
-          <TabsTrigger value="releves">Relevés{hasBrut ? ` (${e.brut.length})` : ''}</TabsTrigger>
-          <TabsTrigger value="params">Paramètres</TabsTrigger>
-        </TabsList>
-        <TabsContent value="resultats"><Results e={e} R={R} /></TabsContent>
-        <TabsContent value="releves"><Releves e={e} /></TabsContent>
-        <TabsContent value="params"><Params e={e} /></TabsContent>
-      </Tabs>
+      {e.key === 'pressio' ? <PressioBody e={e} R={R} /> : <GenericBody e={e} R={R} />}
     </div>
   )
 }
@@ -230,8 +235,8 @@ function Curve({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
 }
 
 /* ---------------------------------------------------------------- relevés */
-const condOk = (e: Essai, si?: Record<string, string>) => !si || Object.entries(si).every(([k, v]) => String(e.par?.[k]) === String(v))
-function Releves({ e }: { e: Essai }) {
+export const condOk = (e: Essai, si?: Record<string, string>) => !si || Object.entries(si).every(([k, v]) => String(e.par?.[k]) === String(v))
+export function Releves({ e }: { e: Essai }) {
   const C = CAT[e.key]
   if (!C.brut) return <EmptyState icon={<Info />} title="Pas de relevés pour cet essai" description="Les valeurs de cet essai se saisissent dans l’onglet Paramètres." />
   if (!condOk(e, C.brut.si)) return <EmptyState icon={<Info />} title="Relevés non utilisés avec ce réglage" description="Ils ne servent pas pour la méthode choisie dans Paramètres." />
@@ -260,14 +265,15 @@ function Releves({ e }: { e: Essai }) {
       </div>
       <div className="max-h-[520px] overflow-auto rounded-lg border scroll-thin">
         <Table>
-          <TableHeader className="sticky top-0 bg-card"><TableRow><TableHead className="w-10">#</TableHead>{cols.map((c) => <TableHead key={c.k} className="min-w-[84px] text-right">{c.l}{c.u && <span className="ml-1 opacity-60">{c.u === 'unité P' ? e.par.unitP : c.u}</span>}</TableHead>)}<TableHead className="w-10" /></TableRow></TableHeader>
+          <TableHeader className="sticky top-0 bg-card"><TableRow><TableHead className="w-10">#</TableHead>{cols.map((c) => <TableHead key={c.k} className="min-w-[84px] text-right">{c.l}{c.u && <span className="ml-1 opacity-60">{c.u === 'unité P' ? e.par.unitP : c.u}</span>}</TableHead>)}{e.key === 'boite' && <><TableHead className="text-center">Exclure du calcul</TableHead><TableHead>Motif (obligatoire)</TableHead></>}<TableHead className="w-10" /></TableRow></TableHeader>
           <TableBody>
             {e.brut.map((r, i) => (
               <TableRow key={i}><TableCell className="num text-xs text-muted-foreground">{i + 1}</TableCell>
                 {cols.map((c) => <TableCell key={c.k} className="py-0.5"><NumInput value={r[c.k]} decimals={4} onCommit={(v) => rawActions.patch(e.id, (d) => { d.brut[i][c.k] = v })} /></TableCell>)}
+                {e.key === 'boite' && <><TableCell className="py-0.5 text-center"><input type="checkbox" aria-label={`Exclure l’éprouvette ${i + 1} du calcul`} checked={!!(r as any).excl} onChange={(ev) => rawActions.patch(e.id, (d) => { (d.brut[i] as any).excl = ev.target.checked ? 1 : 0 })} /></TableCell><TableCell className="py-0.5"><input className="h-8 w-56 rounded-md border bg-transparent px-2 text-sm disabled:opacity-50" disabled={!(r as any).excl} placeholder="ex. résultat aberrant, éprouvette défectueuse…" defaultValue={(r as any).motif ?? ''} onBlur={(ev) => rawActions.patch(e.id, (d) => { (d.brut[i] as any).motif = ev.target.value }, false)} /></TableCell></>}
                 <TableCell className="py-0.5"><Button variant="ghost" size="icon-sm" aria-label="Supprimer la ligne" className="text-muted-foreground hover:text-destructive" onClick={() => rawActions.patch(e.id, (d) => { d.brut.splice(i, 1) })}><Trash2 /></Button></TableCell></TableRow>
             ))}
-            {!e.brut.length && <TableRow><TableCell colSpan={cols.length + 2} className="py-8 text-center text-muted-foreground">Aucune ligne. Ajoutez-en ou collez un tableau.</TableCell></TableRow>}
+            {!e.brut.length && <TableRow><TableCell colSpan={cols.length + 4} className="py-8 text-center text-muted-foreground">Aucune ligne. Ajoutez-en ou collez un tableau.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </div>
@@ -276,7 +282,7 @@ function Releves({ e }: { e: Essai }) {
 }
 
 /* ---------------------------------------------------------------- paramètres */
-function ChampInput({ e, c, scope }: { e: Essai; c: import('@/core/raw/api').Champ; scope: 'par' | 'calib' }) {
+export function ChampInput({ e, c, scope }: { e: Essai; c: import('@/core/raw/api').Champ; scope: 'par' | 'calib' }) {
   const val = e[scope]?.[c.k]
   const set = (v: any) => rawActions.patch(e.id, (d) => { (d[scope] as any)[c.k] = v })
   return (
