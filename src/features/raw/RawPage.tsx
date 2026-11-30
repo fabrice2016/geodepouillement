@@ -150,8 +150,8 @@ function EssaiView({ id }: { id: string }) {
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-4">
-        <Field label="Profondeur (m)" className="w-32"><NumInput className="h-9 border-input text-left" value={e.z} decimals={3} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.z = v })} /></Field>
-        <Field label="Sondage" className="w-40"><Select value={e.sd} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.sd = v })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></Field>
+        <Field label="Profondeur (m)" className="w-28"><NumInput className="h-9 border-input text-left" value={e.z} decimals={3} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.z = v })} /></Field>
+        <Field label="Sondage" className="w-36"><Select value={e.sd} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.sd = v })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></Field>
         <Field label="Commentaire" className="min-w-48 flex-1"><TextInput className="h-9 border-input" value={e.com} placeholder="Observation, justification du statut…" onCommit={(v) => rawActions.patch(e.id, (d) => { d.com = v }, false)} /></Field>
       </div>
 

@@ -66,7 +66,7 @@ const { ok, esc, uid, mean, splitCells, download } = GEOCORE;                 //
 const num = s => { if (s == null) return null; s = String(s).trim().replace(/^"|"$/g, '').replace(/[\s ]/g, '').replace(',', '.'); if (s === '' || s === '-' || s === '–') return null; const v = Number(s); return isFinite(v) ? v : null; };
 const fx = (v, d = 2) => ok(v) ? v.toFixed(d).replace('.', ',') : '–';
 const rd = (v, d) => ok(v) ? Number(v.toFixed(d)) : null;
-const PAL = {}; const ic = () => '';
+const PAL = { c1:'#2563eb', c2:'#D96B27', c3:'#1E6091', c4:'#7c3aed', c5:'#16a34a', hf:'#fde8d9', bg:'#ffffff' }; const ic = () => '';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clone = o => JSON.parse(JSON.stringify(o));
 function interp(tab, x){                       // interpolation linéaire dans [[x,y],…] triés, valeurs extrêmes tenues

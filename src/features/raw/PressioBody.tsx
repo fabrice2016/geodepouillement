@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Download, Info, Lock, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Info, Lock, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Field, NumInput } from '@/components/common'
 import { CAT, PE_METHODES, computeEssai, depOf, engine, sondeCalc, type Essai, type RawResult } from '@/core/raw/api'
 import { ok, p0Auto } from '@/core/geocore'
@@ -78,33 +79,40 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
   ]
   const chip = (l: string, v: string) => <span key={l} className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs">{l} <b className="num">{v}</b></span>
 
+  const extra: [string, string][] = [
+    ...(ok(out.Pl) && ok(out.p0) ? [['pLM*', fx(out.Pl - out.p0) + ' MPa'] as [string, string]] : []),
+    ...(ok(out.EM) && ok(out.Pl) ? [['EM/pLM', fx(out.EM / out.Pl, 1)] as [string, string]] : []),
+    ...(ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0 ? [['EM/pLM*', fx(out.EM / (out.Pl - out.p0), 1)] as [string, string]] : []),
+    ...(ok(R.p2) ? [['p1', `${fx(R.p1 as number)} MPa · V1 ${fx(R.V1 as number, 0)} cm³`], ['p2', `${fx(R.p2 as number)} MPa · V2 ${fx(R.V2 as number, 0)} cm³`]] as [string, string][] : []),
+    ...(ok(R.VL) ? [['VL', fx(R.VL as number, 0) + ' cm³'] as [string, string]] : []),
+    ...(ok(R.pfMi) ? [['pfMi', fx(R.pfMi as number) + ' MPa'] as [string, string]] : []),
+  ]
+
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="min-w-0 space-y-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 space-y-5">
+        {/* résultats : l'essentiel */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {kpis.map((k) => (
-            <div key={k.k} className={cn('rounded-xl border bg-card p-3', !ok(k.v) && 'opacity-60')} style={{ borderTopColor: k.c, borderTopWidth: 3 }}>
-              <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{k.l}</span>{k.lock && <Lock className="h-3.5 w-3.5" aria-label="Réglage manuel" />}</div>
-              <div className="mt-1 flex items-baseline gap-1.5"><b className="num text-2xl">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <em className="ml-1 rounded bg-warning/15 px-1.5 text-[10px] font-medium not-italic text-warning">{k.tag}</em>}</div>
-              {k.nl && <div className="text-xs text-muted-foreground">{k.nl} = <b className="num text-foreground">{fx(k.net, 2)}</b> MPa</div>}
-              <div className="mt-0.5 text-xs text-muted-foreground">{k.s}</div>
+            <div key={k.k} className={cn('rounded-xl border bg-card px-4 py-3', !ok(k.v) && 'opacity-50')} title={k.s}>
+              <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{k.l}</span>{k.lock && <Lock className="h-3 w-3" aria-label="Réglage manuel" />}</div>
+              <div className="mt-1 flex items-baseline gap-1.5"><b className="num text-2xl font-semibold">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <span className="ml-1 text-[10px] font-medium text-warning">{k.tag}</span>}</div>
+              {k.nl ? <div className="mt-0.5 text-xs text-muted-foreground">{k.nl} = <span className="num text-foreground">{fx(k.net, 2)}</span> MPa</div> : <div className="mt-0.5 h-4" />}
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium', R.manuel ? 'bg-warning/15 text-warning' : 'bg-secondary')}>{R.manuel ? 'réglage manuel' : 'calcul automatique'}</span>
-          {pl && chip('pLM', pl.mode)}
-          {ok(out.Pl) && ok(out.p0) && chip('pLM*', fx(out.Pl - out.p0) + ' MPa')}
-          {ok(out.EM) && ok(out.Pl) && chip('EM/pLM', fx(out.EM / out.Pl, 1))}
-          {ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0 && chip('EM/pLM*', fx(out.EM / (out.Pl - out.p0), 1))}
-          {ok(R.p2) && <>{chip('p1', `${fx(R.p1 as number)} MPa · V1 ${fx(R.V1 as number, 0)}`)}{chip('p2', `${fx(R.p2 as number)} MPa · V2 ${fx(R.V2 as number, 0)}`)}{ok(R.VL) && chip('VL', fx(R.VL as number, 0) + ' cm³')}{ok(R.pfMi) && chip('pfMi', fx(R.pfMi as number) + ' MPa')}</>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span className={cn(R.manuel && 'font-medium text-warning')}>{R.manuel ? 'Réglage manuel' : 'Calcul automatique'}</span>
+          {plMeth && <><span>·</span><span>pLM : {plMeth.toLowerCase()}</span></>}
+          <Collapsible><CollapsibleTrigger className="inline-flex items-center gap-1 underline-offset-2 hover:underline [&[data-state=open]>svg]:rotate-180"><ChevronDown className="h-3 w-3 transition-transform" />Détails</CollapsibleTrigger>
+            <CollapsibleContent className="absolute z-10 mt-2 grid data-[state=closed]:hidden max-w-md grid-cols-2 gap-x-6 gap-y-1 rounded-lg border bg-popover p-3 text-xs shadow-md">{extra.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><span>{l}</span><b className="num text-foreground">{v}</b></div>)}</CollapsibleContent></Collapsible>
         </div>
 
+        {/* courbes */}
         <Card>
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-2">
-            <div><CardTitle className="text-sm">Courbes pressiométriques et de fluage</CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">{view === 'corr' ? 'Glissez les poignées p1, p2 et pf, ou saisissez leurs valeurs, pour ajuster la plage pseudo-élastique.' : 'Vue de contrôle : revenez à « Corrigée » pour ajuster la plage.'}</p></div>
-            <div className="flex items-center gap-2">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+            <CardTitle className="text-sm">Courbes pressiométriques et de fluage</CardTitle>
+            <div className="flex items-center gap-1.5">
               <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as typeof view)} aria-label="Type de courbe"><ToggleGroupItem value="corr">Corrigée</ToggleGroupItem><ToggleGroupItem value="brute">Brute</ToggleGroupItem><ToggleGroupItem value="inv">1/V</ToggleGroupItem></ToggleGroup>
               <Button variant="ghost" size="icon-sm" aria-label="Télécharger le graphique (SVG)" title="Télécharger le graphique (SVG)" onClick={() => { const sv = svgRef.current; if (!sv) return; const src = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(sv).replace('<svg ', '<svg font-family="Arial, sans-serif" ').replace(/hsl\(var\(--[a-z-]+\)\)/g, '#999'); download(src, `courbe_${fx(e.z, 2).replace(',', '_')}m.svg`, 'image/svg+xml') }}><Download /></Button>
             </div>
@@ -112,15 +120,17 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
           <CardContent className="space-y-3">
             {view === 'corr' && ok(R.p2) && <RangePanel e={e} R={R} snap={snap} setSnap={setSnap} move={move} />}
             {spec ? <SpecChart spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <p className="py-10 text-center text-sm text-muted-foreground">Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume dans l’onglet Relevés.</p>}
+            {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique.</p>}
           </CardContent>
         </Card>
 
+        {/* saisie et réglages */}
         <Card>
-          <CardContent className="p-3">
+          <CardContent className="p-4">
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList><TabsTrigger value="releves">Relevés ({e.brut.length})</TabsTrigger><TabsTrigger value="reglages">Réglages</TabsTrigger><TabsTrigger value="sonde">Sonde</TabsTrigger><TabsTrigger value="calculs">Calculs</TabsTrigger></TabsList>
               <TabsContent value="releves" className="space-y-5">
-                <div className="grid gap-4 sm:grid-cols-2">{C.champs.filter((c) => condOk(e, c.si)).map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}</div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{C.champs.filter((c) => condOk(e, c.si)).map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}</div>
                 <Releves e={e} />
               </TabsContent>
               <TabsContent value="reglages"><Reglages e={e} R={R} move={move} /></TabsContent>
@@ -131,56 +141,53 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
         </Card>
       </div>
 
-      <aside className="space-y-4">
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm">Contrôles de qualité</CardTitle>
-            <Button size="xs" variant={nOk === qc.length ? 'ghost' : 'outline'} disabled={nOk === qc.length} onClick={qcFix} title="Corrige automatiquement ce qui peut l'être (plage en automatique, sonde d'étalonnage valide)"><Sparkles /> {nOk === qc.length ? `${nOk} / ${qc.length} OK` : `Corriger ${nOk}/${qc.length}`}</Button></CardHeader>
-          <CardContent className="space-y-2">
-            {qc.map((q, i) => <div key={i} className="flex items-start gap-2 text-sm">{q.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<div><div className="font-medium">{q.t}</div>{q.s && <div className="text-xs text-muted-foreground">{q.s}</div>}</div></div>)}
+      {/* colonne latérale : repliée par défaut, l'essentiel en un coup d'œil */}
+      <aside className="space-y-3">
+        <Fold title="Contrôles de qualité" defaultOpen={nOk !== qc.length || R.flags.length > 0}
+          badge={<span className={cn('text-xs font-medium', nOk === qc.length && !R.flags.length ? 'text-success' : 'text-warning')}>{nOk === qc.length && !R.flags.length ? `${nOk} / ${qc.length} OK` : `${qc.length - nOk + R.flags.length} à vérifier`}</span>}>
+          <div className="space-y-2">
+            {qc.map((q, i) => <div key={i} className="flex items-start gap-2 text-sm">{q.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<div><div>{q.t}</div>{q.s && <div className="text-xs text-muted-foreground">{q.s}</div>}</div></div>)}
             {R.flags.map((f, i) => <div key={'f' + i} className="flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><div className="text-xs">{f.t}{/^Vc inconnu/.test(f.t) && <button className="ml-1 underline" onClick={() => setTab('sonde')}>Ouvrir l’onglet Sonde</button>}</div></div>)}
-          </CardContent>
-        </Card>
-        <ProfilCard e={e} sdId={e.sd} />
-        <Notes e={e} />
+            {nOk !== qc.length && <Button size="xs" variant="outline" onClick={qcFix}><Sparkles /> Corriger automatiquement</Button>}
+          </div>
+        </Fold>
+        <Fold title={`Profil ${sd?.name ?? ''}`}><ProfilCard e={e} sdId={e.sd} bare /></Fold>
+        <Fold title="Notes d’interprétation"><Notes e={e} bare /></Fold>
       </aside>
-      <span className="hidden">{sd?.name}{essais.length}{n}</span>
+      <span className="hidden">{essais.length}{n}</span>
     </div>
+  )
+}
+
+/** Bloc latéral repliable */
+function Fold({ title, badge, defaultOpen = false, children }: { title: string; badge?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
+  return (
+    <Collapsible defaultOpen={defaultOpen} className="rounded-xl border bg-card">
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium [&[data-state=open]>svg]:rotate-180"><span>{title}</span><span className="ml-auto">{badge}</span><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /></CollapsibleTrigger>
+      <CollapsibleContent className="border-t px-4 py-3">{children}</CollapsibleContent>
+    </Collapsible>
   )
 }
 
 /* ---------- plage pseudo-élastique : p1, p2, pf ---------- */
 function RangePanel({ e, R, snap, setSnap, move }: { e: Essai; R: RawResult; snap: boolean; setSnap: (v: boolean) => void; move: (id: 'i1' | 'i2' | 'pf', val: number, libre: boolean) => void }) {
-  const P = (R.pts as { P: number; C?: number }[]).map((q) => q.P)
-  const at = (x: number) => { let lo = 0; P.forEach((q, i) => { if (q <= x + 1e-9) lo = i }); return lo }
-  const pos = (lib: boolean, i: number, v: number) => (lib ? `entre paliers ${at(v) + 1}–${at(v) + 2}` : `palier ${i + 1}`)
-  let cAt: number | null = null
-  if (ok(R.Pf)) { const pts = R.pts as { P: number; C?: number }[]; for (let j = 0; j < pts.length - 1; j++) if (pts[j + 1].P > pts[j].P && (R.Pf as number) >= pts[j].P && (R.Pf as number) <= pts[j + 1].P && ok(pts[j].C) && ok(pts[j + 1].C)) cAt = (pts[j].C as number) + (((R.Pf as number) - pts[j].P) * ((pts[j + 1].C as number) - (pts[j].C as number))) / (pts[j + 1].P - pts[j].P) }
-  const cell = (id: 'i1' | 'i2' | 'pf', col: string, nm: string, lab: string, v: number, sub: string) => (
-    <div className="rounded-lg border p-2.5">
-      <div className="mb-1 flex items-center gap-1.5 text-xs"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: col }} /><b>{nm}</b><span className="text-muted-foreground">· {lab}</span></div>
-      <div className="flex items-center gap-1.5">
-        <NumInput className="h-8 border-input" value={v} decimals={3} ariaLabel={`${nm} (MPa)`}
-          onCommit={(x) => x !== null && x > 0 && move(id, x, id !== 'pf')} />
-        <span className="text-xs text-muted-foreground">MPa</span>
-        <Button variant="outline" size="icon-sm" aria-label={`${nm} : reculer`} onClick={() => move(id, id === 'pf' ? Math.max(0.001, v - 0.01) : (R[id] as number) - 1, false)}><ChevronLeft /></Button>
-        <Button variant="outline" size="icon-sm" aria-label={`${nm} : avancer`} onClick={() => move(id, id === 'pf' ? v + 0.01 : (R[id] as number) + 1, false)}><ChevronRight /></Button>
-      </div>
-      <div className="mt-1 text-[11px] text-muted-foreground">{sub}</div>
-    </div>
+  const field = (id: 'i1' | 'i2' | 'pf', col: string, nm: string, v: number) => (
+    <label className="flex items-center gap-2 text-sm">
+      <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: col }} /><b className="font-medium">{nm}</b>
+      <NumInput className="h-8 w-24 border-input" value={v} decimals={3} ariaLabel={`${nm} (MPa)`} onCommit={(x) => x !== null && x > 0 && move(id, x, id !== 'pf')} />
+      <span className="text-xs text-muted-foreground">MPa</span>
+    </label>
   )
   return (
-    <div className="space-y-2 rounded-lg bg-muted/40 p-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <b>Plage pseudo-élastique</b><span className="rounded bg-secondary px-1.5">{(R.nseg as number) + 1} paliers</span>
-        <span>Δp <b className="num">{fx((R.p2 as number) - (R.p1 as number), 3)}</b> MPa</span><span>ΔV <b className="num">{fx((R.V2 as number) - (R.V1 as number), 0)}</b> cm³</span>
-        <label className="ml-auto flex items-center gap-1.5"><Switch checked={snap} onCheckedChange={setSnap} /> Aimanter aux paliers</label>
-        <Button size="xs" variant="outline" disabled={!R.manuel} onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } })}><RotateCcw /> Valeurs auto</Button>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {cell('i1', PAL.c2, 'p1', 'Début de plage', R.p1 as number, `V1 ${fx(R.V1 as number, 0)} cm³ · ${pos(!!R.p1Libre, R.i1 as number, R.p1 as number)}`)}
-        {cell('i2', PAL.c2, 'p2', 'Fin de plage', R.p2 as number, `V2 ${fx(R.V2 as number, 0)} cm³ · ${pos(!!R.p2Libre, R.i2 as number, R.p2 as number)}`)}
-        {cell('pf', PAL.c5, 'pf', 'Pression de fluage', R.Pf as number, ok(cAt) ? `ΔV60/30 ${fx(cAt, 1)} cm³` : R.pfManuel ? 'imposée' : 'pfMi')}
-      </div>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg bg-muted/40 px-3 py-2">
+      {field('i1', PAL.c2, 'p1', R.p1 as number)}
+      {field('i2', PAL.c2, 'p2', R.p2 as number)}
+      {field('pf', PAL.c5, 'pf', R.Pf as number)}
+      <span className="text-xs text-muted-foreground">{(R.nseg as number) + 1} paliers · Δp {fx((R.p2 as number) - (R.p1 as number), 2)} MPa · ΔV {fx((R.V2 as number) - (R.V1 as number), 0)} cm³</span>
+      <span className="ml-auto flex items-center gap-3">
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={snap} onCheckedChange={setSnap} /> Aimanter aux paliers</label>
+        {R.manuel ? <Button size="xs" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } })}><RotateCcw /> Valeurs auto</Button> : null}
+      </span>
     </div>
   )
 }
@@ -277,7 +284,7 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
 }
 
 /* ---------- profil pressiométrique du sondage ---------- */
-export function ProfilCard({ e, sdId, kind = 'pressio' }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt' }) {
+export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt'; bare?: boolean }) {
   const project = useProject((s) => s.project)
   const setPage = useUI((s) => s.setPage)
   const sd = project.sondages.find((s) => s.id === sdId)
@@ -300,10 +307,10 @@ export function ProfilCard({ e, sdId, kind = 'pressio' }: { e: Essai; sdId: stri
       </g>
     )
   }
+  const Wrap = bare ? ({ children }: { children: React.ReactNode }) => <div>{children}</div> : ({ children }: { children: React.ReactNode }) => <Card><CardHeader className="flex-row items-center justify-between space-y-0 pb-1"><CardTitle className="text-sm">Profil {sd.name}</CardTitle><button className="text-xs text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button></CardHeader><CardContent>{children}</CardContent></Card>
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0 pb-1"><CardTitle className="text-sm">Profil {sd.name}</CardTitle><button className="text-xs text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button></CardHeader>
-      <CardContent>
+    <Wrap>
+      <div>
         <p className="mb-1 text-xs text-muted-foreground">{spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai</p>
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
           {sd.strata.map((s) => { if (s.base <= z0 || s.top >= z1) return null; const l = project.layers.find((x) => x.id === s.layerId); const ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)); return <g key={s.id}><rect x={ml} y={ya} width={W - ml - mr} height={yb - ya} fill={l?.color ?? '#ddd'} opacity={0.2} />{yb - ya > 16 && <text x={ml + 5} y={ya + 12} fill="hsl(var(--muted-foreground))">{l?.name}</text>}</g> })}
@@ -312,25 +319,25 @@ export function ProfilCard({ e, sdId, kind = 'pressio' }: { e: Essai; sdId: stri
           {ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1 && <line x1={ml} x2={W - mr} y1={Y(sd.nappe)} y2={Y(sd.nappe)} stroke={PAL.c3} strokeDasharray="6 4" />}
           {line(K1, 1, '#D96B27')}{line(K2, F2, '#2563eb', '2 3')}
         </svg>
-        <div className="flex gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span></div>
-      </CardContent>
-    </Card>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+      </div>
+    </Wrap>
   )
 }
 
 /* ---------- notes d'interprétation (ajoutées au commentaire) ---------- */
-function Notes({ e }: { e: Essai }) {
+function Notes({ e, bare }: { e: Essai; bare?: boolean }) {
   const [txt, setTxt] = React.useState('')
   const L = String(e.com || '').split('\n').map((x) => x.trim()).filter(Boolean)
   const add = () => { if (!txt.trim()) return; rawActions.patch(e.id, (d) => { d.com = (d.com ? d.com.replace(/\s+$/, '') + '\n' : '') + txt.trim() }, false); setTxt('') }
+  const Wrap = bare ? ({ children }: { children: React.ReactNode }) => <div className="space-y-2">{children}</div> : ({ children }: { children: React.ReactNode }) => <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Notes d’interprétation</CardTitle></CardHeader><CardContent className="space-y-2">{children}</CardContent></Card>
   return (
-    <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm">Notes d’interprétation</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
+    <Wrap>
+      <>
         {L.length > 2 && <p className="text-xs text-muted-foreground">{L.length - 2} note(s) plus ancienne(s) dans le champ Commentaire</p>}
         {L.length ? L.slice(-2).map((t, i) => <div key={i} className="rounded-lg bg-muted/60 px-3 py-2 text-sm">{t}</div>) : <p className="text-xs text-muted-foreground">Aucune note pour cet essai.</p>}
         <div className="flex gap-2"><Input className="h-9" placeholder="Ajouter une note…" aria-label="Ajouter une note" value={txt} onChange={(ev) => setTxt(ev.target.value)} onKeyDown={(ev) => ev.key === 'Enter' && add()} /><Button size="icon" aria-label="Ajouter la note" onClick={add}><Send /></Button></div>
-      </CardContent>
-    </Card>
+      </>
+    </Wrap>
   )
 }
