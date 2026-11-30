@@ -15,6 +15,7 @@ import { SynthesePage } from '@/features/pages/Synthese'
 import { PlanPage } from '@/features/pages/Plan'
 import { ReferentielPage } from '@/features/pages/Referentiel'
 import { GuidePage } from '@/features/pages/Guide'
+import { PrintPage } from '@/features/pages/Print'
 import { IsoPage } from '@/features/pages/Iso'
 import { BrutsHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
@@ -43,7 +44,7 @@ export default function App() {
 
   const [visited, setVisited] = React.useState(false)
   React.useEffect(() => { if (page === 'bruts' && rawMode === 'advanced') setVisited(true) }, [page, rawMode])
-  const Page = { apercu: Overview, bruts: () => null, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage }[page]
+  const Page = { apercu: Overview, bruts: () => null, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage }[page]
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-full flex-col md:flex-row bg-background text-foreground">

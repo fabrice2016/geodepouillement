@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-export type Page = 'apercu' | 'bruts' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'guide' | 'iso' | 'referentiel'
-export const PAGES: Page[] = ['apercu', 'bruts', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'guide', 'iso', 'referentiel']
+export type Page = 'apercu' | 'bruts' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'print' | 'guide' | 'iso' | 'referentiel'
+export const PAGES: Page[] = ['apercu', 'bruts', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'print', 'guide', 'iso', 'referentiel']
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'geodep-ui-v2'
@@ -20,11 +20,22 @@ interface Prefs {
   synthCompact: boolean
   planLabels: boolean
   rawSel: string
+  printSel: string[]
+  printScale: number
+  printZ0: number | null
+  printZ1: number | null
+  printFmt: 'A4' | 'A3'
+  printOri: 'landscape' | 'portrait'
+  printMargin: number
+  printStep: number
+  printAll: boolean
+  printValues: boolean
+  printHdr: Record<string, Record<string, string>>
   rawMode: 'native' | 'advanced'
 }
 const defaults: Prefs = {
   theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, rawSel: '', rawMode: 'native',
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, rawSel: '', rawMode: 'native', printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }

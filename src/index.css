@@ -71,3 +71,11 @@
   .num { @apply font-mono tabular-nums; font-size: 0.8125rem; }
   .scroll-thin { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }
 }
+
+@media print {
+  body * { visibility: hidden !important; }
+  #print-area, #print-area * { visibility: visible !important; }
+  #print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  #print-area .print-page { break-after: page; box-shadow: none !important; border: 0 !important; margin: 0 !important; }
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
+}
