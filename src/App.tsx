@@ -26,11 +26,11 @@ import { ProfilsPage } from '@/features/pages/Profils'
 import { PrintPage } from '@/features/pages/Print'
 import { IsoPage } from '@/features/pages/Iso'
 import { AgressPage } from '@/features/pages/Agress'
-import { BrutsHost } from '@/features/pages/Bruts'
+import { EngineHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
 
 export default function App() {
-  const { page, theme, setCmd, cmdOpen, rawMode, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, rawMode: s.rawMode, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
+  const { page, theme, setCmd, cmdOpen, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
   const projectName = useProject((s) => s.project.name)
   React.useEffect(() => applyDensity(density), [density])
   React.useEffect(() => { document.title = `${PAGE_TITLE[page]} — ${projectName} — GéoDépouillement` }, [page, projectName])
@@ -63,8 +63,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   }, [cmdOpen, setCmd])
 
-  const [visited, setVisited] = React.useState(false)
-  React.useEffect(() => { if (page === 'bruts' && rawMode === 'advanced') setVisited(true) }, [page, rawMode])
+  // moteur d'import (cadre invisible) : monté au premier import de fichiers
+  const [engine, setEngine] = React.useState(false)
+  React.useEffect(() => { const on = () => setEngine(true); window.addEventListener('gd-files', on); return () => window.removeEventListener('gd-files', on) }, [])
   const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage, agress: AgressPage }[page]
   return (
     <TooltipProvider delayDuration={250}>
@@ -74,18 +75,12 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar />
           <main className={page === 'bruts' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto scroll-thin'}>
-            {page === 'bruts' && rawMode === 'advanced' && (
-              <div className="flex items-center justify-between gap-3 border-b bg-background px-4 py-2">
-                <p className="text-xs text-muted-foreground">Moteur complet : imports d’appareils (.txt, .lim), étalonnage des sondes, films d’essai, PV de laboratoire PDF.</p>
-                <button className="rounded-md border px-3 py-1 text-xs font-medium hover:bg-accent" onClick={() => useUI.getState().set({ rawMode: 'native' })}>← Retour aux essais</button>
-              </div>
-            )}
-            {visited && <div className={page === 'bruts' && rawMode === 'advanced' ? 'min-h-0 flex-1' : 'hidden'}><BrutsHost visible={page === 'bruts' && rawMode === 'advanced'} /></div>}
-            {page === 'bruts' ? (rawMode === 'native' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : null) : <Page />}
+            {page === 'bruts' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : <Page />}
           </main>
           <StatusBar />
         </div>
       </div>
+      {engine && <EngineHost />}
       <CommandPalette />
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ConfirmHost />

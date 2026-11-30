@@ -123,6 +123,7 @@ details.ver ul{margin:6px 0 0;padding-left:18px}
 .sedit .card{padding:14px 16px}
 .res{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .res .chip{font-size:13px;padding:3px 12px}
+html.svc,html.svc body{background:transparent!important}html.svc body>*:not(#modal):not(#toast){visibility:hidden!important}
 #modal{position:fixed;inset:0;background:#0b1320aa;z-index:50;display:flex;align-items:center;justify-content:center;padding:10px}
 #modal[hidden]{display:none}
 .mbox{background:var(--pan);color:var(--ink);border-radius:14px;padding:18px;max-width:560px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px #0005}
@@ -1688,7 +1689,7 @@ function interp(tab, x){                       // interpolation linéaire dans [
   return 0;
 }
 let toastT = 0;
-function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
+function toast(m){ if (window.__EMBED && document.documentElement.classList.contains('svc')) { parent.postMessage({ gd:'toast', m:String(m) }, '*'); return; } const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
 
 /* ---------- 2. Catalogue des essais (piloté par données) ----------
    Un essai = une entrée. Ajouter un essai = ajouter une entrée ici + une méthode
@@ -2754,6 +2755,7 @@ if (window.__EMBED) {
       catch (err) { console.error(err); }
     } else if (m.gd === 'view') { if (m.v === 'coupe' && S.view !== 'coupe') act('coupe'); else if (m.v === 'essai' && S.view !== 'essai') act(S.view === 'coupe' ? 'coupe' : 'essais');
     } else if (m.gd === 'files') { importFiles(Array.from(m.files || [])).catch(x => toast('Import impossible : ' + x.message));
+    } else if (m.gd === 'svc') { document.documentElement.classList.toggle('svc', !!m.on);
     } else if (m.gd === 'demo') { demoLoad(); pushHost();
     } else if (m.gd === 'flush') { if (saveT) { clearTimeout(saveT); saveT = 0; pushHost(); } parent.postMessage({ gd:'flushed' }, '*'); }
   });
@@ -3531,9 +3533,9 @@ function modal(title, body, buttons, init){
   return new Promise(res => {
     const d = $('modal'), prev = document.activeElement;
     d.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mttl"><h3 id="mttl">${title}</h3><div class="mbody">${body}</div><div class="mbtn">${buttons.map((b, i) => `<button data-mi="${i}" class="${b.cls || ''}">${b.t}</button>`).join('')}</div></div>`;
-    d.hidden = false; if (init) init(d);
+    d.hidden = false; if (window.__EMBED) parent.postMessage({ gd:'modal', open:true }, '*'); if (init) init(d);
     const first = d.querySelector('input,select,textarea'); if (first && first.type !== 'file') first.focus(); else { const b0 = d.querySelector('.mbtn button'); if (b0) b0.focus(); }
-    const done = v => { d.hidden = true; d.innerHTML = ''; d.onclick = null; d.onchange = null; d.onkeydown = null; if (prev && prev.isConnected && prev.focus) prev.focus(); res(v); };
+    const done = v => { d.hidden = true; d.innerHTML = ''; if (window.__EMBED) setTimeout(() => { if ($('modal').hidden) parent.postMessage({ gd:'modal', open:false }, '*'); }, 60); d.onclick = null; d.onchange = null; d.onkeydown = null; if (prev && prev.isConnected && prev.focus) prev.focus(); res(v); };
     d.onkeydown = ev => {
       if (ev.key !== 'Tab') return;
       const f = [...d.querySelectorAll('input,select,textarea,button,summary,a[href],[tabindex="0"]')].filter(x => !x.disabled && !x.hidden && x.type !== 'hidden' && x.offsetParent !== null);

@@ -172,7 +172,7 @@ function EssaiPop({ id, close }: { id: string; close: () => void }) {
           </ToggleGroup></div>
         <p className="text-[11px] text-muted-foreground">Un essai écarté disparaît de la coupe, des mesures et de la synthèse.</p>
       </div>
-      <DialogFooter className="gap-2"><Button size="sm" variant="outline" onClick={() => { useUI.getState().set({ rawSel: e.id, rawMode: 'native' }); useUI.getState().setPage('bruts'); close() }}><ExternalLink /> Ouvrir la fiche de l’essai</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>
+      <DialogFooter className="gap-2"><Button size="sm" variant="outline" onClick={() => { useUI.getState().set({ rawSel: e.id }); useUI.getState().setPage('bruts'); close() }}><ExternalLink /> Ouvrir la fiche de l’essai</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>
     </>
   )
 }

@@ -130,7 +130,7 @@ export function RawNative() {
       </aside>
       <div className="min-h-0 overflow-y-auto scroll-thin">
         {rawSel.startsWith('sd:') && project.sondages.some((x) => 'sd:' + x.id === rawSel) ? <RawCoupe key={rawSel} sdId={rawSel.slice(3)} onOpen={(id) => set({ rawSel: id })} onNew={() => setNewOpen(true)} /> : sel ? <EssaiView key={sel.id} id={sel.id} /> : (
-          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste (relevés, paramètres, résultats), ou cliquez le nom d’un sondage pour voir la coupe de tous ses essais.' : 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés depuis le moteur complet ; les essais retenus alimentent automatiquement les mesures.'}>
+          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste (relevés, paramètres, résultats), ou cliquez le nom d’un sondage pour voir la coupe de tous ses essais.' : 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés et PV PDF (bouton « Importer relevés / PV PDF ») ; les essais retenus alimentent automatiquement les mesures.'}>
             <Button onClick={() => setNewOpen(true)} disabled={!project.sondages.length}><Plus /> Nouvel essai</Button></EmptyState></div>
         )}
       </div>

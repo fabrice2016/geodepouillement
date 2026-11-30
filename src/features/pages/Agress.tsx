@@ -16,6 +16,7 @@ import { pdfLines } from '@/lib/pdfText'
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { agressQueue } from '@/lib/actions'
 import { cn, fmtNum } from '@/lib/utils'
 
 const KEY: Record<Milieu, string> = { sol: 'agsol', eau: 'ageau' }
@@ -47,6 +48,11 @@ export function AgressPage() {
   const [imp, setImp] = React.useState<{ ref?: string; projet?: string; file: string; rows: (AlsSample & { on: boolean; sdId?: string })[] } | null>(null)
   const [busy, setBusy] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
+  // rapports transmis par « Importer relevés / PV PDF » ou le menu Fichier
+  React.useEffect(() => {
+    const take = () => { if (agressQueue.length) read(agressQueue.splice(0)) }
+    take(); window.addEventListener('gd-agress', take); return () => window.removeEventListener('gd-agress', take)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const nSol = list.reduce((n, s) => n + (s.data.agsol?.length ?? 0), 0), nEau = list.reduce((n, s) => n + (s.data.ageau?.length ?? 0), 0)
 
   const read = async (files: File[]) => {

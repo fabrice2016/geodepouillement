@@ -5,7 +5,7 @@ import { exportJson, readText } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { countRows } from '@/core/calc'
-import { queueFiles, queueView } from '@/features/pages/Bruts'
+import { queueFiles } from '@/features/pages/Bruts'
 
 const hasWork = () => {
   const p = useProject.getState().project
@@ -53,18 +53,29 @@ export function saveProject() {
   toast.success('Projet exporté (.json)')
 }
 
-/** Importe des relevés d'appareil (.txt, .lim, .bor, .csv) ou des PV de laboratoire PDF : l'analyse et l'aperçu sont assurés par le moteur complet */
-export function importRawFiles(files: File[]) {
+/** Fichiers d'agressivité en attente pour la page « Agressivité béton » (rapports d'analyses chimiques) */
+export const agressQueue: File[] = []
+/**
+ * Importe des relevés d'appareil (.txt, .lim, .bor, .csv) ou des PDF : les rapports d'analyses chimiques (agressivité vis-à-vis
+ * du béton) vont à la page dédiée ; les autres sont lus par le moteur d'origine en arrière-plan (seul son aperçu s'affiche).
+ */
+export async function importRawFiles(files: File[]) {
   if (!files.length) return
-  useUI.getState().set({ rawMode: 'advanced' })
-  useUI.getState().setPage('bruts')
+  const pdf = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'), chem: File[] = []
+  if (pdf.length) {
+    const [{ pdfLines }, { parseAls }] = await Promise.all([import('./pdfText'), import('@/core/alsParse')])
+    for (const f of pdf) {
+      try { const r = parseAls(await pdfLines(await f.arrayBuffer())); if (r.samples.some((s) => ['SO4', 'BG', 'pH', 'CO2', 'NH4', 'Mg'].some((k) => k in s.vals))) chem.push(f) } catch { /* lu par le moteur */ }
+    }
+  }
+  if (chem.length) { agressQueue.push(...chem); useUI.getState().setPage('agress'); window.dispatchEvent(new Event('gd-agress')) }
+  files = files.filter((f) => !chem.includes(f))
+  if (!files.length) return
   queueFiles(files)
-  toast.info(`${files.length} fichier(s) transmis au moteur d’analyse`, { description: 'Vérifiez l’aperçu proposé, puis validez la création des essais.' })
+  toast.info(`${files.length} fichier(s) en cours de lecture`, { description: 'Vérifiez l’aperçu proposé, puis validez la création des essais.' })
 }
 
-/** Ouvre les coupes de sondage imprimables (PDF / SVG) du moteur complet */
+/** Ouvre les coupes de sondage imprimables (PDF / SVG) (page native) */
 export function openPrintableCoupes() {
-  useUI.getState().set({ rawMode: 'advanced' })
-  useUI.getState().setPage('bruts')
-  queueView('coupe')
+  useUI.getState().setPage('print')
 }

@@ -1,13 +1,12 @@
 import * as React from 'react'
-import { FileUp, Printer, Wrench } from 'lucide-react'
-import { importRawFiles, openPrintableCoupes } from '@/lib/actions'
+import { FileUp, Printer } from 'lucide-react'
+import { importRawFiles } from '@/lib/actions'
 import { Button } from '@/components/ui/button'
 import { RawNative } from './RawPage'
 import { useUI } from '@/store/ui'
 
-/** Page « Essais bruts » : interface native, avec accès au moteur complet pour les imports d'appareils et l'étalonnage des sondes */
+/** Page « Essais bruts » : interface native, imports d'appareils et PV PDF lus par le moteur d'origine en arrière-plan */
 export function BrutsPage() {
-  const set = useUI((s) => s.set)
   const ref = React.useRef<HTMLInputElement>(null)
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -16,7 +15,6 @@ export function BrutsPage() {
         <div className="flex gap-2">
           <Button size="sm" onClick={() => ref.current?.click()}><FileUp /> Importer relevés / PV PDF</Button>
           <Button variant="outline" size="sm" onClick={() => useUI.getState().setPage('print')}><Printer /> Coupes imprimables</Button>
-          <Button variant="outline" size="sm" onClick={() => set({ rawMode: 'advanced' })}><Wrench /> Moteur complet</Button>
           <input ref={ref} type="file" multiple hidden accept=".pdf,.txt,.lim,.bor,.csv,.tsv,text/plain,application/pdf" onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
         </div>
       </div>
