@@ -61,19 +61,17 @@ export function buildVolumes({ project, list, xy, ngf, res = 56, wallStep = 0 }:
   const N = (nx + 1) * (ny + 1)
   const inside = new Uint8Array(N)
   const S = Array.from({ length: K + 1 }, () => new Float32Array(N))
+  const s2 = smoothR2(P)
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
     const n = j * (nx + 1) + i, x = x0 + i * step, y = y0 + j * step
     inside[n] = 1
     let sw = 0
     const acc = new Float64Array(K + 1)
-    let exact = -1
     for (let b = 0; b < P.length; b++) {
-      const d2 = (x - P[b][0]) ** 2 + (y - P[b][1]) ** 2
-      if (d2 < 1e-8) { exact = b; break }
-      const w = 1 / d2; sw += w
+      const w = 1 / ((x - P[b][0]) ** 2 + (y - P[b][1]) ** 2 + s2); sw += w
       for (let k = 0; k <= K; k++) acc[k] += w * E[b][k]
     }
-    for (let k = 0; k <= K; k++) S[k][n] = exact >= 0 ? E[exact][k] : acc[k] / sw
+    for (let k = 0; k <= K; k++) S[k][n] = acc[k] / sw
     for (let k = 1; k <= K; k++) if (S[k][n] > S[k - 1][n]) S[k][n] = S[k - 1][n]
   }
   const cellIn = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && inside[j * (nx + 1) + i] && inside[j * (nx + 1) + i + 1] && inside[(j + 1) * (nx + 1) + i] && inside[(j + 1) * (nx + 1) + i + 1]
@@ -113,14 +111,25 @@ export function buildVolumes({ project, list, xy, ngf, res = 56, wallStep = 0 }:
   return { vols, bbox: { x0, x1, y0, y1 }, grid: { x0, y0, step, nx, ny, S, order } }
 }
 
-/** Interpolation IDW (1/d²) d'une valeur par sondage sur les nœuds de la grille */
+/**
+ * Rayon de lissage² : moitié de l'espacement médian entre sondages voisins. La pondération 1/(d² + r²)
+ * évite les « pics » autour de chaque sondage que donne l'inverse de la distance pur.
+ */
+export function smoothR2(P: number[][]): number {
+  if (P.length < 2) return 1
+  const nn = P.map((p, i) => Math.min(...P.filter((_, j) => j !== i).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+  const m = [...nn].sort((a, b) => a - b)[Math.floor(nn.length / 2)]
+  return Math.max(1, (m * 0.5) ** 2)
+}
+/** Interpolation IDW lissée d'une valeur par sondage sur les nœuds de la grille */
 function idwGrid(g: VolGrid, P: number[][], V: number[]): Float32Array {
+  const s2 = smoothR2(P)
   const out = new Float32Array((g.nx + 1) * (g.ny + 1))
   for (let j = 0; j <= g.ny; j++) for (let i = 0; i <= g.nx; i++) {
     const x = g.x0 + i * g.step, y = g.y0 + j * g.step
-    let sw = 0, sv = 0, ex = -1
-    for (let b = 0; b < P.length; b++) { const d2 = (x - P[b][0]) ** 2 + (y - P[b][1]) ** 2; if (d2 < 1e-8) { ex = b; break } const w = 1 / d2; sw += w; sv += w * V[b] }
-    out[j * (g.nx + 1) + i] = ex >= 0 ? V[ex] : sv / sw
+    let sw = 0, sv = 0
+    for (let b = 0; b < P.length; b++) { const w = 1 / ((x - P[b][0]) ** 2 + (y - P[b][1]) ** 2 + s2); sw += w; sv += w * V[b] }
+    out[j * (g.nx + 1) + i] = sv / sw
   }
   return out
 }
@@ -185,12 +194,13 @@ export function fieldSampler(P: number[][], prof: Map<string, { e: number; v: nu
     const a = arr[k - 1], b = arr[k], t = (a.e - e) / (a.e - b.e || 1)
     return a.v + t * (b.v - a.v)
   }
+  const s2 = smoothR2(P)
   return (layerId: string, x: number, y: number, e: number): number | null => {
     let sw = 0, sv = 0
     for (let b = 0; b < P.length; b++) {
       const arr = prof[b].get(layerId); if (!arr) continue
       const v = val(arr, e); if (v === null) continue
-      const d2 = (x - P[b][0]) ** 2 + (y - P[b][1]) ** 2 + 1e-6, w = 1 / d2
+      const w = 1 / ((x - P[b][0]) ** 2 + (y - P[b][1]) ** 2 + s2)
       sw += w; sv += w * (log ? Math.log10(v) : v)
     }
     return sw ? (log ? Math.pow(10, sv / sw) : sv / sw) : null

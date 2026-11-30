@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -6,7 +7,7 @@ import { Ruler, SlidersHorizontal, Moon, FilePlus2, FlaskConical, Download } fro
 import { loadDemo, newProject, saveProject } from '@/lib/actions'
 
 export function CommandPalette() {
-  const { cmdOpen, setCmd, setPage, set, theme } = useUI()
+  const { cmdOpen, setCmd, setPage, set, theme } = useUI(useShallow((s) => ({ cmdOpen: s.cmdOpen, setCmd: s.setCmd, setPage: s.setPage, set: s.set, theme: s.theme })))
   const project = useProject((s) => s.project)
   const run = (fn: () => void) => () => { setCmd(false); fn() }
   return (

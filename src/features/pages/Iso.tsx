@@ -155,7 +155,8 @@ export function IsoPage() {
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
                 <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>
-                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">Valeur interpolée couche par couche entre les sondages (1/d²) ; au-delà de la portée verticale, la couche reste grisée.</p>}
+                {cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par couche']]} /></Row>}
+                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{cfg.vfield === 'layer' ? 'Valeur interpolée couche par couche (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
                 <div className="space-y-2 rounded-lg border border-[#2563eb]/25 bg-[#2563eb]/5 p-2">
                   <div className="text-xs font-medium text-[#1d4ed8]">Nappe</div>
                   <Sw label="Surface de la nappe" v={cfg.wSurf} on={(b) => set({ wSurf: b })} />

@@ -6,7 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NumInput } from '@/components/common'
-import { CAT, STATUTS, computeEssai, depOf, type Statut } from '@/core/raw/api'
+import { CAT, STATUTS, computeEssai, depOf, engine, type Essai, type RawResult, type Statut } from '@/core/raw/api'
+import { SpecChart, type Handle, type Spec } from '@/features/raw/SpecChart'
+import { applyBorne } from '@/features/raw/pressio'
+import { Switch } from '@/components/ui/switch'
 import { ok } from '@/core/geocore'
 import { actions, useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
@@ -94,7 +97,7 @@ function PrintPopups({ pop, close }: { pop: Pop; close: () => void }) {
   const open = !!pop
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={pop?.k === 'essai' ? 'max-h-[92vh] max-w-3xl overflow-y-auto scroll-thin' : 'max-w-md'}>
         {pop?.k === 'layer' && <LayerPop sdId={pop.sd} tId={pop.tId} close={close} />}
         {pop?.k === 'nappe' && <NappePop sdId={pop.sd} close={close} />}
         {pop?.k === 'essai' && <EssaiPop id={pop.id} close={close} />}
@@ -158,7 +161,8 @@ function EssaiPop({ id, close }: { id: string; close: () => void }) {
   return (
     <>
       <DialogHeader><DialogTitle>{C.label} · {sd?.name} · {fmtNum(e.z, 2)} m</DialogTitle><DialogDescription>{C.norme}</DialogDescription></DialogHeader>
-      <div className="grid grid-cols-2 gap-2">{kpis.slice(0, 6).map((k) => <div key={k.l} className="rounded-lg border px-3 py-2"><div className="text-[11px] text-muted-foreground">{k.l}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}</div>
+      {e.key === 'pressio' && <PressioCurveMini e={e} R={R} />}
+      <div className={cn('grid gap-2', e.key === 'pressio' ? 'grid-cols-4' : 'grid-cols-2')}>{kpis.slice(0, e.key === 'pressio' ? 4 : 6).map((k) => <div key={k.l} className="rounded-lg border px-3 py-2"><div className="text-[11px] text-muted-foreground">{k.l}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}</div>
       {R.flags.filter((f) => f.l !== 'info').length > 0 && <ul className="space-y-1 text-xs text-warning">{R.flags.filter((f) => f.l !== 'info').map((f, i) => <li key={i}>• {f.t}</li>)}</ul>}
       <div className="grid gap-3">
         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Profondeur (m)<NumInput className="h-8 w-24 border-input text-left text-sm text-foreground" value={e.z} decimals={2} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.z = v })} /></label>
@@ -170,5 +174,25 @@ function EssaiPop({ id, close }: { id: string; close: () => void }) {
       </div>
       <DialogFooter className="gap-2"><Button size="sm" variant="outline" onClick={() => { useUI.getState().set({ rawSel: e.id, rawMode: 'native' }); useUI.getState().setPage('bruts'); close() }}><ExternalLink /> Ouvrir la fiche de l’essai</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>
     </>
+  )
+}
+
+/** Courbe pressiométrique corrigée avec les repères p1, p2 et pf glissables (même calcul que la fiche de l'essai) */
+function PressioCurveMini({ e, R }: { e: Essai; R: RawResult }) {
+  const spec = React.useMemo(() => { try { return (engine.METHODES.pressio.vues(e, R) as Spec[]).find((q) => q.id === 'vp') } catch { return undefined } }, [e, R])
+  const [snap, setSnap] = React.useState(false)
+  if (!spec) return <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Pas encore de courbe : relevés insuffisants.</p>
+  const move = (id: 'i1' | 'i2' | 'pf', val: number, libre: boolean) => rawActions.patch(e.id, (d) => applyBorne(d, R, id, val, libre, snap ? 'always' : libre ? 'never' : 'near'), 'lazy')
+  return (
+    <div className="rounded-lg border p-2">
+      <SpecChart spec={spec} width={700} onHandle={(h: Handle, x: number) => { if (h.cont) move(h.id as 'i1' | 'i2' | 'pf', x, h.id !== 'pf') }} />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+        <span>Glissez p1, p2 et pf sur la courbe ; la coupe se met à jour.{R.manuel ? ' Réglage manuel.' : ''}</span>
+        <span className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5"><Switch checked={snap} onCheckedChange={setSnap} /> Aimanter aux paliers</label>
+          {R.manuel && <Button size="xs" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } })}>Revenir au calcul automatique</Button>}
+        </span>
+      </div>
+    </div>
   )
 }

@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { ChevronsLeft, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,7 @@ import { useQc } from '@/lib/useQc'
 import { Badge } from '@/components/ui/badge'
 
 export function Sidebar() {
-  const { page, setPage, sidebar, set } = useUI()
+  const { page, setPage, sidebar, set } = useUI(useShallow((s) => ({ page: s.page, setPage: s.setPage, sidebar: s.sidebar, set: s.set })))
   const name = useProject((s) => s.project.name)
   const qc = useQc()
   const nErr = qc.filter((q) => q.sev === 'err').length
@@ -56,7 +57,7 @@ export function Sidebar() {
 }
 
 export function MobileNav() {
-  const { page, setPage } = useUI()
+  const { page, setPage } = useUI(useShallow((s) => ({ page: s.page, setPage: s.setPage })))
   const items = NAV.flatMap((g) => g.items)
   return (
     <nav className="md:hidden flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar px-2 py-1.5 scroll-thin" aria-label="Navigation principale">

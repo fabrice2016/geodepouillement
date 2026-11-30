@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { ChevronDown, Download, FileSpreadsheet, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +24,7 @@ interface Block { key: string; title: string; subtitle: string; color: string; g
 
 export function SynthesePage() {
   const project = useProject((s) => s.project)
-  const { synthScope, set } = useUI()
+  const { synthScope, set } = useUI(useShallow((s) => ({ synthScope: s.synthScope, set: s.set })))
   const [q, setQ] = React.useState('')
   const groups = groupsOf(project)
   const scope = synthScope.startsWith('grp:') && !groups.includes(synthScope.slice(4)) ? 'all' : synthScope.startsWith('sd:') && !project.sondages.some((s) => 'sd:' + s.id === synthScope) ? 'all' : synthScope

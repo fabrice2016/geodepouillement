@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { Download, LocateFixed, MapPin, Printer, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,7 +28,7 @@ export const posOf = (p: Project, sd: Sondage) => {
 
 export function PlanPage() {
   const { project, list, active } = useVisible()
-  const { planLabels, set, setPage } = useUI()
+  const { planLabels, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, set: s.set, setPage: s.setPage })))
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
   const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean } | null>(null)

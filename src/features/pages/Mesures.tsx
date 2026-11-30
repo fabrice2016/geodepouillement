@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { ArrowDownUp, FileUp, Info, Plus, Ruler, Search, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +24,7 @@ const COLORS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2'
 
 export function MesuresPage() {
   const { project, active } = useVisible()
-  const { mesuresTest, set, setPage } = useUI()
+  const { mesuresTest, set, setPage } = useUI(useShallow((s) => ({ mesuresTest: s.mesuresTest, set: s.set, setPage: s.setPage })))
   const [q, setQ] = React.useState('')
   const [onlyData, setOnlyData] = React.useState(false)
   const [importOpen, setImportOpen] = React.useState(false)

@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { AlertTriangle, ChevronRight, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -35,7 +36,7 @@ export const PCOL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
 
 export function RawNative() {
   const { project, list, active } = useVisible()
-  const { rawSel, set } = useUI()
+  const { rawSel, set } = useUI(useShallow((s) => ({ rawSel: s.rawSel, set: s.set })))
   const [q, setQ] = React.useState('')
   const [stat, setStat] = React.useState<'all' | Statut>('all')
   const [typ, setTyp] = React.useState('')

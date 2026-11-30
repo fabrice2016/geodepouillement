@@ -15,7 +15,7 @@ export interface SceneApi { view: (k: 'iso' | 'front' | 'side' | 'top') => void;
 
 export default function Scene3D({ project, list, opt, cfg, api }: { project: Project; list: Sondage[]; opt?: ParamOpt; cfg: IsoCfg; api: React.MutableRefObject<SceneApi | null> }) {
   const mount = React.useRef<HTMLDivElement>(null)
-  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene; dirty?: boolean; placed?: boolean; labels?: { el: HTMLDivElement; v: THREE.Vector3 }[]; anim?: (() => void) | null }>({})
+  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene; dirty?: boolean; placed?: boolean; root?: THREE.Group; labels?: { el: HTMLDivElement; v: THREE.Vector3 }[]; anim?: (() => void) | null }>({})
   const [info, setInfo] = React.useState<{ i: number | null; az: number | null; Vsat: number; allZt: boolean } | null>(null)
   const log = !!opt?.param.log
   const filt = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
@@ -36,15 +36,34 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
   const allPts = React.useMemo(() => list.map((s) => (opt ? pointsOf(project, s, opt, 0.5) : [] as Pt[])), [project, list, opt])
   const sampler = React.useMemo(() => {
     if (!vol || !opt || cfg.vcol !== 'param') return null
+    const byLayer = cfg.vfield === 'layer'
+    // profils par sondage (altitude, valeur) : tous les points (champ continu) ou rangés par couche
     const prof = list.map((s, i) => {
       const z0 = cfg.ngf && ok(s.zt) ? (s.zt as number) : 0, m = new Map<string, { e: number; v: number }[]>()
       const st = [...s.strata].sort((a, b) => a.top - b.top)
-      allPts[i].forEach((p) => { const t = st.find((q) => p.z >= q.top && p.z <= q.base); if (!t) return; const arr = m.get(t.layerId) ?? []; arr.push({ e: z0 - p.z, v: p.v }); m.set(t.layerId, arr) })
+      allPts[i].forEach((p) => { const t = byLayer ? st.find((q) => p.z >= q.top && p.z <= q.base) : null; if (byLayer && !t) return; const k = t ? t.layerId : '*'; const arr = m.get(k) ?? []; arr.push({ e: z0 - p.z, v: p.v }); m.set(k, arr) })
       m.forEach((arr) => arr.sort((a, b) => b.e - a.e))
       return m
     })
-    return fieldSampler(pos.map((p) => [p.x, p.y]), prof, Math.max(0.5, cfg.fdist), log)
-  }, [vol, opt, cfg.vcol, cfg.ngf, cfg.fdist, list, allPts, pos, log])
+    const f = fieldSampler(pos.map((p) => [p.x, p.y]), prof, byLayer ? Math.max(0.5, cfg.fdist) : Infinity, log)
+    return byLayer ? f : (_l: string, x: number, y: number, e: number) => f('*', x, y, e)
+  }, [vol, opt, cfg.vcol, cfg.vfield, cfg.ngf, cfg.fdist, list, allPts, pos, log])
+
+  // couleurs du champ volumique par sommet : recalculées seulement si le champ, la palette ou l'échelle change (pas l'opacité)
+  const volCols = React.useMemo(() => {
+    if (!vol || !sampler || !range) return null
+    return vol.vols.map((L) => {
+      const a = L.pos, cols = new Float32Array(a.length), base = new THREE.Color(L.color).lerp(new THREE.Color('#e5e7eb'), 0.55)
+      const cache = new Map<string, [number, number, number]>()
+      for (let q = 0; q < a.length; q += 3) {
+        const key = `${a[q].toFixed(2)}|${a[q + 1].toFixed(2)}|${a[q + 2].toFixed(2)}`
+        let c3 = cache.get(key)
+        if (!c3) { const v = sampler(L.layerId, a[q], a[q + 2], a[q + 1]); if (v === null) c3 = [base.r, base.g, base.b]; else { const [r, g2, b2] = colorOf(v, range.lo, range.hi, log, bands, n); c3 = [r / 255, g2 / 255, b2 / 255] } cache.set(key, c3) }
+        cols[q] = c3[0]; cols[q + 1] = c3[1]; cols[q + 2] = c3[2]
+      }
+      return cols
+    })
+  }, [vol, sampler, range, log, bands, n, cfg.pal, cfg.palRev])
 
   // scène, caméra et contrôles : créés une seule fois ; l'image n'est redessinée que si quelque chose change
   React.useEffect(() => {
@@ -112,12 +131,13 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       if (mode === 'vol' || mode === 'curves' || mode === 'fence' || mode === 'slab' || mode === 'cont') {
         // en mode volume, le sondage est une carotte fine qui traverse le modèle (les couches sont dessinées en volume plus bas)
         const op = mode === 'vol' ? 1 : 0.35, rr = mode === 'vol' ? rad * 0.32 : rad
-        s.strata.forEach((t) => {
+        // champ volumique : le bloc seul (comme l'ancienne application), sans carottes ni points
+        if (!(mode === 'vol' && cfg.vcol === 'param')) s.strata.forEach((t) => {
           const hgt = Math.max(0.05, (t.base - t.top) * ve), l = project.layers.find((q) => q.id === t.layerId)
           const m = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, hgt, 16), new THREE.MeshLambertMaterial({ color: l?.color ?? '#ccc', transparent: op < 1, opacity: op, depthWrite: op >= 1 }))
           m.position.y = (Y(s, t.top) + Y(s, t.base)) / 2; g.add(m); dispose.push(m.geometry, m.material as THREE.Material)
         })
-        if (mode === 'vol' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.45, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 0.5, Y(s, p.z), 0); g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
+        if (mode === 'vol' && cfg.vcol !== 'param' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.45, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 0.5, Y(s, p.z), 0); g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
       } else if (mode === 'tubes') {
         const pts = data[i]
         const bot = depthMax(s)
@@ -144,29 +164,45 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     // volume des couches : interfaces interpolées entre sondages, couches fermées (toit, base, parois)
     if (mode === 'vol' && vol) {
       const T3 = (a: Float32Array) => { const b = new Float32Array(a.length); for (let q = 0; q < a.length; q += 3) { b[q] = a[q] - cx; b[q + 1] = (a[q + 1] - zref) * ve; b[q + 2] = -(a[q + 2] - cy) } return b }
-      const byParam = cfg.vcol === 'param' && !!sampler && !!range
-      vol.vols.forEach((L) => {
+      const byParam = cfg.vcol === 'param' && !!volCols
+      vol.vols.forEach((L, vi) => {
         if (hidden.has(L.layerId)) return
         const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(T3(L.pos), 3)); geo.computeVertexNormals()
-        if (byParam) {
-          // champ volumique : couleur de chaque sommet = valeur interpolée dans la couche (gris clair hors de portée des mesures)
-          const a = L.pos, cols = new Float32Array(a.length), base = new THREE.Color(L.color).lerp(new THREE.Color('#e5e7eb'), 0.55)
-          const cache = new Map<string, [number, number, number]>()
-          for (let q = 0; q < a.length; q += 3) {
-            const key = `${a[q].toFixed(2)}|${a[q + 1].toFixed(2)}|${a[q + 2].toFixed(2)}`
-            let c3 = cache.get(key)
-            if (!c3) { const v = sampler!(L.layerId, a[q], a[q + 2], a[q + 1]); if (v === null) c3 = [base.r, base.g, base.b]; else { const [r, g2, b2] = colorOf(v, range!.lo, range!.hi, log, bands, n); c3 = [r / 255, g2 / 255, b2 / 255] } cache.set(key, c3) }
-            cols[q] = c3[0]; cols[q + 1] = c3[1]; cols[q + 2] = c3[2]
-          }
-          geo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
-        }
+        if (byParam && volCols) geo.setAttribute('color', new THREE.BufferAttribute(volCols[vi], 3))
         const op = cfg.vop
         const mat = new THREE.MeshLambertMaterial({ color: byParam ? 0xffffff : L.color, vertexColors: byParam, side: THREE.DoubleSide, transparent: op < 1, opacity: op, depthWrite: op >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
-        const m = new THREE.Mesh(geo, mat); m.renderOrder = op < 1 ? 1 : 0; scene.add(m); dispose.push(geo, mat)
-        // arêtes vives (contour des couches) pour lire les limites
+        const m = new THREE.Mesh(geo, mat); m.renderOrder = op < 1 ? 1 : 0; m.userData.vop = true; scene.add(m); dispose.push(geo, mat)
+        // arêtes vives (contour des couches) pour lire les limites ; en champ continu, seulement le contour du bloc
+        if (byParam && cfg.vfield !== 'layer') return
         const eg = new THREE.EdgesGeometry(geo, 35), el2 = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: new THREE.Color(L.color).multiplyScalar(0.55), transparent: true, opacity: Math.min(1, op + 0.2) }))
         scene.add(el2); dispose.push(eg, el2.material as THREE.Material)
       })
+      // maillage fin de la surface du terrain, arêtes du bloc, nord et axe des cotes
+      {
+        const g = vol.grid, NX = g.nx + 1, top = g.S[0], bot = g.S[g.S.length - 1], vv: number[] = []
+        const P = (i: number, j: number, A: Float32Array) => [g.x0 + i * g.step - cx, (A[j * NX + i] - zref) * ve + 0.02, -(g.y0 + j * g.step - cy)]
+        const stp = Math.max(1, Math.round(g.nx / 28))
+        for (let j = 0; j <= g.ny; j += stp) for (let i = 0; i < g.nx; i++) vv.push(...P(i, j, top), ...P(i + 1, j, top))
+        for (let i = 0; i <= g.nx; i += stp) for (let j = 0; j < g.ny; j++) vv.push(...P(i, j, top), ...P(i, j + 1, top))
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(vv, 3))
+        const gm = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: byParam ? 0.45 : 0.25 }); scene.add(new THREE.LineSegments(gg, gm)); dispose.push(gg, gm)
+        // arêtes verticales et contour haut / bas
+        const ev: number[] = [], cor: [number, number][] = [[0, 0], [g.nx, 0], [g.nx, g.ny], [0, g.ny]]
+        cor.forEach(([i, j], k) => { const [n1, n2] = [cor[k], cor[(k + 1) % 4]]; ev.push(...P(i, j, top), ...P(i, j, bot)); for (const A of [top, bot]) { const di = Math.sign(n2[0] - n1[0]), dj = Math.sign(n2[1] - n1[1]); let a = n1[0], b = n1[1]; while (a !== n2[0] || b !== n2[1]) { ev.push(...P(a, b, A), ...P(a + di, b + dj, A)); a += di; b += dj } } })
+        const eg2 = new THREE.BufferGeometry(); eg2.setAttribute('position', new THREE.Float32BufferAttribute(ev, 3))
+        const em = new THREE.LineBasicMaterial({ color: 0x1f2937, transparent: true, opacity: 0.55 }); scene.add(new THREE.LineSegments(eg2, em)); dispose.push(eg2, em)
+        // nord (y croissant = −z de la scène) et axe vertical gradué au coin avant gauche
+        const mk = (txt: string, v: THREE.Vector3, css = '') => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'position:absolute;font:700 12px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-50%);white-space:nowrap;' + css; host.appendChild(d); labelEls.push({ el: d, v }) }
+        const topMax = Math.max(...Array.from(top)), botMin = Math.min(...Array.from(bot))
+        mk('N ↑', new THREE.Vector3(0, (topMax - zref) * ve + 2, -(g.y0 + g.ny * g.step - cy) - g.step * 3))
+        const ax = g.x0 - cx - g.step * 2, az = -(g.y0 - cy) + g.step * 2
+        const al = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, (topMax - zref) * ve, az), new THREE.Vector3(ax, (botMin - zref) * ve, az)])
+        const am = new THREE.LineBasicMaterial({ color: 0x374151 }); scene.add(new THREE.Line(al, am)); dispose.push(al, am)
+        const span = topMax - botMin, tstep = span > 40 ? 10 : span > 15 ? 5 : 2
+        for (let e = Math.ceil(botMin / tstep) * tstep; e <= topMax + 1e-6; e += tstep) mk(`${fmtNum(cfg.ngf ? e : Math.abs(e), 0)} —`, new THREE.Vector3(ax, (e - zref) * ve, az), 'font-weight:500;font-size:11px;color:#4b5563;transform:translate(-100%,-50%)')
+        mk(cfg.ngf ? 'm NGF' : 'm/TN', new THREE.Vector3(ax, (topMax - zref) * ve + 4, az), 'font-weight:600;font-size:10px;color:#6b7280')
+      }
+
       // nappe : surface piézométrique, volume d'eau, écoulement
       if (water && (cfg.wSurf || cfg.wVol || cfg.wFlow)) {
         if (cfg.wSurf && water.surf.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(T3(water.surf), 3)); g2.computeVertexNormals(); const mt = new THREE.MeshPhongMaterial({ color: 0x2563eb, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, shininess: 80 }); const m = new THREE.Mesh(g2, mt); m.renderOrder = 3; scene.add(m); dispose.push(g2, mt) }
@@ -256,6 +292,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
 
     const d = extent * 2.6 + maxD
     if (!S0.placed) { S0.cam.position.set(d * 0.8, d * 0.6, d * 0.9); S0.ctl.target.set(0, -maxD * ve * 0.4, 0); S0.ctl.update(); S0.placed = true }
+    S0.root = root
     S0.d = d; S0.maxD = maxD; S0.ve = ve; S0.labels = labelEls; S0.anim = anim; S0.dirty = true
     if (water) setInfo({ i: water.plane?.i ?? null, az: water.plane?.az ?? null, Vsat: water.Vsat, allZt: list.filter((s) => ok(s.nappe)).every((s) => ok(s.zt)) }); else setInfo(null)
     return () => {
@@ -265,7 +302,14 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       if (host.parentNode === el) el.removeChild(host)
       S0.dirty = true
     }
-  }, [project, list, opt, data, range, vol, water, sampler, pos, cfg.v3, cfg.ve, cfg.vop, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev, cfg.wSurf, cfg.wVol, cfg.wFlow, cfg.wAnim]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, list, opt, data, range, vol, water, sampler, pos, cfg.v3, cfg.ve, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev, cfg.vfield, volCols, cfg.wSurf, cfg.wVol, cfg.wFlow, cfg.wAnim]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // opacité des couches : réglée sur les matériaux existants, sans reconstruire la scène
+  React.useEffect(() => {
+    const S0 = st.current, op = cfg.vop
+    S0.root?.traverse((o) => { if (!o.userData.vop) return; const m = (o as THREE.Mesh).material as THREE.Material; const tr = op < 1; if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true } m.opacity = op; o.renderOrder = op < 1 ? 1 : 0 })
+    S0.dirty = true
+  }, [cfg.vop])
 
   React.useEffect(() => {
     api.current = {

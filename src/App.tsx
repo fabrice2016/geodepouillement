@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/sonner'
@@ -29,7 +30,7 @@ import { BrutsHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
 
 export default function App() {
-  const { page, theme, setCmd, cmdOpen, rawMode, density, helpOpen, setHelp: setHelpOpen } = useUI()
+  const { page, theme, setCmd, cmdOpen, rawMode, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, rawMode: s.rawMode, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
   const projectName = useProject((s) => s.project.name)
   React.useEffect(() => applyDensity(density), [density])
   React.useEffect(() => { document.title = `${PAGE_TITLE[page]} — ${projectName} — GéoDépouillement` }, [page, projectName])

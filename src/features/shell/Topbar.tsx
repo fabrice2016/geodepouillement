@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, Command as CmdIcon, Download, FileDown, FilePlus2, FileSpreadsheet, FileUp, FlaskConical, Folder, Moon, Redo2, Sun, SunMoon, Undo2, CircleHelp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,7 +20,7 @@ const WITH_CONTEXT = new Set(['sondages', 'mesures', 'coupe', 'plan', 'synthese'
 const WITH_SONDAGE = new Set(['sondages', 'mesures', 'coupe'])
 
 export function Topbar() {
-  const { page, theme, set, setCmd } = useUI()
+  const { page, theme, set, setCmd } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, set: s.set, setCmd: s.setCmd })))
   const { project, list, active, filter } = useVisible()
   const past = useProject((s) => s.past.length)
   const future = useProject((s) => s.future.length)

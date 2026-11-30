@@ -38,19 +38,31 @@ export function PrintPage() {
   if (act && !Object.keys(pick).length) pick[act.id] = true
   const cfg = { ...C, sd: act?.id ?? null, pick }
 
+  // les réglages purement d'affichage (sections ouvertes, zoom, panneau, piste en cours de réglage) ne régénèrent pas les pages
+  const { open: _o, zoom: _z, hide: _h, edit: _e, model: _m, ...buildCfg } = cfg
+  void _o; void _z; void _h; void _e; void _m
+  const buildKey = JSON.stringify(buildCfg)
+  // pendant un geste continu (glisser p1/p2, une limite…), les pages ne sont régénérées qu'après 150 ms de pause
+  const [projB, setProjB] = React.useState(project)
+  React.useEffect(() => { if (projB === project) return; const t = setTimeout(() => setProjB(project), 150); return () => clearTimeout(t) }, [project, projB])
   const built = React.useMemo(() => {
     if (!act) return null
     try {
-      useEngineFor(project)
+      useEngineFor(projB)
       A().setSeuils(ui.seuils); A().setLogo(logo)
-      return A().coupeBuild(JSON.parse(JSON.stringify(cfg)), true) as { html: string; pages: number; n: number }
+      return A().coupeBuild(JSON.parse(buildKey), true) as { html: string; pages: number; n: number }
     } catch (err) { console.error(err); return null }
-  }, [project, JSON.stringify(cfg), logo, ui.seuils]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projB, buildKey, logo, ui.seuils]) // eslint-disable-line react-hooks/exhaustive-deps
+  // le HTML des pages n'est réinjecté que s'il change (sinon React compare un nouvel objet à chaque rendu)
+  const union = React.useMemo(() => { try { useEngineFor(projB); return A().coupeUnion(JSON.parse(buildKey)) as { id: string; grp: string; kind: string; title: string; unit?: string; col?: string; series: unknown[] }[] } catch { return [] } }, [projB, buildKey])
+  // nombre de pistes par sondage (liste des coupes) : calculé une fois par état du projet, sans recopier le projet
+  const offEKey = JSON.stringify(C.offE)
+  const nTracks = React.useMemo(() => { const o: Record<string, number> = {}; useEngineFor(projB); sds.forEach((s) => { try { o[s.id] = (A().coupeTracks(s, false, JSON.parse(offEKey)) as unknown[]).length } catch { /* ignoré */ } }); return o }, [projB, offEKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pagesHtml = React.useMemo(() => ({ __html: built?.html || '' }), [built])
 
   const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) })
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
-  const union = (() => { try { return A().coupeUnion(JSON.parse(JSON.stringify(cfg))) as { id: string; grp: string; kind: string; title: string; unit?: string; col?: string; series: unknown[] }[] } catch { return [] } })()
   const oi = (id: string) => { const i = C.order.indexOf(id); return i < 0 ? 999 : i }
   const tracks = [...union].sort((a, b) => oi(a.id) - oi(b.id))
   const nPick = Object.keys(pick).length
@@ -127,7 +139,7 @@ export function PrintPage() {
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin">
           {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de couche ou la nappe ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
-          <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1, touchAction: 'none' }} {...inter.handlers} dangerouslySetInnerHTML={{ __html: built?.html || '' }} />
+          <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1, touchAction: 'none' }} {...inter.handlers} dangerouslySetInnerHTML={pagesHtml} />
           {inter.dialog}
           {!built?.html && <EmptyState icon={<Layers />} title="Cochez au moins une coupe à afficher" />}
         </div>
@@ -141,7 +153,7 @@ export function PrintPage() {
             {section('print', '1 · Coupes à imprimer', <>
               <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, true])) })}>Tout cocher</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: {} })}>Aucun</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, !pick[s.id]])) })}>Inverser</Button></div>
               <div className="max-h-56 space-y-0.5 overflow-y-auto scroll-thin">
-                {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{(() => { try { return (A().coupeTracks(JSON.parse(JSON.stringify(project)) && (useEngineFor(project), engine.coupeApi) && s, false, C.offE) as unknown[]).length } catch { return '' } })()} pistes</span></div>)}
+                {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{nTracks[s.id] ?? ''} pistes</span></div>)}
               </div>
               <p className="text-xs text-muted-foreground">Coupes imprimées : <b>{nPick}</b> sur {sds.length} · {built?.pages ?? 0} page(s). Cliquer un nom pour régler son en-tête.</p>
               <Button className="w-full" onClick={() => window.print()}><Printer /> Imprimer / PDF ({nPick} coupe{nPick > 1 ? 's' : ''})</Button>

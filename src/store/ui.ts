@@ -5,6 +5,7 @@ export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures'
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'geodep-ui-v2'
+let saveT: ReturnType<typeof setTimeout> | undefined
 export interface CoupeCfg {
   sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
   g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; fig?: string }>; pick: Record<string, boolean>
@@ -19,10 +20,10 @@ export interface IsoCfg {
   cmode: 'bands' | 'smooth' | 'lines'; lab: 'none' | 'name' | 'value' | 'both'; hulls: boolean
   v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
   pal: string; palRev: boolean
-  vcol: 'layer' | 'param'; wSurf: boolean; wVol: boolean; wFlow: boolean; wAnim: boolean; npor: number
+  vcol: 'layer' | 'param'; vfield: 'cont' | 'layer'; wSurf: boolean; wVol: boolean; wFlow: boolean; wAnim: boolean; npor: number
   open: Record<string, boolean>
 }
-export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true } }
+export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true } }
 interface Prefs {
   theme: Theme
   sidebar: boolean
@@ -83,7 +84,8 @@ export const useUI = create<UI>((set, get) => ({
     set(patch)
     const { set: _s, page: _p, setPage: _sp, cmdOpen: _c, setCmd: _sc, helpOpen: _h, setHelp: _sh, ...prefs } = get()
     void _s; void _p; void _sp; void _c; void _sc; void _h; void _sh
-    try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* ignoré */ }
+    // écriture regroupée : un curseur qui bouge ne réécrit pas toutes les préférences à chaque pas
+    clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* ignoré */ } }, 250)
     if ('seuils' in patch) syncLegacySeuils(get().seuils)
   },
   page: pageFromHash(),

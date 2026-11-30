@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { AlertTriangle, Check, CircleAlert, CircleDot, Keyboard, ShieldCheck } from 'lucide-react'
 import { activeSondage, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -14,7 +15,7 @@ export function StatusBar() {
   const rev = useProject((s) => s.rev)
   const exportedRev = useProject((s) => s.exportedRev)
   const last = useProject((s) => s.lastExport)
-  const { setPage, setHelp, page } = useUI()
+  const { setPage, setHelp, page } = useUI(useShallow((s) => ({ setPage: s.setPage, setHelp: s.setHelp, page: s.page })))
   const qc = useQc()
   const nErr = qc.filter((q) => q.sev === 'err').length
   const nWarn = qc.filter((q) => q.sev === 'warn').length
