@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
+import { AlertTriangle, FileUp, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,6 +13,7 @@ import { actions, useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { fmtNum } from '@/lib/utils'
 import { useUI } from '@/store/ui'
+import { importRawFiles } from '@/lib/actions'
 import { SEUIL_DEF, seuilCls, seuilGet, type ClsFn, type SeuilPrefs } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
 import type { Sondage } from '@/core/types'
@@ -143,6 +144,8 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
   }
   const etal = (e as Essai & { etal?: Record<string, { rows: Row[]; name?: string; date?: string }> }).etal ?? {}
   const eKeys = (['d', 'f'] as const).filter((ph) => etal[ph])
+  /** Ouvre le sélecteur de fichiers puis l'aperçu d'import du moteur (choix de la nature : étalonnage début / fin) */
+  const pickEtal = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.txt,.csv,.tsv,.lim,.bor,text/plain'; inp.onchange = () => { const fs = Array.from(inp.files ?? []); if (fs.length) importRawFiles(fs) }; inp.click() }
   const FET = { d: { l: 'Étalonnage début', c: '#7c3aed' }, f: { l: 'Étalonnage fin', c: '#dc2626' } }
   const etalRows = (q: { rows: Row[] }) => q.rows.filter((r) => ok(r.z)).map((r) => ({ z: r.z as number, VIA: num(r.VIA), PO: num(r.PO), CR: num(r.CR), PI: num(r.PI), Id: ok(r.PO) && ok(r.CR) && ok(r.VIA) && (r.VIA as number) > 0 ? ((r.PO as number) * (r.CR as number)) / (r.VIA as number) : null }))
   const fillEtal = (ph: 'd' | 'f') => {
@@ -251,9 +254,16 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
                 </div>
               ))}
               <label className="flex items-center justify-between text-xs text-muted-foreground">Moyenne sur (m)<NumInput className="h-7 w-16 border-input" value={fw} decimals={2} onCommit={(v) => v && v > 0 && setFw(v)} /></label>
+              {eKeys.length === 0 && (
+                <div className="space-y-1.5 border-t pt-2">
+                  <div className="text-xs font-medium">Étalonnages importés (superposés au tracé)</div>
+                  <p className="text-xs text-muted-foreground">Aucun. Importez l’enregistrement fait outil à vide (fichier .txt de l’appareil), puis choisissez « Étalonnage de début de forage » ou « de fin de forage » dans la colonne <b>Nature de l’enregistrement</b>.</p>
+                  <Button size="xs" variant="outline" onClick={pickEtal}><FileUp /> Importer un étalonnage…</Button>
+                </div>
+              )}
               {eKeys.length > 0 && (
                 <div className="space-y-2 border-t pt-2">
-                  <div className="text-xs font-medium">Étalonnages importés (superposés)</div>
+                  <div className="text-xs font-medium">Étalonnages importés (superposés au tracé)</div>
                   {eKeys.map((ph) => (
                     <div key={ph} className="flex flex-wrap items-center gap-1.5 text-xs"><i className="inline-block w-5 border-t-2 border-dashed" style={{ borderColor: FET[ph].c }} /><b>{FET[ph].l}</b><span className="text-muted-foreground">{etal[ph].name} · {etal[ph].rows.length} mesures</span>
                       <Button size="xs" variant="outline" onClick={() => fillEtal(ph)}>Utiliser ses valeurs</Button>
