@@ -343,7 +343,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
           })()}
           {line(K1, 1, '#D96B27')}{line(K2, F2, '#2563eb', '2 3')}
         </svg>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils des couches</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
         {!spt && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}
       </div>
     </Wrap>

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SeuilsPanel } from './SeuilsPanel'
 import { Field, NumInput, PageHeader, TextInput } from '@/components/common'
 import { confirm } from '@/components/confirm'
 import { PARD } from '@/core/geocore'
@@ -18,10 +19,11 @@ export function ReferentielPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
       <PageHeader title="Couches & paramètres" description="Le référentiel commun à tout le projet : lithologies (couleur, poids volumique, K₀) et constantes qui alimentent σv₀, u₀, σ’v₀, p₀, qt, N60, OCR…" />
-      <Tabs defaultValue="couches">
-        <TabsList><TabsTrigger value="couches">Couches</TabsTrigger><TabsTrigger value="calcul">Paramètres de calcul</TabsTrigger><TabsTrigger value="site">Projet</TabsTrigger></TabsList>
+      <Tabs defaultValue={(['couches', 'calcul', 'seuils', 'site'] as string[]).find((t) => location.hash.endsWith('/' + t)) ?? 'couches'}>
+        <TabsList><TabsTrigger value="couches">Couches</TabsTrigger><TabsTrigger value="calcul">Paramètres de calcul</TabsTrigger><TabsTrigger value="seuils">Seuils d’interprétation</TabsTrigger><TabsTrigger value="site">Projet</TabsTrigger></TabsList>
         <TabsContent value="couches"><Layers /></TabsContent>
         <TabsContent value="calcul"><Calc /></TabsContent>
+        <TabsContent value="seuils"><SeuilsPanel /></TabsContent>
         <TabsContent value="site"><Site /></TabsContent>
       </Tabs>
     </div>

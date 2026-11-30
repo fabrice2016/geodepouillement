@@ -82,6 +82,7 @@ export const useUI = create<UI>((set, get) => ({
     const { set: _s, page: _p, setPage: _sp, cmdOpen: _c, setCmd: _sc, helpOpen: _h, setHelp: _sh, ...prefs } = get()
     void _s; void _p; void _sp; void _c; void _sc; void _h; void _sh
     try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* ignoré */ }
+    if ('seuils' in patch) syncLegacySeuils(get().seuils)
   },
   page: pageFromHash(),
   setPage: (p) => { if (location.hash !== '#/' + p) location.hash = '#/' + p; set({ page: p }) },
@@ -91,6 +92,22 @@ export const useUI = create<UI>((set, get) => ({
   setHelp: (v) => set({ helpOpen: v }),
 }))
 window.addEventListener('hashchange', () => useUI.setState({ page: pageFromHash() }))
+
+/* Seuils d'interprétation partagés avec le moteur complet (cadre « essais-bruts.html », même origine, clé « dep.seuils ») */
+const LEGACY_SEUILS = 'dep.seuils'
+function syncLegacySeuils(v: Prefs['seuils']) {
+  try { const s = JSON.stringify(v ?? {}); if (localStorage.getItem(LEGACY_SEUILS) !== s) localStorage.setItem(LEGACY_SEUILS, s) } catch { /* ignoré */ }
+}
+try {
+  // au démarrage : reprendre les seuils du moteur complet s'ils sont seuls à exister, sinon les lui transmettre
+  const own = useUI.getState().seuils, leg = JSON.parse(localStorage.getItem(LEGACY_SEUILS) || '{}')
+  if (!Object.keys(own ?? {}).length && Object.keys(leg).length) useUI.getState().set({ seuils: leg })
+  else syncLegacySeuils(own)
+} catch { /* ignoré */ }
+window.addEventListener('storage', (e) => {
+  if (e.key !== LEGACY_SEUILS || e.newValue === null) return
+  try { const v = JSON.parse(e.newValue); if (JSON.stringify(v) !== JSON.stringify(useUI.getState().seuils)) useUI.getState().set({ seuils: v }) } catch { /* ignoré */ }
+})
 
 export function applyDensity(d: 'compact' | 'confort' | 'tactile') {
   document.documentElement.style.fontSize = d === 'compact' ? '14px' : d === 'tactile' ? '18px' : '16px'

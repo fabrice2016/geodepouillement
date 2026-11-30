@@ -2,7 +2,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { NAV } from './nav'
-import { Ruler, Moon, FilePlus2, FlaskConical, Download } from 'lucide-react'
+import { Ruler, SlidersHorizontal, Moon, FilePlus2, FlaskConical, Download } from 'lucide-react'
 import { loadDemo, newProject, saveProject } from '@/lib/actions'
 
 export function CommandPalette() {
@@ -30,6 +30,7 @@ export function CommandPalette() {
           <CommandItem value="action nouveau projet" onSelect={run(newProject)}><FilePlus2 /> Nouveau projet vierge</CommandItem>
           <CommandItem value="action charger démonstration exemple" onSelect={run(loadDemo)}><FlaskConical /> Charger la démonstration</CommandItem>
           <CommandItem value="action exporter projet json" onSelect={run(saveProject)}><Download /> Exporter le projet (.json)</CommandItem>
+          <CommandItem value="action seuils interprétation paramètres classes compacité" onSelect={run(() => { location.hash = '#/referentiel/seuils' })}><SlidersHorizontal /> Seuils d’interprétation des paramètres</CommandItem>
           <CommandItem value="action thème sombre clair" onSelect={run(() => set({ theme: theme === 'dark' ? 'light' : 'dark' }))}><Moon /> Basculer le thème</CommandItem>
         </CommandGroup>
       </CommandList>
