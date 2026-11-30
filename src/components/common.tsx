@@ -83,7 +83,7 @@ export function Kpi({ label, value, hint, icon, tone }: { label: string; value: 
 
 export function Field({ label, hint, children, className }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5', className)}>
       <label className="text-xs font-medium text-muted-foreground">{label}</label>
       {children}
       {hint && <p className="text-xs text-muted-foreground/80">{hint}</p>}

@@ -40,9 +40,9 @@ function Layers() {
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><CardTitle className="text-base">Lithologies</CardTitle><CardDescription>Un profil de sol est un jeu de couches, affectable à des groupes de sondages. Les strates de même nom sont regroupées dans la synthèse.</CardDescription></div>
-          <Button size="sm" onClick={() => actions.addLayer(pid)}><Plus /> Couche</Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2">
+          <span className="px-1 text-xs font-medium text-muted-foreground">Profil de sol</span>
           <Select value={pid} onValueChange={setProf}><SelectTrigger className="h-8 w-52"><SelectValue /></SelectTrigger><SelectContent>{project.profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent></Select>
           <div className="w-44"><TextInput className="border-input" value={project.profiles.find((p) => p.id === pid)?.name ?? ''} onCommit={(v) => edit((d) => { const p = d.profiles.find((x) => x.id === pid); if (p && v.trim()) p.name = v.trim() })} ariaLabel="Nom du profil" /></div>
           <Button variant="outline" size="sm" onClick={() => { const id = uid('P'); edit((d) => { d.profiles.push({ id, name: 'Nouveau profil' }) }); setProf(id) }}><Plus /> Profil</Button>
@@ -67,6 +67,7 @@ function Layers() {
             {!layers.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
           </TableBody>
         </Table>
+        <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>
         <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />γ et K₀ vides : valeurs par défaut du projet (grisées). Elles servent au calcul des contraintes effectives le long du sondage.</p>
       </CardContent>
     </Card>

@@ -68,6 +68,8 @@ interface UI extends Prefs {
   setPage: (p: Page) => void
   cmdOpen: boolean
   setCmd: (v: boolean) => void
+  helpOpen: boolean
+  setHelp: (v: boolean) => void
 }
 const pageFromHash = (): Page => {
   const h = location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] as Page
@@ -77,14 +79,16 @@ export const useUI = create<UI>((set, get) => ({
   ...load(),
   set: (patch) => {
     set(patch)
-    const { set: _s, page: _p, setPage: _sp, cmdOpen: _c, setCmd: _sc, ...prefs } = get()
-    void _s; void _p; void _sp; void _c; void _sc
+    const { set: _s, page: _p, setPage: _sp, cmdOpen: _c, setCmd: _sc, helpOpen: _h, setHelp: _sh, ...prefs } = get()
+    void _s; void _p; void _sp; void _c; void _sc; void _h; void _sh
     try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* ignoré */ }
   },
   page: pageFromHash(),
   setPage: (p) => { if (location.hash !== '#/' + p) location.hash = '#/' + p; set({ page: p }) },
   cmdOpen: false,
   setCmd: (v) => set({ cmdOpen: v }),
+  helpOpen: false,
+  setHelp: (v) => set({ helpOpen: v }),
 }))
 window.addEventListener('hashchange', () => useUI.setState({ page: pageFromHash() }))
 

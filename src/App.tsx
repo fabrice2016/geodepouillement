@@ -5,6 +5,10 @@ import { HelpDialog } from '@/features/shell/HelpDialog'
 import { ConfirmHost } from '@/components/confirm'
 import { Sidebar, MobileNav } from '@/features/shell/Sidebar'
 import { Topbar } from '@/features/shell/Topbar'
+import { StatusBar } from '@/features/shell/StatusBar'
+import { FLOW, PAGE_TITLE } from '@/features/shell/nav'
+import { saveProject } from '@/lib/actions'
+import { visibleSondages } from '@/lib/useVisible'
 import { CommandPalette } from '@/features/shell/CommandPalette'
 import { useProject } from '@/store/project'
 import { applyDensity, applyTheme, useUI } from '@/store/ui'
@@ -24,9 +28,10 @@ import { BrutsHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
 
 export default function App() {
-  const { page, theme, setCmd, cmdOpen, rawMode, density } = useUI()
+  const { page, theme, setCmd, cmdOpen, rawMode, density, helpOpen, setHelp: setHelpOpen } = useUI()
+  const projectName = useProject((s) => s.project.name)
   React.useEffect(() => applyDensity(density), [density])
-  const [helpOpen, setHelpOpen] = React.useState(false)
+  React.useEffect(() => { document.title = `${PAGE_TITLE[page]} — ${projectName} — GéoDépouillement` }, [page, projectName])
   React.useEffect(() => {
     applyTheme(theme)
     if (theme !== 'system') return
@@ -43,6 +48,14 @@ export default function App() {
       else if (e.key === '?' && !typing) { setHelpOpen(true) }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? useProject.getState().redo() : useProject.getState().undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); useProject.getState().redo() }
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject() }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('open-project-input')?.click() }
+      else if (e.altKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) { const p = FLOW[+e.code.slice(5) - 1]; if (p) { e.preventDefault(); useUI.getState().setPage(p) } }
+      else if (e.altKey && (e.key === 'PageDown' || e.key === 'PageUp')) { e.preventDefault(); const i = FLOW.indexOf(useUI.getState().page); useUI.getState().setPage(FLOW[(i + (e.key === 'PageDown' ? 1 : -1) + FLOW.length) % FLOW.length]) }
+      else if (e.altKey && !typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const { project } = useProject.getState(); const list = visibleSondages(project, useUI.getState().groupFilter); if (!list.length) return
+        e.preventDefault(); const i = list.findIndex((s) => s.id === project.activeId); useProject.getState().setActive(list[(Math.max(0, i) + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].id)
+      }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -68,6 +81,7 @@ export default function App() {
             {visited && <div className={page === 'bruts' && rawMode === 'advanced' ? 'min-h-0 flex-1' : 'hidden'}><BrutsHost visible={page === 'bruts' && rawMode === 'advanced'} /></div>}
             {page === 'bruts' ? (rawMode === 'native' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : null) : <Page />}
           </main>
+          <StatusBar />
         </div>
       </div>
       <CommandPalette />

@@ -83,7 +83,7 @@ export function ProfilsPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
         <Card className="overflow-auto p-2 scroll-thin">
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[900px]" role="img" aria-label={`Profils de ${cur.label}`}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full max-w-[900px]" role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
             {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text></g>)}
             <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="hsl(var(--border))" />

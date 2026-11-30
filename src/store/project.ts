@@ -16,6 +16,8 @@ interface ProjectStore {
   save: SaveState
   lastExport: string
   rev: number
+  /** révision au dernier export / ouverture de fichier (modifications non exportées si rev > exportedRev) */
+  exportedRev: number
   /** Modifie le projet (historique annuler/rétablir inclus) */
   edit: (fn: (d: Draft<Project>) => void, opts?: { merge?: string }) => void
   /** Remplace tout le projet (chargement, import) */
@@ -57,6 +59,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
   save: 'idle',
   lastExport: '',
   rev: 0,
+  exportedRev: 0,
   edit: (fn, opts) => {
     const cur = get().project
     const next = produce(cur, fn)
@@ -71,7 +74,8 @@ export const useProject = create<ProjectStore>((set, get) => ({
     timer = setTimeout(() => persist(get, set), 300)
   },
   load: (p, opts) => {
-    set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev: get().rev + 1 })
+    const rev = get().rev + 1
+    set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev, exportedRev: opts?.keepHistory ? get().exportedRev : rev })
     clearTimeout(timer)
     persist(get, set)
   },
@@ -89,7 +93,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
     lastMergeKey = ''
     clearTimeout(timer); timer = setTimeout(() => persist(get, set), 300)
   },
-  markExported: () => set({ save: 'exported', lastExport: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }),
+  markExported: () => set({ save: 'exported', exportedRev: get().rev, lastExport: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }),
   setActive: (id) => set((s) => ({ project: { ...s.project, activeId: id } })),
 }))
 

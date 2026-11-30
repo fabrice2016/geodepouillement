@@ -108,7 +108,7 @@ export function PrintPage() {
     <div className="flex h-full min-h-0 flex-col">
       <style>{`@page { size: A4 ${cfg.orient === 'l' ? 'landscape' : 'portrait'}; margin: 0 }`}</style>
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
-        <h1 className="mr-2 text-base font-semibold">Coupes de sondage <span className="text-sm font-normal text-muted-foreground">· {nPick} coupe(s) · {built?.pages ?? 0} page(s)</span></h1>
+        <span className="mr-2 text-sm text-muted-foreground"><b className="font-semibold text-foreground">{nPick}</b> coupe(s) · <b className="font-semibold text-foreground">{built?.pages ?? 0}</b> page(s)</span>
         <Button size="sm" onClick={() => window.print()}><Printer /> PDF / Imprimer</Button>
         <Button size="sm" variant="outline" onClick={exportSvg}><Download /> SVG</Button>
         <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">

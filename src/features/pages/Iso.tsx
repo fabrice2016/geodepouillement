@@ -16,6 +16,7 @@ import { StratiView } from '@/features/iso/StratiView'
 import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
 import { useVisible } from '@/lib/useVisible'
+import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
@@ -68,14 +69,13 @@ export function IsoPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
-        <h1 className="mr-2 text-base font-semibold">Iso-valeurs & 3D</h1>
         <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger></TabsList></Tabs>
         <div className="w-72"><Sel v={opt?.id ?? ''} on={(v) => set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
         {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => scene.current?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">
           {view !== '3d' && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
           <Button size="sm" variant="outline" onClick={() => exp('png')}><Download /> PNG</Button>
-          <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? 'Afficher' : 'Masquer'} les réglages</Button>
+          <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button>
         </div>
       </div>
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>

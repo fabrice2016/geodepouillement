@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
 import { useUI } from '@/store/ui'
 import { useProject } from '@/store/project'
-import { NAV } from './nav'
+import { NAV, pageKey } from './nav'
 import { useQc } from '@/lib/useQc'
 import { Badge } from '@/components/ui/badge'
 
@@ -26,21 +26,22 @@ export function Sidebar() {
       </div>
       <nav className="flex-1 overflow-y-auto scroll-thin p-2" aria-label="Navigation principale">
         {NAV.map((g, gi) => (
-          <div key={g.group} className={cn(gi > 0 && 'mt-4')}>
+          <div key={g.group} className={cn(gi > 0 && 'mt-3')}>
             {sidebar ? <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">{g.group}</div> : gi > 0 && <div className="mx-2 mb-2 border-t" />}
             {g.items.map((it) => {
               const Icon = it.icon
               const active = page === it.page
               const btn = (
                 <button key={it.page} onClick={() => setPage(it.page)} aria-current={active ? 'page' : undefined}
-                  className={cn('group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', !sidebar && 'justify-center px-0')}>
+                  className={cn('group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', !sidebar && 'justify-center px-0')}>
                   <Icon className="h-4 w-4 shrink-0" />
                   {sidebar && <span className="truncate">{it.label}</span>}
+                  {sidebar && pageKey(it.page) && <kbd className="ml-auto hidden rounded border border-transparent px-1 text-[10px] font-normal text-muted-foreground/70 group-hover:border-border group-hover:inline">{pageKey(it.page)}</kbd>}
                   {it.page === 'apercu' && nErr > 0 && (sidebar ? <Badge variant="destructive" className="ml-auto px-1.5 py-0">{nErr}</Badge> : <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-destructive" />)}
                   {active && <span className="absolute -left-2 top-1.5 h-6 w-1 rounded-r bg-primary" />}
                 </button>
               )
-              return sidebar ? btn : <Tip key={it.page} label={it.label} side="right">{btn}</Tip>
+              return sidebar ? <Tip key={it.page} label={it.hint} side="right">{btn}</Tip> : <Tip key={it.page} label={`${it.label}${pageKey(it.page) ? ` (${pageKey(it.page)})` : ''}`} side="right">{btn}</Tip>
             })}
           </div>
         ))}

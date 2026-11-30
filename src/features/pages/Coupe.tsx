@@ -259,7 +259,12 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
             <rect x={x0} y={yTop} width={TW} height={zmax * pxm} fill="hsl(var(--muted))" fillOpacity={0.25} stroke="hsl(var(--border))" />
             {strata.map((t) => <rect key={t.id} x={x0} y={y(t.top)} width={TW} height={Math.max(0, y(t.base) - y(t.top))} fill={lay(t.layerId)?.color ?? '#ccc'} fillOpacity={0.18} />)}
             {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={x0 + f * TW} x2={x0 + f * TW} y1={yTop} y2={yTop + zmax * pxm} stroke="hsl(var(--border))" strokeDasharray="2 4" />)}
-            {cs.map((c) => <CurvePlot key={c.c.id} c={c} x0={x0} w={TW} y={y} showValues={ui.coupeValues && c.c.style !== 'line'} />)}
+            {(() => {
+              // placement des étiquettes calculé ici (rendu pur) : marqueurs d'abord, puis étiquettes sans chevauchement
+              const occ: Box[] = cs.flatMap((c) => c.c.style === 'line' ? [] : c.pts.map((p) => { const X = pxOf(c, x0, TW)(p.v), Y = y(p.z); return { x0: X - 4, x1: X + 4, y0: Y - 4, y1: Y + 4 } }))
+              const labs = cs.map((c) => (ui.coupeValues && c.c.style !== 'line' ? c.pts.map((p) => { const t = fmtP(p.v, c.c.p); const at = placeLabel(occ, pxOf(c, x0, TW)(p.v), y(p.z), t, x0, x0 + TW + 8); return at && { ...at, t } }) : []))
+              return cs.map((c, ci) => <CurvePlot key={c.c.id} c={c} x0={x0} w={TW} y={y} labels={labs[ci]} />)
+            })()}
           </g>
         )
       })}
@@ -275,8 +280,26 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   )
 }
 
-function CurvePlot({ c, x0, w, y, showValues }: { c: CurveData; x0: number; w: number; y: (z: number) => number; showValues: boolean }) {
-  const px = (v: number) => x0 + 6 + (((c.log ? Math.log10(v) - Math.log10(c.lo) : v - c.lo) / ((c.log ? Math.log10(c.hi) - Math.log10(c.lo) : c.hi - c.lo) || 1)) * (w - 12))
+type Box = { x0: number; x1: number; y0: number; y1: number }
+/** Place l'étiquette de valeur à droite, sinon à gauche du point ; l'omet si elle chevauche une autre étiquette de la piste */
+function placeLabel(occ: Box[], px: number, py: number, txt: string, xmin: number, xmax: number): { x: number; anchor: 'start' | 'end'; dy: number } | null {
+  const w = txt.length * 5.4 + 2
+  // à droite, à gauche, puis légèrement décalée vers le haut ou le bas
+  for (const dy of [0, -9, 9]) {
+    const cands: [number, 'start' | 'end', Box][] = [[px + 6, 'start', { x0: px + 5, x1: px + 6 + w, y0: py + dy - 6, y1: py + dy + 6 }], [px - 6, 'end', { x0: px - 6 - w, x1: px - 5, y0: py + dy - 6, y1: py + dy + 6 }]]
+    for (const [x, anchor, b] of cands) {
+      if (b.x0 < xmin || b.x1 > xmax) continue
+      if (occ.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)) continue
+      occ.push(b); return { x, anchor, dy }
+    }
+  }
+  return null
+}
+
+const pxOf = (c: CurveData, x0: number, w: number) => (v: number) => x0 + 6 + (((c.log ? Math.log10(v) - Math.log10(c.lo) : v - c.lo) / ((c.log ? Math.log10(c.hi) - Math.log10(c.lo) : c.hi - c.lo) || 1)) * (w - 12))
+
+function CurvePlot({ c, x0, w, y, labels }: { c: CurveData; x0: number; w: number; y: (z: number) => number; labels: ({ x: number; anchor: 'start' | 'end'; dy: number; t: string } | null)[] }) {
+  const px = pxOf(c, x0, w)
   const pts = c.pts.map((p) => `${px(p.v).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')
   const style = c.c.style
   return (
@@ -285,7 +308,7 @@ function CurvePlot({ c, x0, w, y, showValues }: { c: CurveData; x0: number; w: n
       {style === 'mark' && c.pts.length > 1 && <polyline points={pts} fill="none" stroke={c.c.color} strokeOpacity={0.35} strokeDasharray="3 3" />}
       {(style === 'linepts' || style === 'mark') && c.pts.map((p, i) => (
         <g key={i}><Shape kind={c.shape} x={px(p.v)} y={y(p.z)} color={c.c.color} /><title>{`z = ${fmtNum(p.z)} m · ${c.c.label} = ${fmtP(p.v, c.c.p)} ${c.c.unit}`}</title>
-          {showValues && <text x={px(p.v) + 6} y={y(p.z) + 3.5} fontSize={9.5} fill="hsl(var(--foreground))" style={{ paintOrder: 'stroke' }} stroke="hsl(var(--background))" strokeWidth={3}>{fmtP(p.v, c.c.p)}</text>}
+          {labels[i] && <text x={labels[i]!.x} y={y(p.z) + labels[i]!.dy + 3.5} textAnchor={labels[i]!.anchor} fontSize={9.5} fill="hsl(var(--foreground))" style={{ paintOrder: 'stroke' }} stroke="hsl(var(--background))" strokeWidth={3}>{labels[i]!.t}</text>}
         </g>
       ))}
     </g>

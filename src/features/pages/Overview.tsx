@@ -15,6 +15,7 @@ import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { QcItem } from '@/core/qc'
+import { ProgressCard } from './Progress'
 
 export function Overview() {
   const project = useProject((s) => s.project)
@@ -35,15 +36,15 @@ export function Overview() {
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openProjectFile(f); e.target.value = '' }} />
         <Card>
-          <CardHeader><CardTitle className="text-base">Le parcours en 4 étapes</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">La démarche en 4 étapes</CardTitle><CardDescription>Le menu de gauche suit le même ordre.</CardDescription></CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-4">
             {[
-              ['1', 'Essais bruts', 'Dépouillez les courbes (pressiomètre, CPT, SPT, MWD, labo).', 'bruts'],
-              ['2', 'Sondages & strates', 'Implantation, nappe et stratigraphie de chaque sondage.', 'sondages'],
-              ['3', 'Mesures & coupe', 'Contrôlez les valeurs, placez-les sur la coupe lithologique.', 'coupe'],
-              ['4', 'Synthèse', 'Statistiques par couche, groupe ou sondage ; export Excel / CSV.', 'synthese'],
+              ['1', 'Sondages & strates', 'Couches du projet, implantation, nappe et stratigraphie de chaque sondage.', 'sondages'],
+              ['2', 'Essais', 'Dépouillez les courbes (pressiomètre, CPT, SPT, MWD, labo) ou saisissez les mesures.', 'bruts'],
+              ['3', 'Analyse', 'Coupe lithologique, profils, iso-valeurs et synthèse par couche.', 'coupe'],
+              ['4', 'Livrables', 'Coupes imprimables PDF/SVG, classeur Excel, CSV.', 'print'],
             ].map(([n, t, d, p]) => (
-              <button key={n} onClick={() => setPage(p as any)} className="group rounded-lg border p-4 text-left transition hover:border-primary/40 hover:bg-accent/50">
+              <button key={n} onClick={() => setPage(p as any)} className="group flex h-full flex-col items-start justify-start rounded-lg border p-4 text-left transition hover:border-primary/40 hover:bg-accent/50">
                 <div className="mb-2 flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{n}</div>
                 <div className="font-medium">{t}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">{d}</div>
@@ -85,10 +86,13 @@ function Dashboard() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
-      <PageHeader title="Aperçu du projet" description="Où en est le dépouillement : volume de données, complétude par sondage et points à vérifier avant la synthèse."
-        actions={<Button onClick={() => setPage('synthese')}>Voir la synthèse <ArrowRight /></Button>} />
-      <div className="max-w-md"><label className="mb-1 block text-xs font-medium text-muted-foreground">Nom du projet</label>
-        <TextInput className="border-input bg-card font-medium" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} ariaLabel="Nom du projet" /></div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 max-w-xl"><label className="mb-1 block text-xs font-medium text-muted-foreground">Nom du projet</label>
+          <TextInput className="h-10 border-input bg-card text-lg font-semibold" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} ariaLabel="Nom du projet" /></div>
+        <Button variant="outline" onClick={() => setPage('synthese')}>Voir la synthèse <ArrowRight /></Button>
+      </div>
+
+      <ProgressCard project={project} qc={qc} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi label="Sondages" value={project.sondages.length} hint={`${groupsOf(project).length} groupe(s) / ouvrage(s)`} icon={<Ruler />} />
