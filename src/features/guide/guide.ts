@@ -120,3 +120,50 @@ export function gdCouches(p: Project, dflt: string): LayerRow[] {
   return out
 }
 export const _cat = CAT
+
+/* ---------- Contrôle croisé in situ / laboratoire (fiche QA/QC, partie 3) ---------- */
+const GD_QCPL: Record<string, [number, number, string]> = { argile: [2.5, 3.5, 'argiles'], limon: [3, 4, 'limons'], sable: [5, 8, "sables (jusqu'à 10 si denses)"], craie: [3, 5, 'craie'] }
+const qcPlFam = (name: string) => (/limon|silt|loess/.test(name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) ? 'limon' : gdFam(name))
+export interface CrossLine { label: string; n?: number; val: string; cv?: number | null; text: string; warn: boolean }
+export interface CrossGroup { name: string; lines: CrossLine[] }
+export function controleCroise(p: Project): CrossGroup[] {
+  useEngineFor(p)
+  const f = (v: number, d = 2) => v.toLocaleString('fr-FR', { maximumFractionDigits: d })
+  const cv = (a: number[]) => { const m = mean(a); const s = Math.sqrt(a.reduce((t, v) => t + (v - m) ** 2, 0) / Math.max(1, a.length - 1)); return { m, n: a.length, cv: m ? (s / Math.abs(m)) * 100 : null } }
+  const groups: Record<string, { Pl: number[]; EM: number[]; qc: number[]; rows: { sd: string; q?: number; qc?: number; pl?: number; n60?: number | null; cuR?: number }[] }> = {}
+  p.sondages.forEach((sd) => sd.strata.forEach((st) => {
+    const name = p.layers.find((l) => l.id === st.layerId)?.name ?? '(couche ?)'
+    const g = (groups[name] ||= { Pl: [], EM: [], qc: [], rows: [] })
+    const es = retained(p, sd).filter((e) => e.z >= st.top && e.z <= st.base)
+    const pl: number[] = [], em: number[] = [], n60: number[] = [], cu: number[] = [], qcs: number[] = []
+    es.forEach((e) => {
+      const R = computeEssai(p, e)
+      if (e.key === 'pressio') { if (ok(R.out.Pl) && ok(R.p0) && R.out.Pl - R.p0 > 0) pl.push(R.out.Pl - R.p0); if (ok(R.out.EM)) em.push(R.out.EM) }
+      if (e.key === 'spt' && ok(R.out.N)) { const v = engine.n60Of(e, R.out.N); if (ok(v)) n60.push(v) }
+      if (e.key === 'triax' && ok(R.out.cu)) cu.push(R.out.cu)
+      if (e.key === 'cpt') (R.rows ?? []).forEach((r) => { if ((r.z as number) >= st.top && (r.z as number) <= st.base && ok(r.qc)) qcs.push(r.qc) })
+    })
+    g.Pl.push(...pl); g.EM.push(...em); g.qc.push(...qcs)
+    if (pl.length && qcs.length) g.rows.push({ sd: sd.name, q: mean(qcs) / mean(pl), qc: mean(qcs), pl: mean(pl), n60: n60.length ? mean(n60) : null })
+    if (pl.length && cu.length) g.rows.push({ sd: sd.name, cuR: mean(cu) / ((mean(pl) * 1000) / 5.5) })
+  }))
+  return Object.entries(groups).map(([name, g]) => {
+    const lines: CrossLine[] = []
+    ;([['Pl*', g.Pl, 'MPa'], ['EM', g.EM, 'MPa'], ['qc', g.qc, 'MPa']] as const).forEach(([l, a, u]) => {
+      if (a.length < 2) return
+      const c = cv(a)
+      lines.push({ label: l, n: c.n, val: `${f(c.m)} ${u}`, cv: c.cv, text: (c.cv ?? 0) > 40 ? 'CV > 40 % : subdiviser la couche' : (c.cv ?? 0) > 30 ? 'CV > 30 % : dispersion élevée' : 'OK', warn: (c.cv ?? 0) > 30 })
+    })
+    g.rows.forEach((r) => {
+      if (r.q !== undefined) {
+        const fq = GD_QCPL[qcPlFam(name) ?? '']
+        const rng = fq ? `${fq[2]} : ${f(fq[0], 1)} à ${f(fq[1], 1)}` : ''
+        const high = fq ? r.q > (qcPlFam(name) === 'sable' ? 10 : fq[1]) : false
+        const low = fq ? r.q < fq[0] : false
+        lines.push({ label: `${r.sd} : qc / p*LM`, val: f(r.q, 1), text: fq ? (low ? `sous la plage du guide (${rng})` : high ? `au-dessus de la plage du guide (${rng})` : `dans la plage du guide (${rng})`) : 'attendu 2,5 à 3,5 (argiles) ; 3 à 4 (limons) ; 3 à 5 (craie) ; 5 à 8 (sables)', warn: low || high })
+        if ((r.pl as number) < 0.5 && ((r.qc as number) >= 4 || (r.n60 != null && r.n60 >= 10))) lines.push({ label: `${r.sd} : sable lâche`, val: '', text: `Pl* < 0,5 MPa mais qc = ${f(r.qc as number, 1)} MPa${r.n60 != null ? `, N60 = ${f(r.n60, 0)}` : ''} (attendu qc < 4, N60 < 10)`, warn: true })
+      } else lines.push({ label: `${r.sd} : cu labo / (Pl*/5,5)`, val: f(r.cuR as number), text: (r.cuR as number) < 0.7 ? 'cu labo nettement < cu in situ : échantillon remanié ?' : 'ordre de grandeur cohérent (≈ 1)', warn: (r.cuR as number) < 0.7 })
+    })
+    return { name, lines }
+  }).filter((g) => g.lines.length)
+}

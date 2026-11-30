@@ -54,6 +54,14 @@ export function normalizeProject(s: any): Project | null {
     for (const k of ['x', 'y', 'zt', 'nappe', 'px', 'py'] as const) if (sd[k] !== null && sd[k] !== undefined && sd[k] !== '' && ok(+sd[k])) o[k] = +sd[k]
     if (sd.grp != null && String(sd.grp).trim()) o.grp = String(sd.grp).trim()
     if (sd.nappeDate) o.nappeDate = String(sd.nappeDate)
+    if (sd.equip && typeof sd.equip === 'object') {
+      const zz = (a: any) => ok(+a?.z0) && ok(+a?.z1) && +a.z1 > +a.z0
+      const tubes = (Array.isArray(sd.equip.tubes) ? sd.equip.tubes : []).filter(zz).map((t: any) => ({ t: ['plein', 'crepine', 'tete'].includes(t.t) ? t.t : 'plein', z0: +t.z0, z1: +t.z1, ...(t.d ? { d: String(t.d) } : {}) }))
+      const fills = (Array.isArray(sd.equip.fills) ? sd.equip.fills : []).filter(zz).map((f: any) => ({ m: ['ciment', 'bentonite', 'sable', 'deblais'].includes(f.m) ? f.m : f.m === 'gravier' ? 'sable' : 'ciment', z0: +f.z0, z1: +f.z1 }))
+      const eau = (Array.isArray(sd.equip.eau) ? sd.equip.eau : []).filter((v: any) => ok(+v?.z)).map((v: any) => ({ z: +v.z, ...(v.date ? { date: String(v.date).slice(0, 10) } : {}) }))
+      if (tubes.length || fills.length || eau.length) o.equip = { tubes, fills, eau, capot: ['bouche', 'affleurant'].includes(sd.equip.capot) ? sd.equip.capot : 'aucun', fond: sd.equip.fond !== false }
+    }
+    if (sd.outil && typeof sd.outil === 'object' && sd.outil.k) o.outil = { k: String(sd.outil.k), d: String(sd.outil.d ?? '') }
     return o
   })
 

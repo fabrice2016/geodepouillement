@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { Droplets, Download, Maximize2, Minus, Plus, Scissors, Trash2, Layers as LayersIcon, Link2, Merge } from 'lucide-react'
 import { toast } from 'sonner'
+import { EquipDraw } from '@/components/EquipDraw'
+import { hasEquip } from '@/core/equip'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -173,7 +175,8 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const maxLegend = Math.max(1, ...tracks.map((t) => curves.filter((c) => c.c.track === t.key).length))
   const yTop = 52 + maxLegend * 13
   const H = yTop + zmax * pxm + 36
-  const W = AXW + LW + 24 + tracks.length * (TW + GAP) + 20
+  const eqW = hasEquip(sd.equip) ? 84 : 0
+  const W = AXW + LW + 24 + eqW + tracks.length * (TW + GAP) + 20
   const y = (z: number) => yTop + z * pxm
   const strata = sortedStrata(sd)
   const lay = (id: string) => project.layers.find((l) => l.id === id)
@@ -190,7 +193,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const lab = (z: number) => fmtNum(elevOf(project, sd, z, ui.coupeAxis), Number.isInteger(step) ? 0 : 1)
 
   const onMove = (e: React.PointerEvent) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }
-  const xTrack = (i: number) => AXW + LW + 24 + i * (TW + GAP)
+  const xTrack = (i: number) => AXW + LW + 24 + eqW + i * (TW + GAP)
   const tipV = ok(hoverZ) ? hoverZ : null
 
   return (
@@ -230,6 +233,15 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
           )
         })}
       </g>
+
+      {/* équipement du forage */}
+      {sd.equip && eqW > 0 && (
+        <g>
+          <text x={AXW + LW + 14} y={36} fontSize={12} fontWeight={600} fill="#2e9e3e">Équipement</text>
+          <rect x={AXW + LW + 10} y={yTop} width={eqW - 4} height={zmax * pxm} fill="hsl(var(--muted))" fillOpacity={0.25} stroke="hsl(var(--border))" />
+          <EquipDraw equip={sd.equip} x={AXW + LW + 10} w={eqW - 4} Y={y} z0={0} z1={zmax} u={3.4} id={`c-${sd.id}`} labels={pxm >= 14} />
+        </g>
+      )}
 
       {/* pistes */}
       {tracks.map((tr, ti) => {

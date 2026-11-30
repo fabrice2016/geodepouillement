@@ -93,6 +93,9 @@ export function Topbar() {
             <DropdownMenuItem onClick={() => set({ theme: 'light' })}><Sun /> Clair</DropdownMenuItem>
             <DropdownMenuItem onClick={() => set({ theme: 'dark' })}><Moon /> Sombre</DropdownMenuItem>
             <DropdownMenuItem onClick={() => set({ theme: 'system' })}><SunMoon /> Système</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Densité</DropdownMenuLabel>
+            {(['compact', 'confort', 'tactile'] as const).map((d) => <DropdownMenuItem key={d} onClick={() => set({ density: d })}>{d === 'compact' ? 'Compact (bureau)' : d === 'confort' ? 'Confort' : 'Tactile (terrain, gants)'}{useUI.getState().density === d ? ' ✓' : ''}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

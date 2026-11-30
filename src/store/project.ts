@@ -226,6 +226,23 @@ export const actions = {
       s.strata = s.strata.filter((t) => t.id !== st[i + 1].id)
     })
   },
+  /** Recolle les strates : la toit de chaque strate rejoint la base de la précédente (supprime chevauchements et vides) */
+  fixStrata(sdIds?: string[]) {
+    let n = 0
+    useProject.getState().edit((d) => {
+      d.sondages.forEach((s) => {
+        if (sdIds && !sdIds.includes(s.id)) return
+        const st = [...s.strata].sort((a, b) => a.top - b.top)
+        for (let i = 1; i < st.length; i++) {
+          if (Math.abs(st[i].top - st[i - 1].base) > 0.01 && st[i - 1].base > st[i - 1].top) {
+            const t = s.strata.find((q) => q.id === st[i].id)!
+            if (st[i - 1].base < t.base) { t.top = st[i - 1].base; n++ }
+          }
+        }
+      })
+    })
+    return n
+  },
   copyStrataToAll(sdId: string) {
     useProject.getState().edit((d) => {
       const src = d.sondages.find((x) => x.id === sdId)

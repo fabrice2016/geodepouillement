@@ -1,5 +1,8 @@
 import * as React from 'react'
-import { LocateFixed, MapPin, ZoomIn, ZoomOut } from 'lucide-react'
+import { Download, LocateFixed, MapPin, Printer, ZoomIn, ZoomOut } from 'lucide-react'
+import { toast } from 'sonner'
+import { resolveCssVars } from '@/lib/coupe'
+import { download, slug, stamp } from '@/lib/io'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
@@ -65,6 +68,13 @@ export function PlanPage() {
   }
   const onUp = () => { drag.current = null }
 
+  const exportSvg = () => {
+    if (!svgRef.current) return
+    const c = svgRef.current.cloneNode(true) as SVGSVGElement
+    c.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', '#ffffff'); c.insertBefore(bg, c.firstChild)
+    download(resolveCssVars(new XMLSerializer().serializeToString(c)), `${slug(project.name)}_plan_${stamp()}.svg`, 'image/svg+xml'); toast.success('Plan exporté (.svg)')
+  }
   if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<MapPin />} title="Aucun sondage à placer" description="Ajoutez des sondages (page Sondages & strates) pour les voir sur le plan." /></div>
 
   const gridStep = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((s) => s * base.sc * view.k >= 60) ?? 1000
@@ -78,9 +88,9 @@ export function PlanPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
-      <PageHeader title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
+      <PageHeader actions={<><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => window.print()}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <Card className="relative overflow-hidden">
+        <Card id="print-area" className="relative overflow-hidden">
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
             <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(8, v.k * 1.3) }))}><ZoomIn /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.3) }))}><ZoomOut /></Button>

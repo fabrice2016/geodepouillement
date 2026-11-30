@@ -13,6 +13,7 @@ import { useQc } from '@/lib/useQc'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 import type { QcItem } from '@/core/qc'
 
 export function Overview() {
@@ -119,6 +120,8 @@ function Dashboard() {
             {shown.length === 0 ? (
               <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-4 text-sm text-success"><ShieldCheck className="h-4 w-4" /> Aucun point à signaler.</div>
             ) : (
+              <>
+              {qc.some((q) => /chevauchement|vide de/.test(q.msg)) && <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs"><span>Chevauchements et vides entre strates détectés.</span><Button size="sm" variant="outline" onClick={() => { const n = actions.fixStrata(); toast.success(n ? `${n} limite(s) recollée(s) (annulable avec Ctrl+Z)` : 'Rien à corriger') }}>Recoller les strates</Button></div>}
               <ul className="max-h-[420px] divide-y overflow-y-auto scroll-thin rounded-lg border">
                 {shown.slice(0, 200).map((q, i) => {
                   const S = SEV[q.sev]
@@ -134,6 +137,7 @@ function Dashboard() {
                   )
                 })}
               </ul>
+              </>
             )}
           </CardContent>
         </Card>

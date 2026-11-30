@@ -26,12 +26,20 @@ export interface Layer { id: string; name: string; color: string; gam?: number; 
 export interface Stratum { id: string; layerId: string; top: number; base: number }
 export interface Profile { id: string; name: string }
 
+export interface EquipTube { t: 'plein' | 'crepine' | 'tete'; z0: number; z1: number; d?: string }
+export interface EquipFill { m: 'ciment' | 'bentonite' | 'sable' | 'deblais'; z0: number; z1: number }
+export interface EquipWater { z: number; date?: string }
+/** Équipement de forage : piézomètre, tubage, remplissages de l'annulaire, niveaux d'eau, capot */
+export interface Equip { tubes: EquipTube[]; fills: EquipFill[]; eau: EquipWater[]; capot: 'aucun' | 'bouche' | 'affleurant'; fond: boolean }
+
 export interface Sondage {
   id: string; name: string
   x?: number; y?: number; zt?: number; grp?: string; nappe?: number
   px?: number; py?: number; nappeDate?: string
   strata: Stratum[]
   data: Record<string, Row[]>
+  equip?: Equip
+  outil?: { k: string; d: string }
 }
 
 export interface CalcPar { gw: number; gam: number; k0: number; a: number; er: number; nkt: number; M: number; H: number; A: number; Mp: number }

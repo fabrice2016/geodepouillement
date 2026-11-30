@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, Field, NumInput, PageHeader } from '@/components/common'
 import { GD_APPAREILS } from '@/features/guide/appareils'
-import { GD_CAT, GD_FAM, GD_GRID, GD_VARS, gdCorr, gdCouches, gdProjet } from '@/features/guide/guide'
+import { GD_CAT, GD_FAM, GD_GRID, GD_VARS, controleCroise, gdCorr, gdCouches, gdProjet } from '@/features/guide/guide'
 import { useProject } from '@/store/project'
 import { fmtNum } from '@/lib/utils'
 
@@ -25,7 +25,7 @@ export function GuidePage() {
         </Field>
       </div>
       <Tabs defaultValue="couches">
-        <TabsList className="flex-wrap h-auto"><TabsTrigger value="couches">Par couche</TabsTrigger><TabsTrigger value="essais">Par essai</TabsTrigger><TabsTrigger value="grilles">Grilles</TabsTrigger><TabsTrigger value="corr">Corrélations</TabsTrigger><TabsTrigger value="app">Appareils</TabsTrigger></TabsList>
+        <TabsList className="flex-wrap h-auto"><TabsTrigger value="couches">Par couche</TabsTrigger><TabsTrigger value="croise">Contrôle croisé</TabsTrigger><TabsTrigger value="essais">Par essai</TabsTrigger><TabsTrigger value="grilles">Grilles</TabsTrigger><TabsTrigger value="corr">Corrélations</TabsTrigger><TabsTrigger value="app">Appareils</TabsTrigger></TabsList>
         <TabsContent value="couches">
           {!layers.length ? <EmptyState icon={<BookMarked />} title="Rien à interpréter" description="Il faut des couches (strates) contenant des essais « Retenus » : pressiomètre, SPT, CPT ou pénétromètre dynamique, dans la page Essais bruts." /> : (
             <Card><CardContent className="p-0"><Table>
@@ -35,6 +35,7 @@ export function GuidePage() {
           )}
           <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Pour un profil continu (CPT, DP), la fourchette va du 10e au 90e centile des mesures de la couche ; pour des essais ponctuels, du minimum au maximum.</p>
         </TabsContent>
+        <TabsContent value="croise"><Croise /></TabsContent>
         <TabsContent value="essais">
           {!essais.length ? <EmptyState icon={<BookMarked />} title="Aucun essai retenu exploitable" description="Retenez des essais dans la page Essais bruts pour obtenir leur classement." /> : (
             <Card><CardContent className="p-0"><Table>
@@ -88,5 +89,21 @@ function Corr() {
       )}
       <p className="text-xs text-muted-foreground">Précaution : en sols fins saturés, les essais dynamiques (SPT, DP) peuvent surestimer la résistance par rapport au pressiomètre.</p>
     </CardContent></Card>
+  )
+}
+
+function Croise() {
+  const project = useProject((s) => s.project)
+  const groups = React.useMemo(() => controleCroise(project), [project])
+  if (!groups.length) return <EmptyState icon={<BookMarked />} title="Rien à contrôler" description="Il faut des essais « Retenus » situés dans des couches définies, avec au moins 2 valeurs par couche pour un coefficient de variation." />
+  return (
+    <div className="space-y-4">
+      {groups.map((g) => (
+        <Card key={g.name}><CardContent className="p-0"><div className="border-b px-4 py-2.5 text-sm font-semibold">{g.name}</div>
+          <Table><TableHeader><TableRow><TableHead>Contrôle</TableHead><TableHead className="text-right">n</TableHead><TableHead className="text-right">Valeur</TableHead><TableHead className="text-right">CV</TableHead><TableHead>Lecture</TableHead></TableRow></TableHeader>
+            <TableBody>{g.lines.map((l, i) => <TableRow key={i}><TableCell className="font-medium">{l.label}</TableCell><TableCell className="num text-right">{l.n ?? ''}</TableCell><TableCell className="num text-right">{l.val}</TableCell><TableCell className="num text-right">{l.cv != null ? fmtNum(l.cv, 0) + ' %' : ''}</TableCell><TableCell className={l.warn ? 'text-warning' : 'text-muted-foreground'}>{l.warn ? '⚠ ' : ''}{l.text}</TableCell></TableRow>)}</TableBody></Table></CardContent></Card>
+      ))}
+      <p className="text-xs text-muted-foreground">Seuils de la fiche : CV ≤ 30 % (au-delà de 40 %, subdiviser) ; qc / p*LM du guide ISO 22476 selon la famille de terrain reconnue d’après le nom de la couche ; cu ≈ Pl*/5,5.</p>
+    </div>
   )
 }

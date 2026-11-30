@@ -1,4 +1,4 @@
-import { BarChart3, BookMarked, BookOpen, Box, Printer, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Ruler, Table2 } from 'lucide-react'
 import type { Page } from '@/store/ui'
 
 export const NAV: { group: string; items: { page: Page; label: string; icon: typeof Layers; hint: string }[] }[] = [
@@ -17,6 +17,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
       { page: 'coupe', label: 'Coupe', icon: Layers, hint: 'Coupe lithologique interactive' },
       { page: 'synthese', label: 'Synthèse', icon: BarChart3, hint: 'Statistiques par couche' },
       { page: 'plan', label: 'Plan', icon: MapIcon, hint: 'Implantation des sondages' },
+      { page: 'profils', label: 'Profils', icon: ChartSpline, hint: 'Un paramètre en profondeur, sondages superposés' },
       { page: 'print', label: 'Coupes imprimables', icon: Printer, hint: 'Mise en page, PDF et SVG des coupes de sondage' },
       { page: 'iso', label: 'Iso-valeurs & 3D', icon: Box, hint: 'Champ interpolé sur la coupe, vue 3D' },
       { page: 'guide', label: 'Guide ISO 22476', icon: BookMarked, hint: 'Classement des essais, grilles, corrélations' },

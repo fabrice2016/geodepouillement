@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState, Field, NumInput, PageHeader, Swatch, TextInput } from '@/components/common'
 import { MiniLog } from '@/components/MiniLog'
+import { EquipCard } from './EquipCard'
 import { confirm } from '@/components/confirm'
 import { countRows, depthMax, groupColor, groupsOf } from '@/core/calc'
 import { ok } from '@/core/geocore'
@@ -185,6 +186,7 @@ function Detail({ id }: { id: string }) {
               )}
             </CardContent>
           </Card>
+          <EquipCard sd={sd} />
         </div>
         <Card className="hidden h-fit lg:block"><CardContent className="p-3"><MiniLog sd={sd} layers={project.layers} height={360} /></CardContent></Card>
       </div>

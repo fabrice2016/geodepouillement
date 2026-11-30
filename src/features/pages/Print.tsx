@@ -1,6 +1,8 @@
 import * as React from 'react'
-import { Download, Printer, Printer as PrinterIcon, Layers } from 'lucide-react'
+import { Download, ImagePlus, Save, Trash2, Printer, Printer as PrinterIcon, Layers } from 'lucide-react'
 import { toast } from 'sonner'
+import { EquipDraw } from '@/components/EquipDraw'
+import { OUTILS, hasEquip } from '@/core/equip'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -47,7 +49,7 @@ function paginate(sd: Sondage, o: Omit<Opts, 'W' | 'H' | 'hdr' | 'values'> & { W
   return { pages: pages.length ? pages : [[o.z0, o.z1] as [number, number]], headH, titleH, perPage }
 }
 
-function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project: Project; sd: Sondage; curves: CurveData[]; o: Opts; page: number; pages: number; z0: number; z1: number; maxLeg: number }) {
+function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg, logo }: { logo?: string; project: Project; sd: Sondage; curves: CurveData[]; o: Opts; page: number; pages: number; z0: number; z1: number; maxLeg: number }) {
   const { W, H, margin: m } = o
   const headH = 30
   const tracks = TRACKS.filter((t) => curves.some((c) => c.c.track === t.key))
@@ -57,7 +59,8 @@ function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project
   const y = (z: number) => top + (z - z0) * k
   const bottom = y(z1)
   const axW = 11, litW = 26
-  const trkX0 = m + axW + litW + 4
+  const eqW = hasEquip(sd.equip) ? 17 : 0
+  const trkX0 = m + axW + litW + 4 + eqW
   const nT = Math.max(1, tracks.length)
   const trkW = Math.min(46, (W - m - trkX0 - 2) / nT - 2)
   const step = o.step > 0 ? o.step : o.scale <= 50 ? 0.5 : o.scale <= 100 ? 1 : o.scale <= 250 ? 2 : 5
@@ -66,7 +69,7 @@ function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project
   const strata = [...sd.strata].sort((a, b) => a.top - b.top).filter((t) => t.base > z0 && t.top < z1)
   const lay = (id: string) => project.layers.find((l) => l.id === id)
   const cid = `clip-${sd.id}-${page}`
-  const g = o.hdr
+  const g: Record<string, string> = { ...o.hdr, outil: o.hdr.outil || (sd.outil ? OUTILS[sd.outil.k] ?? '' : ''), diam: o.hdr.diam || sd.outil?.d || '' }
   const hdrCells: [string, string][] = [['Dossier', project.name], ['Machine', g.machine ?? ''], ['Outil de forage', g.outil ?? ''], ['Diamètre', g.diam ?? ''], ['Date de début', g.debut ?? ''], ['Date de fin', g.fin ?? ''], ['Cote tête', ok(sd.zt) ? `${sd.zt} m NGF` : '—'], ['Longueur', `${(Math.max(depthMax(sd), z1)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m`]]
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="print-page block w-full rounded-lg bg-white shadow-sm ring-1 ring-border" style={{ aspectRatio: `${W} / ${H}`, color: INK, fontFamily: 'Inter, Arial, sans-serif' }}>
@@ -75,6 +78,7 @@ function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project
       {/* en-tête */}
       <rect x={m} y={m} width={W - 2 * m} height={9} fill="#0f2a43" />
       <text x={m + 3} y={m + 6} fontSize={3.4} fontWeight={700} fill="#fff" letterSpacing={0.4}>COUPE DE SONDAGE</text>
+      {logo && <><rect x={W - m - 26} y={m + 0.8} width={25} height={7.4} rx={0.8} fill="#fff" /><image href={logo} x={W - m - 25.5} y={m + 1.1} width={24} height={6.8} preserveAspectRatio="xMidYMid meet" /></>}
       <text x={W / 2} y={m + 6.2} fontSize={4.4} fontWeight={700} fill="#fff" textAnchor="middle">{sd.name}{sd.grp ? ` · ${sd.grp}` : ''}</text>
       <rect x={m} y={m + 9} width={W - 2 * m} height={headH - 9} fill="none" stroke="#0f2a43" strokeWidth={0.3} />
       {hdrCells.map(([l, v], i) => { const cw = (W - 2 * m) / 4, cx = m + (i % 4) * cw + 2, cy = m + 9 + 5 + Math.floor(i / 4) * 8; return <g key={l}><text x={cx} y={cy} fontSize={2.1} fill={MUTED}>{l}</text><text x={cx} y={cy + 3.6} fontSize={2.9} fontWeight={600}>{v || '—'}</text></g> })}
@@ -99,6 +103,8 @@ function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project
       {/* cadre et graduations */}
       <rect x={m + axW} y={top} width={W - 2 * m - axW} height={bottom - top} fill="none" stroke={INK} strokeWidth={0.3} />
       <line x1={m + axW + litW + 2} x2={m + axW + litW + 2} y1={top} y2={bottom} stroke={INK} strokeWidth={0.2} />
+      {eqW > 0 && <text x={m + axW + litW + 4 + eqW / 2 - 1} y={m + headH + 5.5} fontSize={2.6} fontWeight={700} textAnchor="middle" fill="#2e9e3e">Équipement</text>}
+      {eqW > 0 && <rect x={m + axW + litW + 4} y={top} width={eqW - 1.5} height={bottom - top} fill="none" stroke={INK} strokeWidth={0.2} />}
       {ticks.map((t) => <g key={t}><line x1={m + axW} x2={W - m} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={0.15} /><text x={m + axW - 1} y={y(t) + 0.9} fontSize={2.3} textAnchor="end">{t.toLocaleString('fr-FR')}</text></g>)}
       <g clipPath={`url(#${cid})`}>
         {strata.map((t) => {
@@ -107,6 +113,7 @@ function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg }: { project
             {yb - ya > 4 && <text x={m + axW + litW / 2} y={(ya + yb) / 2 + 0.9} fontSize={2.5} textAnchor="middle" fill="#111">{l?.name}</text>}
             {yb - ya > 9 && <text x={m + axW + litW / 2} y={(ya + yb) / 2 + 4} fontSize={1.9} textAnchor="middle" fill="#444">{t.top}–{t.base} m</text>}</g>
         })}
+        {sd.equip && eqW > 0 && <EquipDraw equip={sd.equip} x={m + axW + litW + 4} w={eqW - 1.5} Y={y} z0={z0} z1={z1} u={1} id={`p-${sd.id}-${page}`} />}
         {tracks.map((t, ti) => {
           const x0 = trkX0 + ti * (trkW + 2)
           return (
@@ -172,6 +179,10 @@ export function PrintPage() {
   const hdr = ui.printHdr[hdrId] ?? {}
   const setHdr = (k: string, v: string) => ui.set({ printHdr: { ...ui.printHdr, [hdrId]: { ...hdr, [k]: v } } })
 
+  const MODEL_KEYS = ['printScale', 'printZ0', 'printZ1', 'printFmt', 'printOri', 'printMargin', 'printStep', 'printAll', 'printValues'] as const
+  const saveModel = () => { const n = window.prompt('Nom du modèle de coupe :'); if (!n?.trim()) return; const cur = useUI.getState() as unknown as Record<string, unknown>; ui.set({ printModels: { ...ui.printModels, [n.trim()]: Object.fromEntries(MODEL_KEYS.map((k) => [k, cur[k]])) } }); toast.success(`Modèle « ${n.trim()} » enregistré`) }
+  const loadModel = (n: string) => { const m = ui.printModels[n]; if (m) ui.set(m as never) }
+  const pickLogo = (f?: File) => { if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f) }
   const exportSvg = () => {
     const nodes = Array.from(document.querySelectorAll('#print-area svg.print-page')) as SVGSVGElement[]
     if (!nodes.length) return
@@ -209,6 +220,19 @@ export function PrintPage() {
                 <label className="flex items-center gap-2"><Switch checked={ui.printAll} onCheckedChange={(v) => ui.set({ printAll: v })} /> Inclure les essais « à revoir »</label>
               </div>
             </CardContent></Card>
+          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Modèles et logo</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex gap-2">
+                <Select onValueChange={loadModel}><SelectTrigger className="h-9 flex-1"><SelectValue placeholder={Object.keys(ui.printModels).length ? 'Charger un modèle…' : 'Aucun modèle enregistré'} /></SelectTrigger><SelectContent>{Object.keys(ui.printModels).map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
+                <Button variant="outline" size="icon" aria-label="Enregistrer les réglages comme modèle" title="Enregistrer les réglages actuels comme modèle" onClick={saveModel}><Save /></Button>
+                {Object.keys(ui.printModels).length > 0 && <Button variant="outline" size="icon" aria-label="Supprimer un modèle" title="Supprimer un modèle" onClick={() => { const n = window.prompt('Modèle à supprimer :', Object.keys(ui.printModels)[0]); if (n && ui.printModels[n]) { const { [n]: _x, ...rest } = ui.printModels; void _x; ui.set({ printModels: rest }) } }}><Trash2 /></Button>}
+              </div>
+              <div className="flex items-center gap-2">
+                {ui.printLogo ? <img src={ui.printLogo} alt="Logo" className="h-9 max-w-[120px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
+                <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
+                {ui.printLogo && <Button size="xs" variant="ghost" onClick={() => ui.set({ printLogo: '' })}>Retirer</Button>}
+              </div>
+            </CardContent></Card>
           <Card><CardHeader className="pb-2"><CardTitle className="text-sm">3 · En-tête</CardTitle></CardHeader>
             <CardContent className="grid gap-3">
               <Field label="Sondage à renseigner"><Select value={hdrId} onValueChange={setHdrSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{picked.map((id) => <SelectItem key={id} value={id}>{project.sondages.find((s) => s.id === id)?.name}</SelectItem>)}</SelectContent></Select></Field>
@@ -218,7 +242,7 @@ export function PrintPage() {
             </CardContent></Card>
         </div>
         <div id="print-area" className="space-y-4">
-          {sheets.map((s) => <Page key={s.key} project={project} sd={s.sd} curves={s.curves} o={s.o} page={s.page} pages={s.pages} z0={s.z0} z1={s.z1} maxLeg={s.maxLeg} />)}
+          {sheets.map((s) => <Page key={s.key} project={project} sd={s.sd} curves={s.curves} o={s.o} page={s.page} pages={s.pages} z0={s.z0} z1={s.z1} maxLeg={s.maxLeg} logo={ui.printLogo} />)}
           {!sheets.length && <EmptyState icon={<PrinterIcon />} title="Cochez au moins une coupe" />}
         </div>
       </div>
