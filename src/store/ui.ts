@@ -18,9 +18,10 @@ export interface IsoCfg {
   slice: boolean; sz: number; sh: number
   cmode: 'bands' | 'smooth' | 'lines'; lab: 'none' | 'name' | 'value' | 'both'; hulls: boolean
   v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
+  pal: string; palRev: boolean
   open: Record<string, boolean>
 }
-export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], open: { champ: true, vue: true } }
+export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, open: { champ: true, vue: true } }
 interface Prefs {
   theme: Theme
   sidebar: boolean

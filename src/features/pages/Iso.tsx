@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, NumInput } from '@/components/common'
 import { depthMax } from '@/core/calc'
-import { paramOptions } from '@/features/iso/field'
+import { PALETTES, paramOptions, setPalette } from '@/features/iso/field'
 import { CoupeView } from '@/features/iso/CoupeView'
 import { PlanView } from '@/features/iso/PlanView'
 import { StratiView } from '@/features/iso/StratiView'
@@ -40,6 +40,7 @@ export function IsoPage() {
   const ui = useUI()
   const cfg: IsoCfg = { ...ISO_INIT, ...ui.iso }
   const set = (p: Partial<IsoCfg>) => ui.set({ iso: { ...cfg, ...p } })
+  setPalette(cfg.pal, cfg.palRev) // palette des iso-valeurs, lue par ramp() pendant le rendu des vues
   const [hide, setHide] = React.useState(false)
   const [play, setPlay] = React.useState(false)
   const svgRef = React.useRef<SVGSVGElement>(null)
@@ -105,6 +106,16 @@ export function IsoPage() {
             </Sec>
 
             <Sec id="champ" title="Champ de valeurs" cfg={cfg} set={set}>
+              <Row label="Palette de couleurs">
+                <div className="grid gap-1">
+                  {Object.entries(PALETTES).map(([k, q]) => (
+                    <button key={k} onClick={() => set({ pal: k })} className={cn('flex items-center gap-2 rounded-md border px-2 py-1 text-left text-xs hover:bg-accent', cfg.pal === k && 'border-primary ring-1 ring-primary/30')}>
+                      <span className="h-3 w-24 shrink-0 rounded-sm" style={{ background: `linear-gradient(90deg,${(cfg.palRev ? [...q.stops].reverse() : q.stops).join(',')})` }} />{q.l}
+                    </button>
+                  ))}
+                  <label className="mt-1 flex items-center justify-between text-xs">Inverser (fortes valeurs à gauche)<Switch checked={cfg.palRev} onCheckedChange={(v) => set({ palRev: v })} /></label>
+                </div>
+              </Row>
               {view !== 'plan' && <Row label="Mode de rendu"><Sel v={cfg.fmode} on={(v) => set({ fmode: v as IsoCfg['fmode'] })} opts={[['smooth', 'Dégradé'], ['bands', 'Bandes'], ...(view === 'coupe' ? [['layer', 'Par couche (moyenne)'] as [string, string]] : [])]} /></Row>}
               {view === 'plan' && <Row label="Rendu des contours"><Sel v={cfg.cmode} on={(v) => set({ cmode: v as IsoCfg['cmode'] })} opts={[['bands', 'Bandes'], ['smooth', 'Surface continue'], ['lines', 'Lignes seules']]} /></Row>}
               {(cfg.fmode === 'bands' || view === 'plan' || view === 'coupe') && <Row label="Niveaux (classes et isolignes)" val={cfg.nlev}><Slider min={3} max={40} step={1} value={[cfg.nlev]} onValueChange={(v) => set({ nlev: v[0] })} /></Row>}

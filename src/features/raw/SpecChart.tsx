@@ -33,6 +33,9 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
   const local = React.useRef<SVGSVGElement>(null)
   const box = React.useRef<HTMLDivElement>(null)
   const [drag, setDrag] = React.useState<string | null>(null)
+  const raf = React.useRef(0)
+  const pend = React.useRef<{ h: Handle; x: number } | null>(null)
+  React.useEffect(() => () => cancelAnimationFrame(raf.current), [])
   const [meas, setMeas] = React.useState(0)
   React.useEffect(() => {
     const el = box.current
@@ -79,7 +82,12 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
   const dragProps = (h: Handle) => ({
     style: { cursor: 'ew-resize', touchAction: 'none' } as React.CSSProperties,
     onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setDrag(h.id) },
-    onPointerMove: (e: React.PointerEvent) => { if (drag === h.id) onHandle?.(h, toX(e.clientX), spec) },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (drag !== h.id) return
+      // un seul recalcul par image : les mouvements intermédiaires de la souris sont regroupés
+      pend.current = { h, x: toX(e.clientX) }
+      if (!raf.current) raf.current = requestAnimationFrame(() => { raf.current = 0; const q = pend.current; pend.current = null; if (q) onHandle?.(q.h, q.x, spec) })
+    },
     onPointerUp: (e: React.PointerEvent) => { try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } setDrag(null) },
   })
 

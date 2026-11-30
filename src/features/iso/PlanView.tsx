@@ -28,7 +28,7 @@ export const PlanView = React.forwardRef<SVGSVGElement, ViewProps>(function Plan
   const img = React.useMemo(() => {
     if (!grid || cfg.cmode === 'lines') return ''
     return canvasUrl((ctx) => { const im = ctx.createImageData(grid.nx, grid.ny); for (let i = 0; i < grid.vals.length; i++) { const v = grid.vals[i]; if (Number.isNaN(v)) continue; const [r, g, b] = colorOf(v, lo, hi, log, bands, n); im.data.set([r, g, b, Math.round(cfg.fop * 255)], i * 4) } ctx.putImageData(im, 0, 0) }, grid.nx, grid.ny)
-  }, [grid, cfg.cmode, cfg.fop, n, lo, hi, log]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [grid, cfg.cmode, cfg.fop, n, lo, hi, log, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
   const gw = grid ? (grid.x1 - grid.x0) * sc : 0, gh = grid ? (grid.y1 - grid.y0) * sc : 0
   const iso = React.useMemo(() => (grid ? isolines(grid.vals, grid.nx, grid.ny, Array.from({ length: n - 1 }, (_, k) => levelAt(k + 1, n, lo, hi, log)), gw / grid.nx, gh / grid.ny) : []), [grid, n, lo, hi, log, gw, gh])
   const groups = [...new Set(list.map((s) => s.grp).filter(Boolean))] as string[]

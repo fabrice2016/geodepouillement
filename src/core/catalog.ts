@@ -45,15 +45,33 @@ const wNear = (c: Ctx, z: number) => {
   return b
 }
 
-/** 1 = pic de VIA avec chute de CR par rapport aux mesures voisines (±0,5 m) */
+/** 1 = pic de VIA avec chute de CR par rapport aux mesures voisines (±0,5 m).
+ *  Calculé une fois par tableau de mesures (fenêtre glissante sur les profondeurs triées), puis mis en cache. */
+const anomCache = new WeakMap<Row[], Map<Row, number | null>>()
+const anomOf = (rows: Row[]) => {
+  let m = anomCache.get(rows)
+  if (m) return m
+  m = new Map()
+  const L = rows.filter((x) => ok(x.z) && ok(x.VIA) && ok(x.CR)).sort((a, b) => a.z - b.z)
+  let lo = 0, hi = 0
+  for (let i = 0; i < L.length; i++) {
+    const r = L[i]
+    while (L[lo].z < r.z - 0.5 - 1e-9) lo++
+    while (hi + 1 < L.length && L[hi + 1].z <= r.z + 0.5 + 1e-9) hi++
+    if (hi - lo < 4) { m.set(r, null); continue }
+    const via: number[] = [], cr: number[] = []
+    for (let k = lo; k <= hi; k++) if (k !== i) { via.push(L[k].VIA as number); cr.push(L[k].CR as number) }
+    m.set(r, (r.VIA as number) >= 1.5 * median(via) && (r.CR as number) <= 0.7 * median(cr) ? 1 : 0)
+  }
+  anomCache.set(rows, m)
+  return m
+}
 const forageAnom: Fn = (r, c) => {
   if (r.vide === 1) return 1
   if (!ok(r.VIA) || !ok(r.CR) || !ok(r.z)) return null
-  const nb = (c.sd.data.forage || []).filter(
-    (x) => x !== r && ok(x.z) && Math.abs(x.z - r.z) <= 0.5 && ok(x.VIA) && ok(x.CR),
-  )
-  if (nb.length < 4) return null
-  return r.VIA >= 1.5 * median(nb.map((x) => x.VIA as number)) && r.CR <= 0.7 * median(nb.map((x) => x.CR as number)) ? 1 : 0
+  const rows = c.sd.data.forage || []
+  const v = anomOf(rows).get(r)
+  return v === undefined ? null : v
 }
 
 /** Fonctions des paramètres calculés, par « essai.paramètre » */

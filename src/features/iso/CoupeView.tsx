@@ -32,7 +32,7 @@ export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function Cou
       for (let i = 0; i < field.vals.length; i++) { const v = field.vals[i]; if (Number.isNaN(v)) continue; const [r, g, b] = colorOf(v, lo, hi, log, bands, n); im.data.set([r, g, b, Math.round(cfg.fop * 255)], i * 4) }
       ctx.putImageData(im, 0, 0)
     }, field.w, field.h)
-  }, [field, bands, n, cfg.fop, cfg.fmode]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [field, bands, n, cfg.fop, cfg.fmode, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
   const y = (z: number) => T + z * pxm
   const cw = (xmax + 0) / field.w, ch = (zmax * pxm) / field.h
   const iso = React.useMemo(() => (cfg.lines && cfg.fmode !== 'layer' ? isolines(field.vals, field.w, field.h, Array.from({ length: n - 1 }, (_, k) => levelAt(k + 1, n, lo, hi, log)), cw, ch) : []), [field, cfg.lines, cfg.fmode, n]) // eslint-disable-line react-hooks/exhaustive-deps

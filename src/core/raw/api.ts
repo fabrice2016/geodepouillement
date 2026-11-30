@@ -34,6 +34,16 @@ export const depOf = (p: Project): { essais: Essai[]; sondes: Sonde[] } => {
 }
 
 let last: Project | null = null
+const sondagesMetaChanged = (a: Project, b: Project) => {
+  if (a.sondages === b.sondages) return false
+  if (a.sondages.length !== b.sondages.length) return true
+  return a.sondages.some((s, i) => {
+    const t = b.sondages[i]
+    if (s === t) return false
+    for (const k of new Set([...Object.keys(s), ...Object.keys(t)])) if (k !== 'data' && (s as any)[k] !== (t as any)[k]) return true
+    return false
+  })
+}
 /** Aligne le moteur sur le projet courant (appelé avant tout calcul) */
 export function useEngineFor(project: Project) {
   if (project === last) return engine
@@ -42,7 +52,9 @@ export function useEngineFor(project: Project) {
   S.proj = { ...project, sondages: project.sondages.map(({ data, ...s }) => ({ ...s, ...data })) }
   const dep = depOf(project)
   S.dep = { fv: 2, essais: dep.essais, sondes: dep.sondes }
-  if (!prev || prev.sondages !== project.sondages || prev.layers !== project.layers || prev.par !== project.par || prev.depouillement !== project.depouillement) engine.touchAll()
+  // Le cache du moteur (par essai) n'est invalidé que si ce dont dépend un calcul change : couches, paramètres,
+  // sondes, ou un sondage hors mesures (strates, nappe, cote, équipement…). Modifier un essai ne recalcule que lui.
+  if (!prev || prev.layers !== project.layers || prev.par !== project.par || depOf(prev).sondes !== dep.sondes || sondagesMetaChanged(prev, project)) engine.touchAll()
   return engine
 }
 export const computeEssai = (project: Project, e: Essai): RawResult => useEngineFor(project).compute(e)

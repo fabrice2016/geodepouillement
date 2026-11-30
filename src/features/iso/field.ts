@@ -43,15 +43,25 @@ export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5, 
   return [...m.values()].map((c) => ({ z: c.z / c.n, v: c.v / c.n })).sort((a, b) => a.z - b.z)
 }
 
-const STOPS = ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725']
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
-const STOP_RGB = STOPS.map(hex)
-/** Palette continue (viridis) : t ∈ [0 ; 1] */
+/** Palettes des iso-valeurs (des faibles aux fortes valeurs) */
+export const PALETTES: Record<string, { l: string; stops: string[] }> = {
+  spectral: { l: 'Arc-en-ciel nuancé', stops: ['#3b4cc0', '#3f7fd0', '#3ea6c8', '#5cc0a0', '#9fd37f', '#e4e57a', '#f9cf63', '#f7a04f', '#ec6a43', '#d23c3c', '#a2153e'] },
+  turbo: { l: 'Arc-en-ciel vif (Turbo)', stops: ['#30123b', '#4145ab', '#4675ed', '#39a2fc', '#1bcfd4', '#24eca6', '#61fc6c', '#a4fc3b', '#d1e834', '#f3c63a', '#fe9b2d', '#f36315', '#d93806', '#b11901', '#7a0402'] },
+  pastel: { l: 'Arc-en-ciel pastel', stops: ['#5b7fc7', '#6fa8dc', '#76c7c0', '#8fd19e', '#c5e17a', '#f6e27a', '#f9c27b', '#f49b7a', '#e57a8a', '#c47bb5'] },
+  terre: { l: 'Terre et eau', stops: ['#1d4e89', '#2f7ab9', '#6aaed6', '#b7d9a8', '#f2e6a0', '#e0b55e', '#c27c3a', '#8c4a22', '#5a2a12'] },
+  viridis: { l: 'Viridis (lisible daltoniens)', stops: ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'] },
+}
+let CUR = PALETTES.spectral.stops.map(hex), REV = false
+/** Choisit la palette utilisée par ramp() (appelé par la page Iso-valeurs avant le rendu) */
+export function setPalette(key: string, rev = false) { CUR = (PALETTES[key] ?? PALETTES.spectral).stops.map(hex); REV = rev }
+/** Palette continue : t ∈ [0 ; 1] */
 export function ramp(t: number): [number, number, number] {
-  const x = Math.max(0, Math.min(1, t)) * (STOP_RGB.length - 1)
-  const i = Math.min(STOP_RGB.length - 2, Math.floor(x))
+  let u = Math.max(0, Math.min(1, t)); if (REV) u = 1 - u
+  const x = u * (CUR.length - 1)
+  const i = Math.min(CUR.length - 2, Math.floor(x))
   const f = x - i
-  return [0, 1, 2].map((k) => Math.round(STOP_RGB[i][k] + f * (STOP_RGB[i + 1][k] - STOP_RGB[i][k]))) as [number, number, number]
+  return [0, 1, 2].map((k) => Math.round(CUR[i][k] + f * (CUR[i + 1][k] - CUR[i][k]))) as [number, number, number]
 }
 export const rampCss = (t: number) => { const [r, g, b] = ramp(t); return `rgb(${r},${g},${b})` }
 

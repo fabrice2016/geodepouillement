@@ -120,7 +120,7 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
       }
     })
     return cells
-  }, [polys, xs.join(','), cfg.fmode, pxm, vtop, fT]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [polys, xs.join(','), cfg.fmode, pxm, vtop, fT, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
   const col = (id: string) => project.layers.find((l) => l.id === id)
   const pts = (k: number, pl: Pl) => pl.pts.map(([u, e]) => `${(xs[k] + hw + u * (xs[k + 1] - xs[k] - 2 * hw)).toFixed(1)},${Y(e).toFixed(1)}`).join(' ')
   const used = [...new Set(list.flatMap((s) => s.strata.map((t) => t.layerId)))].map((id) => col(id)).filter(Boolean)

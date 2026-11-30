@@ -6,6 +6,7 @@ import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
 import { colorOf, isoSegs, levelAt, planGrid, pointsOf, ramp, rampCss, type ParamOpt, type Pt } from './field'
 import { Legend } from './shared'
+import { buildVolumes } from './volume'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
 
@@ -54,14 +55,14 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       const g = new THREE.Group(); g.position.copy(P3({ x, y }))
       // lithologie (volume des couches) ou tubes de verre colorés par la valeur
       if (mode === 'vol' || mode === 'curves' || mode === 'fence' || mode === 'slab' || mode === 'cont') {
-        const op = mode === 'vol' ? cfg.vop : 0.35
+        // en mode volume, le sondage est une carotte fine qui traverse le modèle (les couches sont dessinées en volume plus bas)
+        const op = mode === 'vol' ? 1 : 0.35, rr = mode === 'vol' ? rad * 0.32 : rad
         s.strata.forEach((t) => {
-          if (hidden.has(t.layerId) && mode === 'vol') return
           const hgt = Math.max(0.05, (t.base - t.top) * ve), l = project.layers.find((q) => q.id === t.layerId)
-          const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, hgt, 22), new THREE.MeshLambertMaterial({ color: l?.color ?? '#ccc', transparent: op < 1, opacity: op, depthWrite: op >= 1 }))
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, hgt, 16), new THREE.MeshLambertMaterial({ color: l?.color ?? '#ccc', transparent: op < 1, opacity: op, depthWrite: op >= 1 }))
           m.position.y = (Y(s, t.top) + Y(s, t.base)) / 2; g.add(m); dispose.push(m.geometry, m.material as THREE.Material)
         })
-        if (mode === 'vol' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.6, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 1.05, Y(s, p.z), 0); g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
+        if (mode === 'vol' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.45, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 0.5, Y(s, p.z), 0); g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
       } else if (mode === 'tubes') {
         const pts = data[i]
         const bot = depthMax(s)
@@ -84,6 +85,23 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         host.appendChild(lab); labelEls.push({ el: lab, v: new THREE.Vector3(x - cx, (ztop(s) - zref) * ve + 1.5, -(y - cy)) })
       }
     })
+
+    // volume des couches : interfaces interpolées entre sondages, couches fermées (toit, base, parois)
+    if (mode === 'vol') {
+      const V = buildVolumes({ project, list, xy: pos.map((p) => ({ x: p.x, y: p.y })), ngf: cfg.ngf })
+      V?.vols.forEach((L) => {
+        if (hidden.has(L.layerId)) return
+        const a = L.pos, b = new Float32Array(a.length)
+        for (let q = 0; q < a.length; q += 3) { b[q] = a[q] - cx; b[q + 1] = (a[q + 1] - zref) * ve; b[q + 2] = -(a[q + 2] - cy) }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(b, 3)); geo.computeVertexNormals()
+        const op = cfg.vop
+        const mat = new THREE.MeshLambertMaterial({ color: L.color, side: THREE.DoubleSide, transparent: op < 1, opacity: op, depthWrite: op >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        const m = new THREE.Mesh(geo, mat); m.renderOrder = op < 1 ? 1 : 0; scene.add(m); dispose.push(geo, mat)
+        // arêtes vives (contour des couches) pour lire les limites
+        const eg = new THREE.EdgesGeometry(geo, 35), el2 = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: new THREE.Color(L.color).multiplyScalar(0.55), transparent: true, opacity: Math.min(1, op + 0.2) }))
+        scene.add(el2); dispose.push(eg, el2.material as THREE.Material)
+      })
+    }
 
     // rideaux : champ interpolé entre sondages consécutifs
     if (mode === 'fence' && range && list.length > 1) {
@@ -152,7 +170,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.() })
       el.removeChild(renderer.domElement); el.removeChild(host)
     }
-  }, [project, list, opt, data, range, cfg.v3, cfg.ve, cfg.vop, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, list, opt, data, range, cfg.v3, cfg.ve, cfg.vop, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     api.current = {

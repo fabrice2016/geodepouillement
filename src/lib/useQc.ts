@@ -1,11 +1,28 @@
-import { useMemo } from 'react'
-import { runQc } from '@/core/qc'
+import * as React from 'react'
+import { runQc, type QcItem } from '@/core/qc'
 import { useProject } from '@/store/project'
+import type { Project } from '@/core/types'
 
-/** Contrôles qualité du projet courant (recalculés à chaque modification) */
+// Les contrôles ne lisent que les sondages, les couches et les paramètres : modifier un essai brut ne les relance pas.
+// Un seul calcul par état, partagé par le menu, la barre d'état et l'aperçu.
+let lastK: unknown[] | null = null
+let lastR: QcItem[] = []
+const keyOf = (p: Project) => [p.sondages, p.layers, p.par, p.profiles]
+const fresh = (p: Project) => !!lastK && keyOf(p).every((x, i) => x === lastK![i])
+export const qcOf = (p: Project) => { if (!fresh(p)) { lastR = runQc(p); lastK = keyOf(p) } return lastR }
+
+/**
+ * Contrôles qualité du projet courant. Pendant un geste continu (glisser une limite, un repère),
+ * le résultat précédent reste affiché et le recalcul a lieu 300 ms après la dernière modification.
+ */
 export function useQc() {
-  const rev = useProject((s) => s.rev)
   const project = useProject((s) => s.project)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => runQc(project), [rev, project])
+  const [, bump] = React.useReducer((x: number) => x + 1, 0)
+  const ok = lastK === null ? (qcOf(project), true) : fresh(project)
+  React.useEffect(() => {
+    if (ok) return
+    const t = setTimeout(() => { qcOf(useProject.getState().project); bump() }, 300)
+    return () => clearTimeout(t)
+  }, [project, ok])
+  return lastR
 }
