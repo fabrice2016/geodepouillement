@@ -34,7 +34,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
   const project = useProject((s) => s.project)
   const [view, setView] = React.useState<'corr' | 'brute' | 'inv'>('corr')
   const [snap, setSnap] = React.useState(false)
-  const [tab, setTab] = React.useState('releves')
+  const [tab, setTab] = React.useState('courbes')
   const svgRef = React.useRef<SVGSVGElement | null>(null)
   const sd = project.sondages.find((s) => s.id === e.sd)
   const { essais, sondes } = depOf(project)
@@ -91,8 +91,18 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
   ]
 
   return (
-    <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0 space-y-5">
+    <Tabs value={tab} onValueChange={setTab} className="space-y-3">
+      <TabsList className="h-auto flex-wrap justify-start">
+        <TabsTrigger value="courbes">Courbes</TabsTrigger>
+        <TabsTrigger value="releves">Relevés ({e.brut.length})</TabsTrigger>
+        <TabsTrigger value="reglages">Réglages</TabsTrigger>
+        <TabsTrigger value="sonde">Sonde</TabsTrigger>
+        <TabsTrigger value="controles">Contrôles{nOk !== qc.length || R.flags.length ? <span className="ml-1.5 rounded bg-warning/15 px-1.5 text-[10px] font-medium text-warning">{qc.length - nOk + R.flags.length}</span> : null}</TabsTrigger>
+        <TabsTrigger value="profil">Profil {sd?.name ?? ''}</TabsTrigger>
+        <TabsTrigger value="calculs">Calculs</TabsTrigger>
+        <TabsTrigger value="notes">Notes</TabsTrigger>
+      </TabsList>
+      <TabsContent value="courbes" className="mt-0 space-y-3">
         {/* résultats : l'essentiel */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {kpis.map((k) => (
@@ -104,6 +114,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <button onClick={() => setTab('controles')} className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5', nOk === qc.length && !R.flags.length ? 'text-success' : 'border-warning/40 bg-warning/5 text-warning')}>{nOk === qc.length && !R.flags.length ? <><Check className="h-3 w-3" /> Contrôles {nOk}/{qc.length} OK</> : <><AlertTriangle className="h-3 w-3" /> {qc.length - nOk + R.flags.length} point(s) à vérifier →</>}</button>
           <span className={cn(R.manuel && 'font-medium text-warning')}>{R.manuel ? 'Réglage manuel' : 'Calcul automatique'}</span>
           {plMeth && <><span>·</span><span>pLM : {plMeth.toLowerCase()}</span></>}
           <Collapsible><CollapsibleTrigger className="inline-flex items-center gap-1 underline-offset-2 hover:underline [&[data-state=open]>svg]:rotate-180"><ChevronDown className="h-3 w-3 transition-transform" />Détails</CollapsibleTrigger>
@@ -120,44 +131,30 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {view === 'corr' && ok(R.p2) && <RangePanel e={e} R={R} snap={snap} setSnap={setSnap} move={move} />}
             {spec ? <SpecChart spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <p className="py-10 text-center text-sm text-muted-foreground">Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume dans l’onglet Relevés.</p>}
-            {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique.</p>}
+            {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique (valeurs exactes et aimantation : onglet Réglages).</p>}
           </CardContent>
         </Card>
 
-        {/* saisie et réglages */}
-        <Card>
-          <CardContent className="p-4">
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList><TabsTrigger value="releves">Relevés ({e.brut.length})</TabsTrigger><TabsTrigger value="reglages">Réglages</TabsTrigger><TabsTrigger value="sonde">Sonde</TabsTrigger><TabsTrigger value="calculs">Calculs</TabsTrigger></TabsList>
-              <TabsContent value="releves" className="space-y-5">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{C.champs.filter((c) => condOk(e, c.si)).map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}</div>
-                <Releves e={e} />
-              </TabsContent>
-              <TabsContent value="reglages"><Reglages e={e} R={R} move={move} /></TabsContent>
-              <TabsContent value="sonde"><SondeTab e={e} R={R} /></TabsContent>
-              <TabsContent value="calculs"><Calculs e={e} R={R} /></TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* colonne latérale : repliée par défaut, l'essentiel en un coup d'œil */}
-      <aside className="space-y-3">
-        <Fold title="Contrôles de qualité" defaultOpen={nOk !== qc.length || R.flags.length > 0}
-          badge={<span className={cn('text-xs font-medium', nOk === qc.length && !R.flags.length ? 'text-success' : 'text-warning')}>{nOk === qc.length && !R.flags.length ? `${nOk} / ${qc.length} OK` : `${qc.length - nOk + R.flags.length} à vérifier`}</span>}>
-          <div className="space-y-2">
-            {qc.map((q, i) => <div key={i} className="flex items-start gap-2 text-sm">{q.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<div><div>{q.t}</div>{q.s && <div className="text-xs text-muted-foreground">{q.s}</div>}</div></div>)}
-            {R.flags.map((f, i) => <div key={'f' + i} className="flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><div className="text-xs">{f.t}{/^Vc inconnu/.test(f.t) && <button className="ml-1 underline" onClick={() => setTab('sonde')}>Ouvrir l’onglet Sonde</button>}</div></div>)}
-            {nOk !== qc.length && <Button size="xs" variant="outline" onClick={qcFix}><Sparkles /> Corriger automatiquement</Button>}
-          </div>
-        </Fold>
-        <Fold title={`Profil ${sd?.name ?? ''}`}><ProfilCard e={e} sdId={e.sd} bare /></Fold>
-        <Fold title="Notes d’interprétation"><Notes e={e} bare /></Fold>
-      </aside>
+      </TabsContent>
+      <TabsContent value="releves" className="mt-0"><Card><CardContent className="space-y-5 p-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{C.champs.filter((c) => condOk(e, c.si)).map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}</div>
+        <Releves e={e} />
+      </CardContent></Card></TabsContent>
+      <TabsContent value="reglages" className="mt-0"><Card><CardContent className="space-y-4 p-4">{ok(R.p2) && <RangePanel e={e} R={R} snap={snap} setSnap={setSnap} move={move} />}<Reglages e={e} R={R} move={move} /></CardContent></Card></TabsContent>
+      <TabsContent value="sonde" className="mt-0"><Card><CardContent className="p-4"><SondeTab e={e} R={R} /></CardContent></Card></TabsContent>
+      <TabsContent value="calculs" className="mt-0"><Card><CardContent className="p-4"><Calculs e={e} R={R} /></CardContent></Card></TabsContent>
+      <TabsContent value="controles" className="mt-0"><Card><CardContent className="p-4">
+        <div className="space-y-2">
+          {qc.map((q, i) => <div key={i} className="flex items-start gap-2 text-sm">{q.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}<div><div>{q.t}</div>{q.s && <div className="text-xs text-muted-foreground">{q.s}</div>}</div></div>)}
+          {R.flags.map((f, i) => <div key={'f' + i} className="flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><div>{f.t}{/^Vc inconnu/.test(f.t) && <button className="ml-1 text-primary underline" onClick={() => setTab('sonde')}>Ouvrir l’onglet Sonde</button>}</div></div>)}
+          {nOk !== qc.length && <Button size="xs" variant="outline" onClick={qcFix}><Sparkles /> Corriger automatiquement</Button>}
+        </div>
+      </CardContent></Card></TabsContent>
+      <TabsContent value="profil" className="mt-0 max-w-3xl"><ProfilCard e={e} sdId={e.sd} /></TabsContent>
+      <TabsContent value="notes" className="mt-0 max-w-3xl"><Notes e={e} /></TabsContent>
       <span className="hidden">{essais.length}{n}</span>
-    </div>
+    </Tabs>
   )
 }
 

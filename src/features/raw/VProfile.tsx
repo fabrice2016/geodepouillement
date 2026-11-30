@@ -1,12 +1,13 @@
 import * as React from 'react'
-import { AlertTriangle, FileUp, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
+import { AlertTriangle, FileUp, SlidersHorizontal, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
-import { NumInput, Swatch } from '@/components/common'
+import { NumInput, SideCard, Swatch } from '@/components/common'
 import { engine, type Essai, type RawResult } from '@/core/raw/api'
 import { ok } from '@/core/geocore'
 import { actions, useProject } from '@/store/project'
@@ -73,7 +74,12 @@ function stripOf(kind: string, rows: Row[], prefs: SeuilPrefs, layerName: (z: nu
   return { title: `Couches (${g.P.l})`, unit: g.P.u, dec: g.P.d, sub: g.guide ? 'guide ISO 22476' : 'seuils personnalisés', f, useBounds: g.guide, cls: seuilCls(g, rows.map(f), layerName) }
 }
 
-export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
+/**
+ * Profil vertical d'un essai continu (CPT, DP, scissomètre, MWD).
+ * panel = 'none' : le graphique seul, sur toute la largeur (onglet Courbes) ;
+ * panel = 'etal' : graphique + calage MWD et étalonnage début / fin (pointage sur le tracé).
+ */
+export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; panel?: 'none' | 'etal' }) {
   const project = useProject((s) => s.project)
   const sd = project.sondages.find((s) => s.id === e.sd)
   const seuils = useUI((s) => s.seuils)
@@ -158,12 +164,22 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+    <div className={panel === 'etal' ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]' : 'grid gap-4'}>
       <div className="min-w-0 space-y-3" ref={box}>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
-          <span className="flex items-center gap-1.5"><b className="font-medium">Profondeur</b><NumInput className="h-8 w-16 border-input" value={za} placeholder="0" onCommit={setZa} /><span className="text-muted-foreground">→</span><NumInput className="h-8 w-16 border-input" value={zb} placeholder={fmtNum(zmaxD, 1)} onCommit={setZb} /><span className="text-xs text-muted-foreground">m</span></span>
-          {T.map((t, i) => <span key={t.l} className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: COL[i % 5] }} /><span>{t.l} max</span><NumInput className="h-8 w-16 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></span>)}
-          <span className="ml-auto flex items-center gap-1">{SEUIL_DEF[kind] && <Button size="xs" variant="outline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</Button>}<Button size="xs" variant="ghost" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Auto</Button></span>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-xs text-muted-foreground">{fmtNum(z0, 1)} → {fmtNum(z1, 1)} m{Object.values(xmax).some(ok) ? ' · échelles manuelles' : ''}</span>
+          <span className="ml-auto flex items-center gap-1">
+            <Popover>
+              <PopoverTrigger asChild><Button size="xs" variant="outline"><SlidersHorizontal /> Échelles</Button></PopoverTrigger>
+              <PopoverContent align="end" className="w-72 space-y-2 text-sm">
+                <div className="text-xs font-medium text-muted-foreground">Plage de profondeur et maximum de chaque piste (vide = automatique)</div>
+                <label className="flex items-center justify-between gap-2"><span>Profondeur (m)</span><span className="flex items-center gap-1"><NumInput className="h-8 w-16 border-input" value={za} placeholder="0" onCommit={setZa} /><span className="text-muted-foreground">→</span><NumInput className="h-8 w-16 border-input" value={zb} placeholder={fmtNum(zmaxD, 1)} onCommit={setZb} /></span></label>
+                {T.map((t, i) => <label key={t.l} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: COL[i % 5] }} />{t.l} max{t.u ? <span className="text-xs text-muted-foreground">({t.u})</span> : null}</span><NumInput className="h-8 w-20 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></label>)}
+                <Button size="xs" variant="ghost" className="w-full" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Tout en automatique</Button>
+              </PopoverContent>
+            </Popover>
+            {SEUIL_DEF[kind] && <Button size="xs" variant="outline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</Button>}
+          </span>
         </div>
         <div className="overflow-hidden rounded-xl border bg-card" style={{ cursor: pick ? 'crosshair' : undefined }}>
           <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={`Profil vertical : ${T.map((t) => t.l).join(', ')} en fonction de la profondeur`} style={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} onClick={onClickChart}>
@@ -239,12 +255,10 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
         {pick && <p className="flex items-center gap-2 text-sm text-primary"><MousePointerClick className="h-4 w-4" />Cliquez sur le tracé à la profondeur où l’outil est à vide ({pick === 'd' ? 'début' : 'fin'} de forage).</p>}
       </div>
 
-      <aside className="space-y-3">
+      {panel === 'etal' && <aside className="space-y-3">
         {kind === 'forage' && M && <MwdCard M={M as Record<string, any>} />}
         {kind === 'forage' && (
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Étalonnage début / fin de forage</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-sm">
+          <SideCard title="Étalonnage début / fin de forage" defaultOpen summary={(ok(e.par.zCd) || ok(e.par.zCf) ? `début ${ok(e.par.zCd) ? fmtNum(e.par.zCd) + ' m' : '—'} · fin ${ok(e.par.zCf) ? fmtNum(e.par.zCf) + ' m' : '—'}` : 'valeurs saisies ou à pointer sur le tracé') + (eKeys.length ? ` · ${eKeys.length} enregistrement(s) importé(s)` : '')}>
               <p className="text-xs text-muted-foreground">Choisissez la phase puis cliquez sur le tracé à la profondeur où l’outil est à vide, ou saisissez la profondeur.</p>
               {(['d', 'f'] as const).map((ph) => (
                 <div key={ph} className="space-y-1.5 rounded-lg border p-2.5" style={{ borderColor: pick === ph ? FET[ph].c : undefined }}>
@@ -272,11 +286,9 @@ export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
                   <label className="flex items-center gap-2 text-xs"><Switch checked={overlay} onCheckedChange={setOverlay} /> Superposer</label>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </SideCard>
         )}
-        {sd && <StrataCard sd={sd} />}
-      </aside>
+      </aside>}
     </div>
   )
 }
@@ -285,9 +297,7 @@ function MwdCard({ M }: { M: Record<string, any> }) {
   const v = (x: unknown, d: number) => (ok(x) ? fmtNum(x as number, d) : '—')
   const dr = (a: number, b: number, d: number) => (ok(a) && ok(b) ? ` · dérive ${b - a >= 0 ? '+' : ''}${fmtNum(b - a, d)}` : '')
   return (
-    <Card>
-      <CardHeader className="pb-2"><CardTitle className="text-sm">Calage MWD <span className="font-normal text-muted-foreground">· ISO 22476-15</span></CardTitle></CardHeader>
-      <CardContent className="space-y-2">
+    <SideCard title="Calage MWD" sub="ISO 22476-15" summary={M.ok ? `VIAmax ${v(M.VIAmax, 1)} m/h · ${M.vides.length} vide(s) franc(s)` : 'étalonnage à renseigner'}>
         {!M.ok ? <p className="text-xs text-muted-foreground">Renseignez l’étalonnage à vide de début et de fin de forage : les valeurs nettes (PO − PO0, CR − CR0), l’indice Ir = 1 − VIA/VIAmax et le repérage des vides francs en découlent.</p> : (
           <>
             <Table><TableBody className="text-xs">
@@ -301,18 +311,16 @@ function MwdCard({ M }: { M: Record<string, any> }) {
             <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
           </>
         )}
-      </CardContent>
-    </Card>
+    </SideCard>
   )
 }
 
-function StrataCard({ sd }: { sd: Sondage }) {
+export function StrataCard({ sd, open }: { sd: Sondage; open?: boolean }) {
   const project = useProject((s) => s.project)
   const strata = [...sd.strata].sort((a, b) => a.top - b.top)
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm">Couches de {sd.name}</CardTitle><Button size="icon-sm" variant="ghost" aria-label="Ajouter une strate" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /></Button></CardHeader>
-      <CardContent className="space-y-1.5">
+    <SideCard title={`Couches de ${sd.name}`} defaultOpen={!!open} summary={`${strata.length} strate(s) · glisser les limites sur le graphique`} action={<Button size="icon-sm" variant="ghost" aria-label="Ajouter une strate" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /></Button>}>
+      <div className="space-y-1.5">
         {strata.map((t) => (
           <div key={t.id} className="flex items-center gap-1.5">
             <Select value={t.layerId} onValueChange={(v) => actions.updateStratum(sd.id, t.id, { layerId: v })}><SelectTrigger className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger><SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent></Select>
@@ -324,7 +332,7 @@ function StrataCard({ sd }: { sd: Sondage }) {
         ))}
         {!strata.length && <p className="text-xs text-muted-foreground">Aucune strate.</p>}
         <p className="pt-1 text-[11px] text-muted-foreground">Glissez une limite sur le graphique pour la déplacer.</p>
-      </CardContent>
-    </Card>
+      </div>
+    </SideCard>
   )
 }

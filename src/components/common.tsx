@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { parseNum } from '@/lib/io'
 import { Button } from '@/components/ui/button'
@@ -112,4 +113,22 @@ export function useVirtual(count: number, rowH: number, overscan = 12) {
   const start = Math.max(0, Math.floor(st.top / rowH) - overscan)
   const end = Math.min(count, Math.ceil((st.top + st.h) / rowH) + overscan)
   return { ref, start, end, padTop: start * rowH, padBottom: Math.max(0, (count - end) * rowH) }
+}
+
+/** Carte de panneau latéral repliable : titre, résumé visible replié, action à droite */
+export function SideCard({ title, sub, summary, defaultOpen = true, action, children, className }: { title: React.ReactNode; sub?: React.ReactNode; summary?: React.ReactNode; defaultOpen?: boolean; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const [open, setOpen] = React.useState(defaultOpen)
+  return (
+    <div className={cn('rounded-xl border bg-card shadow-sm', className)}>
+      <div className="flex items-center gap-1 px-3 py-2">
+        <button className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <ChevronRight className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{title}{sub && <span className="font-normal text-muted-foreground"> · {sub}</span>}</span>
+            {!open && summary && <span className="block truncate text-xs text-muted-foreground">{summary}</span>}</span>
+        </button>
+        {action}
+      </div>
+      {open && <div className="space-y-3 border-t px-3 py-3 text-sm">{children}</div>}
+    </div>
+  )
 }
