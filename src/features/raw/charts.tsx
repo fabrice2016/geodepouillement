@@ -14,9 +14,10 @@ const niceTicks = (lo: number, hi: number, n = 5) => {
 }
 
 /** Nuage de points / courbe X-Y avec axes, échelle log possible et repères verticaux */
-export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 300, vlines = [], hlines = [], invertY }: {
+export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 300, vlines = [], hlines = [], invertY, handles = [] }: {
   series: { name?: string; pts: XY[]; color: string; line?: boolean; dots?: boolean; hi?: number[] }[]
   xLabel: string; yLabel: string; logX?: boolean; width?: number; height?: number; invertY?: boolean
+  handles?: { x: number; label: string; color: string; onDrag: (x: number) => void }[]
   vlines?: { x: number; label: string; color?: string }[]; hlines?: { y: number; label: string; color?: string }[]
 }) {
   const all = series.flatMap((s) => s.pts).filter((p) => isFinite(p.x) && isFinite(p.y) && (!logX || p.x > 0))
@@ -34,9 +35,17 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
   const Y = (y: number) => (invertY ? T + ((y - y0) / (y1 - y0 || 1)) * (height - T - B) : height - B - ((y - y0) / (y1 - y0 || 1)) * (height - T - B))
   const xt = logX ? Array.from({ length: x1 - x0 + 1 }, (_, i) => Math.pow(10, x0 + i)) : niceTicks(x0, x1, 6)
   const yt = niceTicks(y0, y1, 5)
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const [dragI, setDragI] = React.useState<number | null>(null)
+  const xFromClient = (cx: number) => {
+    const r = svgRef.current!.getBoundingClientRect()
+    const px = ((cx - r.left) / r.width) * width
+    const t = x0 + ((px - L) / (width - L - R)) * (x1 - x0)
+    return logX ? Math.pow(10, t) : t
+  }
   const fmtX = (v: number) => (logX ? (v >= 1 ? String(v) : v.toString()) : fmtNum(v, v % 1 ? 2 : 0))
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full max-w-[560px]" role="img">
+    <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full max-w-[560px] touch-none" role="img">
       {yt.map((v) => <g key={'y' + v}><line x1={L} x2={width - R} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(v) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(v, v % 1 ? 2 : 0)}</text></g>)}
       {xt.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={height - B} stroke="hsl(var(--border))" /><text x={X(v)} y={height - B + 14} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtX(v)}</text></g>)}
       <rect x={L} y={T} width={width - L - R} height={height - T - B} fill="none" stroke="hsl(var(--border))" />
@@ -51,6 +60,17 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
           </g>
         )
       })}
+      {handles.map((h, i) => (
+        <g key={'hd' + i} style={{ cursor: 'ew-resize' }}
+          onPointerDown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragI(i) }}
+          onPointerMove={(e) => { if (dragI === i) h.onDrag(xFromClient(e.clientX)) }}
+          onPointerUp={(e) => { try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } setDragI(null) }}>
+          <rect x={X(h.x) - 8} y={T} width={16} height={height - T - B} fill="transparent" />
+          <line x1={X(h.x)} x2={X(h.x)} y1={T} y2={height - B} stroke={h.color} strokeWidth={dragI === i ? 3 : 2} />
+          <rect x={X(h.x) - 14} y={height - B - 20} width={28} height={16} rx={4} fill={h.color} />
+          <text x={X(h.x)} y={height - B - 8} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" pointerEvents="none">{h.label}</text>
+        </g>
+      ))}
       <text x={(L + width - R) / 2} y={height - 5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{xLabel}</text>
       <text transform={`translate(12 ${(T + height - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{yLabel}</text>
     </svg>

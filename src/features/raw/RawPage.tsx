@@ -176,6 +176,17 @@ function Results({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
   )
 }
 
+/** Déplace une borne pseudo-élastique (p1 = i1, p2 = i2) sur le point de mesure le plus proche ; passe en mode manuel */
+function moveBorne(e: Essai, pts: any[], which: 'i1' | 'i2', x: number, r1: number, r2: number) {
+  let best = 0, bd = Infinity
+  pts.forEach((p, i) => { const d = Math.abs(p.P - x); if (d < bd) { bd = d; best = i } })
+  const cur1 = r1 ?? 0, cur2 = r2 ?? pts.length - 1
+  const i1 = which === 'i1' ? Math.min(best, cur2 - 1) : cur1
+  const i2 = which === 'i2' ? Math.max(best, cur1 + 1) : cur2
+  if (i1 === cur1 && i2 === cur2) return
+  rawActions.patch(e.id, (d) => { d.bornes.auto = false; d.bornes.i1 = Math.max(0, i1); d.bornes.i2 = Math.min(pts.length - 1, i2) })
+}
+
 function Curve({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
   const C = CAT[e.key]
   if (e.key === 'pressio' && R.pts?.length) {
@@ -188,7 +199,12 @@ function Curve({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
     return (
       <div className="grid gap-4 md:grid-cols-2">
         <div><div className="mb-1 text-xs text-muted-foreground">Courbe pressiométrique corrigée : V à 60 s · points pseudo-élastiques en plein</div>
-          <XYChart xLabel="p corrigée (MPa)" yLabel="V (cm³)" series={[{ pts: pts.map((p: any) => ({ x: p.P, y: p.V })), color: '#2563eb', hi }]} vlines={v} /></div>
+          <XYChart xLabel="p corrigée (MPa)" yLabel="V (cm³)" series={[{ pts: pts.map((p: any) => ({ x: p.P, y: p.V })), color: '#2563eb', hi }]} vlines={v}
+            handles={[
+              { x: R.p1 ?? pts[R.i1 ?? 0]?.P, label: 'p1', color: '#0891b2', onDrag: (x: number) => moveBorne(e, pts, 'i1', x, R.i1, R.i2) },
+              { x: R.p2 ?? pts[R.i2 ?? 0]?.P, label: 'p2', color: '#c026d3', onDrag: (x: number) => moveBorne(e, pts, 'i2', x, R.i1, R.i2) },
+            ].filter((h) => typeof h.x === 'number')} />
+          <p className="mt-1 text-xs text-muted-foreground">Glissez <b className="text-cyan-600">p1</b> et <b className="text-fuchsia-600">p2</b> : ils se calent sur les points de mesure et EM, pf, pl sont recalculés (mode manuel).</p></div>
         <div><div className="mb-1 text-xs text-muted-foreground">Courbe de fluage : V60 − V30</div>
           <XYChart xLabel="p corrigée (MPa)" yLabel="Δ V (cm³)" series={[{ pts: pts.filter((p: any) => typeof p.C === 'number').map((p: any) => ({ x: p.P, y: p.C })), color: '#ea580c' }]} vlines={typeof R.Pf === 'number' ? [{ x: R.Pf, label: 'pf', color: '#16a34a' }] : []} /></div>
       </div>
