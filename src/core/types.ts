@@ -1,0 +1,56 @@
+export type Row = { z: number } & { [k: string]: number | null }
+
+export interface Col {
+  k: string; l: string; u: string; d: number | 'sci'
+  plot?: 'line' | 'linepts' | 'mark'; color?: string; log?: number; sg?: string
+  other?: 'harm' | 'geo'; nostat?: number; notip?: number; pl?: string; shape?: string
+}
+export interface DerivedSpec {
+  id: string; l: string; u: string; d: number | 'sci'
+  plot?: 'line' | 'linepts' | 'mark'; color?: string; log?: number; sg?: string
+  other?: 'harm' | 'geo'; tip?: number; pl?: string
+}
+export interface TestSpec {
+  key: string; tab: 'insitu' | 'labo'; group: string; track: string
+  label: string; title: string; hint: string; cont?: boolean
+  cols: Col[]; derived: DerivedSpec[]
+}
+/** Paramètre d'un essai : colonne saisie ou grandeur calculée */
+export interface Param {
+  id: string; l: string; u: string; d: number | 'sci'
+  k?: string; derived?: boolean; nostat?: number; notip?: number; tip?: number
+  plot?: 'line' | 'linepts' | 'mark'; color?: string; log?: number; sg?: string; other?: 'harm' | 'geo'; pl?: string
+}
+
+export interface Layer { id: string; name: string; color: string; gam?: number; k0?: number; prof: string }
+export interface Stratum { id: string; layerId: string; top: number; base: number }
+export interface Profile { id: string; name: string }
+
+export interface Sondage {
+  id: string; name: string
+  x?: number; y?: number; zt?: number; grp?: string; nappe?: number
+  px?: number; py?: number; nappeDate?: string
+  strata: Stratum[]
+  data: Record<string, Row[]>
+}
+
+export interface CalcPar { gw: number; gam: number; k0: number; a: number; er: number; nkt: number; M: number; H: number; A: number; Mp: number }
+
+export interface Project {
+  name: string
+  profiles: Profile[]
+  layers: Layer[]
+  sondages: Sondage[]
+  activeId: string | null
+  ngf: boolean
+  crs: string
+  geo: Record<string, number>
+  par: Partial<CalcPar> & { p0auto?: boolean }
+  gprof: Record<string, string>
+  gniv: Record<string, number>
+  /** Données du module « Essais bruts » conservées telles quelles */
+  depouillement?: unknown
+}
+
+export interface Ctx { proj: Project; sd: Sondage }
+export interface Stats { n: number; mean: number; min: number; max: number; std: number | null; harm: number | null; geo: number | null }

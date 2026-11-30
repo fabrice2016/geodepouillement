@@ -1,0 +1,143 @@
+import * as React from 'react'
+import { FileUp, Wand2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
+import { CATALOG, SMART, SMART_SD, TEST, normHeader } from '@/core/catalog'
+import { parseNum, readText, splitCells } from '@/lib/io'
+import { actions, activeSondage, useProject } from '@/store/project'
+import { cn } from '@/lib/utils'
+
+type Map1 = string // 'ignore' | 'sondage' | 'z' | 'p:test.key'
+const Z_NAMES = new Set(['z', 'prof', 'profondeur', 'depth', 'cote', 'zm', 'profm'])
+
+function guess(h: string): Map1 {
+  const n = normHeader(h)
+  if (SMART_SD.has(n)) return 'sondage'
+  if (Z_NAMES.has(n)) return 'z'
+  const c = SMART[n]?.[0]
+  return c ? 'p:' + c : 'ignore'
+}
+
+export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolean; onOpenChange: (o: boolean) => void; defaultTest: string }) {
+  const project = useProject((s) => s.project)
+  const active = activeSondage(project)
+  const [text, setText] = React.useState('')
+  const [maps, setMaps] = React.useState<Map1[]>([])
+  const [replace, setReplace] = React.useState(false)
+  const [create, setCreate] = React.useState(true)
+  const fileRef = React.useRef<HTMLInputElement>(null)
+
+  const table = React.useMemo(() => text.split(/\r?\n/).filter((l) => l.trim()).map(splitCells), [text])
+  const numericShare = (r: string[]) => r.filter((c) => parseNum(c) !== null).length / Math.max(1, r.length)
+  const hasHeader = table.length > 0 && numericShare(table[0]) < 0.5
+  const body = hasHeader ? table.slice(1) : table
+  const ncol = Math.max(0, ...table.map((r) => r.length))
+
+  // proposer un mappage à chaque changement de contenu
+  React.useEffect(() => {
+    if (!table.length) { setMaps([]); return }
+    if (hasHeader) setMaps(Array.from({ length: ncol }, (_, i) => guess(table[0][i] ?? '')))
+    else setMaps(Array.from({ length: ncol }, (_, i) => (i === 0 ? 'z' : TEST[defaultTest]?.cols[i - 1] ? `p:${defaultTest}.${TEST[defaultTest].cols[i - 1].k}` : 'ignore')))
+  }, [text, hasHeader, ncol, defaultTest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sdCol = maps.indexOf('sondage'), zCol = maps.indexOf('z')
+  const items = React.useMemo(() => {
+    const out: { sondage: string; test: string; row: Record<string, number | null> }[] = []
+    if (zCol < 0) return out
+    for (const r of body) {
+      const z = parseNum(r[zCol] ?? '')
+      if (z === null) continue
+      const sondage = sdCol >= 0 ? (r[sdCol] ?? '').trim() : active?.name ?? ''
+      if (!sondage) continue
+      const by: Record<string, Record<string, number | null>> = {}
+      maps.forEach((m, i) => {
+        if (!m.startsWith('p:')) return
+        const [t, k] = m.slice(2).split('.')
+        const v = parseNum(r[i] ?? '')
+        ;(by[t] ||= { z })[k] = v
+      })
+      for (const [t, row] of Object.entries(by)) if (Object.entries(row).some(([k, v]) => k !== 'z' && v !== null)) out.push({ sondage, test: t, row })
+    }
+    return out
+  }, [body, maps, sdCol, zCol, active])
+
+  const summary = React.useMemo(() => {
+    const m = new Map<string, number>()
+    items.forEach((i) => m.set(i.test, (m.get(i.test) || 0) + 1))
+    return [...m.entries()]
+  }, [items])
+  const nSd = new Set(items.map((i) => i.sondage.toLowerCase())).size
+  const unknown = [...new Set(items.map((i) => i.sondage))].filter((n) => !project.sondages.some((s) => s.name.trim().toLowerCase() === n.trim().toLowerCase()))
+
+  const run = () => {
+    const r = actions.importRows(items, { replace, create })
+    toast.success(`${r.added} mesure(s) importée(s)${r.created ? ` · ${r.created} sondage(s) créé(s)` : ''}`)
+    setText('')
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Importer des mesures</DialogTitle>
+          <DialogDescription>Collez un tableau (Excel, CSV, TSV) ou choisissez un fichier. Les en-têtes sont reconnus automatiquement ; ajustez si besoin. Sans colonne « sondage », les valeurs vont dans <b>{active?.name ?? '—'}</b>.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><FileUp /> Choisir un fichier…</Button>
+            <input ref={fileRef} type="file" hidden accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await readText(f)); e.target.value = '' }} />
+            {hasHeader && table.length > 0 && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wand2 className="h-3.5 w-3.5" /> En-têtes détectés</span>}
+          </div>
+          <Textarea rows={5} placeholder={'Sondage;z;EM;Pl\nSP01;3;6,2;0,7\nSP01;6;9,1;1,1'} value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
+        </div>
+
+        {table.length > 0 && (
+          <div className="space-y-3">
+            <div className="overflow-x-auto rounded-lg border scroll-thin">
+              <Table>
+                <TableHeader>
+                  <TableRow>{Array.from({ length: ncol }, (_, i) => (
+                    <TableHead key={i} className="min-w-40 py-2">
+                      {hasHeader && <div className="mb-1 truncate font-semibold text-foreground">{table[0][i]}</div>}
+                      <Select value={maps[i] ?? 'ignore'} onValueChange={(v) => setMaps((m) => m.map((x, j) => (j === i ? v : x)))}>
+                        <SelectTrigger className={cn('h-8 text-xs', maps[i] === 'ignore' && 'text-muted-foreground')}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ignore">(ignorer)</SelectItem>
+                          <SelectItem value="sondage">Sondage</SelectItem>
+                          <SelectItem value="z">Profondeur z (m)</SelectItem>
+                          {CATALOG.map((t) => <SelectGroup key={t.key}><SelectLabel>{t.label}</SelectLabel>{t.cols.map((c) => <SelectItem key={t.key + c.k} value={`p:${t.key}.${c.k}`}>{t.label} · {c.l}{c.u ? ` (${c.u})` : ''}</SelectItem>)}</SelectGroup>)}
+                        </SelectContent>
+                      </Select>
+                    </TableHead>
+                  ))}</TableRow>
+                </TableHeader>
+                <TableBody>
+                  {body.slice(0, 5).map((r, i) => <TableRow key={i}>{Array.from({ length: ncol }, (_, j) => <TableCell key={j} className="num py-1 text-xs">{r[j]}</TableCell>)}</TableRow>)}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="rounded-lg bg-muted/50 p-3 text-sm">
+              {zCol < 0 ? <span className="text-destructive">Aucune colonne « profondeur z » : choisissez-la dans l’en-tête.</span>
+                : items.length === 0 ? <span className="text-destructive">Aucune mesure exploitable : attribuez au moins une colonne à un essai.</span>
+                : <>
+                  <b>{items.length}</b> mesure(s) dans <b>{nSd}</b> sondage(s) : {summary.map(([t, n]) => `${TEST[t].label} (${n})`).join(', ')}.
+                  {unknown.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{unknown.length} sondage(s) inconnu(s) : {unknown.slice(0, 6).join(', ')}{unknown.length > 6 ? '…' : ''}</div>}
+                </>}
+            </div>
+            <div className="flex flex-wrap gap-5 text-sm">
+              <label className="flex items-center gap-2"><Checkbox checked={create} onCheckedChange={(v) => setCreate(!!v)} /> Créer les sondages inconnus</label>
+              <label className="flex items-center gap-2"><Checkbox checked={replace} onCheckedChange={(v) => setReplace(!!v)} /> Remplacer les mesures existantes de ces essais</label>
+            </div>
+          </div>
+        )}
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button><Button disabled={!items.length} onClick={run}>Importer {items.length ? `(${items.length})` : ''}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -1,0 +1,61 @@
+import { create } from 'zustand'
+
+export type Page = 'apercu' | 'bruts' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'guide' | 'iso' | 'referentiel'
+export const PAGES: Page[] = ['apercu', 'bruts', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'guide', 'iso', 'referentiel']
+export type Theme = 'light' | 'dark' | 'system'
+
+const KEY = 'geodep-ui-v2'
+interface Prefs {
+  theme: Theme
+  sidebar: boolean
+  groupFilter: string // '' = tous, '__none' = sans groupe
+  mesuresTest: string
+  coupeMode: 'sondage' | 'multi'
+  coupeTracks: string[] // pistes visibles (clés de TRACKS) ; vide = auto (celles qui ont des données)
+  coupeLink: 'none' | 'delta' | 'same'
+  coupeAxis: 'depth' | 'ngf'
+  coupeScale: number // px par mètre
+  coupeValues: boolean
+  synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
+  synthCompact: boolean
+  planLabels: boolean
+  rawSel: string
+  rawMode: 'native' | 'advanced'
+}
+const defaults: Prefs = {
+  theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, rawSel: '', rawMode: 'native',
+}
+function load(): Prefs {
+  try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }
+}
+interface UI extends Prefs {
+  set: (patch: Partial<Prefs>) => void
+  page: Page
+  setPage: (p: Page) => void
+  cmdOpen: boolean
+  setCmd: (v: boolean) => void
+}
+const pageFromHash = (): Page => {
+  const h = location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] as Page
+  return PAGES.includes(h) ? h : 'apercu'
+}
+export const useUI = create<UI>((set, get) => ({
+  ...load(),
+  set: (patch) => {
+    set(patch)
+    const { set: _s, page: _p, setPage: _sp, cmdOpen: _c, setCmd: _sc, ...prefs } = get()
+    void _s; void _p; void _sp; void _c; void _sc
+    try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* ignoré */ }
+  },
+  page: pageFromHash(),
+  setPage: (p) => { if (location.hash !== '#/' + p) location.hash = '#/' + p; set({ page: p }) },
+  cmdOpen: false,
+  setCmd: (v) => set({ cmdOpen: v }),
+}))
+window.addEventListener('hashchange', () => useUI.setState({ page: pageFromHash() }))
+
+export function applyTheme(t: Theme) {
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+  document.documentElement.classList.toggle('dark', dark)
+}

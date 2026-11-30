@@ -1,0 +1,115 @@
+import * as React from 'react'
+import { cn } from '@/lib/utils'
+import { parseNum } from '@/lib/io'
+import { Button } from '@/components/ui/button'
+
+export function PageHeader({ title, description, actions, className }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted-foreground max-w-3xl">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+export function EmptyState({ icon, title, description, children }: { icon?: React.ReactNode; title: string; description?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/50 px-6 py-14 text-center">
+      {icon && <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">{icon}</div>}
+      <div className="text-base font-semibold">{title}</div>
+      {description && <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>}
+      {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
+    </div>
+  )
+}
+
+/** Champ numérique : valide à la sortie du champ ou sur Entrée ; accepte la virgule décimale */
+export const NumInput = React.forwardRef<
+  HTMLInputElement,
+  { value: number | null | undefined; onCommit: (v: number | null) => void; decimals?: number | 'sci'; placeholder?: string; className?: string; disabled?: boolean; min?: number; max?: number; ariaLabel?: string; title?: string }
+>(({ value, onCommit, decimals = 2, placeholder, className, disabled, min, max, ariaLabel, title }, ref) => {
+  const fmt = (v: number | null | undefined) => (v === null || v === undefined || !isFinite(v) ? '' : decimals === 'sci' ? v.toExponential(2).replace('.', ',') : String(Math.round(v * 10 ** decimals) / 10 ** decimals).replace('.', ','))
+  const [txt, setTxt] = React.useState(fmt(value))
+  const [focus, setFocus] = React.useState(false)
+  React.useEffect(() => { if (!focus) setTxt(fmt(value)) }, [value, focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  const commit = () => {
+    let v = parseNum(txt)
+    if (v !== null) { if (min !== undefined) v = Math.max(min, v); if (max !== undefined) v = Math.min(max, v) }
+    if (v !== (value ?? null)) onCommit(v)
+    setTxt(fmt(v))
+  }
+  return (
+    <input ref={ref} inputMode="decimal" value={txt} placeholder={placeholder} disabled={disabled} aria-label={ariaLabel} title={title}
+      onFocus={(e) => { setFocus(true); e.currentTarget.select() }}
+      onBlur={() => { setFocus(false); commit() }}
+      onChange={(e) => setTxt(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(fmt(value)); (e.currentTarget as HTMLInputElement).blur() } }}
+      className={cn('num h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-right transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50', className)} />
+  )
+})
+NumInput.displayName = 'NumInput'
+
+/** Champ texte validé à la sortie */
+export function TextInput({ value, onCommit, className, placeholder, ariaLabel }: { value: string; onCommit: (v: string) => void; className?: string; placeholder?: string; ariaLabel?: string }) {
+  const [txt, setTxt] = React.useState(value)
+  React.useEffect(() => setTxt(value), [value])
+  return (
+    <input value={txt} placeholder={placeholder} aria-label={ariaLabel} onChange={(e) => setTxt(e.target.value)}
+      onBlur={() => { if (txt !== value) onCommit(txt) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(value); (e.currentTarget as HTMLInputElement).blur() } }}
+      className={cn('h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring', className)} />
+  )
+}
+
+export function Swatch({ color, className }: { color: string; className?: string }) {
+  return <span className={cn('inline-block h-3 w-3 shrink-0 rounded-[3px] border border-black/10', className)} style={{ background: color }} />
+}
+
+export function Kpi({ label, value, hint, icon, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: React.ReactNode; tone?: 'default' | 'warn' | 'err' | 'ok' }) {
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+        <span>{label}</span>
+        {icon && <span className="[&_svg]:size-4">{icon}</span>}
+      </div>
+      <div className={cn('mt-1.5 text-2xl font-semibold tabular-nums tracking-tight', tone === 'err' && 'text-destructive', tone === 'warn' && 'text-warning', tone === 'ok' && 'text-success')}>{value}</div>
+      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+    </div>
+  )
+}
+
+export function Field({ label, hint, children, className }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn('grid gap-1.5', className)}>
+      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground/80">{hint}</p>}
+    </div>
+  )
+}
+
+export function IconBtn({ label, children, ...p }: React.ComponentProps<typeof Button> & { label: string }) {
+  return <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...p}>{children}</Button>
+}
+
+/** Virtualisation minimale pour de longs tableaux (hauteur de ligne fixe) */
+export function useVirtual(count: number, rowH: number, overscan = 12) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [st, setSt] = React.useState({ top: 0, h: 600 })
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const on = () => setSt({ top: el.scrollTop, h: el.clientHeight })
+    on()
+    el.addEventListener('scroll', on, { passive: true })
+    const ro = new ResizeObserver(on)
+    ro.observe(el)
+    return () => { el.removeEventListener('scroll', on); ro.disconnect() }
+  }, [])
+  const start = Math.max(0, Math.floor(st.top / rowH) - overscan)
+  const end = Math.min(count, Math.ceil((st.top + st.h) / rowH) + overscan)
+  return { ref, start, end, padTop: start * rowH, padBottom: Math.max(0, (count - end) * rowH) }
+}

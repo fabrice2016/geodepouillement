@@ -1,0 +1,448 @@
+import * as React from 'react'
+import { Droplets, Download, Maximize2, Minus, Plus, Scissors, Trash2, Layers as LayersIcon, Link2, Merge } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tip } from '@/components/ui/tooltip'
+import { EmptyState, NumInput, Swatch } from '@/components/common'
+import { TRACKS, fmtP } from '@/core/catalog'
+import { depthMax, groupColor } from '@/core/calc'
+import { layerAt, ok, stress } from '@/core/geocore'
+import { download, slug, stamp } from '@/lib/io'
+import { curvesFor, resolveCssVars, type CurveData } from '@/lib/coupe'
+import { useVisible } from '@/lib/useVisible'
+import { actions, useProject } from '@/store/project'
+import { useUI } from '@/store/ui'
+import { cn, fmtNum } from '@/lib/utils'
+import type { Project, Sondage, Stratum } from '@/core/types'
+
+const AXW = 56, LW = 96, TW = 176, GAP = 10, SNAP = 0.05
+
+export function CoupePage() {
+  const { project, list, active } = useVisible()
+  const ui = useUI()
+  const wrapRef = React.useRef<HTMLDivElement>(null)
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const [hoverZ, setHoverZ] = React.useState<number | null>(null)
+  const [selId, setSelId] = React.useState<string | null>(null)
+  const multi = ui.coupeMode === 'multi'
+
+  if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Rien à afficher" description="Créez des sondages et des strates, ou chargez la démonstration depuis le menu Fichier." /></div>
+  if (!active) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Aucun sondage dans ce groupe" /></div>
+
+  const zmaxOf = (sd: Sondage) => Math.max(2, Math.ceil(depthMax(sd) + 0.5))
+  const fit = () => {
+    const h = (wrapRef.current?.clientHeight ?? 600) - 150
+    const zm = multi ? Math.max(...list.map(zmaxOf)) : zmaxOf(active)
+    ui.set({ coupeScale: Math.max(6, Math.min(60, Math.floor(h / zm))) })
+  }
+
+  const exportSvg = () => {
+    if (!svgRef.current) return
+    const clone = svgRef.current.cloneNode(true) as SVGSVGElement
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim()
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('width', '100%'); rect.setAttribute('height', '100%'); rect.setAttribute('fill', `hsl(${bg})`)
+    clone.insertBefore(rect, clone.firstChild)
+    clone.querySelectorAll('[data-ui]').forEach((n) => n.remove())
+    let txt = new XMLSerializer().serializeToString(clone)
+    txt = resolveCssVars(txt)
+    download(txt, `${slug(project.name)}_coupe_${multi ? 'multi' : slug(active.name)}_${stamp()}.svg`, 'image/svg+xml')
+    toast.success('Coupe exportée (.svg)')
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Toolbar fit={fit} exportSvg={exportSvg} active={active} />
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div ref={wrapRef} className="min-h-0 overflow-auto scroll-thin bg-muted/20">
+          {multi
+            ? <MultiView project={project} list={list} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
+            : <SingleView project={project} sd={active} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />}
+        </div>
+        <Inspector project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi={multi} />
+      </div>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- barre d'outils */
+function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () => void; active: Sondage }) {
+  const ui = useUI()
+  const { project } = useVisible()
+  const multi = ui.coupeMode === 'multi'
+  const present = React.useMemo(() => new Set(curvesFor(project, active).map((c) => c.c.track)), [project, active])
+  const auto = ui.coupeTracks.length === 0
+  const shown = (k: string) => (auto ? present.has(k) : ui.coupeTracks.includes(k))
+  const toggleTrack = (k: string) => {
+    const cur = auto ? TRACKS.filter((t) => present.has(t.key)).map((t) => t.key) : ui.coupeTracks
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]
+    ui.set({ coupeTracks: next })
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2">
+      <ToggleGroup type="single" value={ui.coupeMode} onValueChange={(v) => v && ui.set({ coupeMode: v as 'sondage' | 'multi' })} aria-label="Mode d’affichage">
+        <ToggleGroupItem value="sondage">Un sondage</ToggleGroupItem>
+        <ToggleGroupItem value="multi">Multi-sondages</ToggleGroupItem>
+      </ToggleGroup>
+      <ToggleGroup type="single" value={ui.coupeAxis} onValueChange={(v) => v && ui.set({ coupeAxis: v as 'depth' | 'ngf' })} aria-label="Axe vertical">
+        <ToggleGroupItem value="depth">m/TN</ToggleGroupItem>
+        <ToggleGroupItem value="ngf">NGF</ToggleGroupItem>
+      </ToggleGroup>
+      <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+        <Tip label="Réduire l’échelle"><Button variant="ghost" size="icon-sm" onClick={() => ui.set({ coupeScale: Math.max(6, ui.coupeScale / 1.25) })} aria-label="Réduire"><Minus /></Button></Tip>
+        <span className="num w-14 text-center text-xs text-muted-foreground">{Math.round(ui.coupeScale)} px/m</span>
+        <Tip label="Agrandir l’échelle"><Button variant="ghost" size="icon-sm" onClick={() => ui.set({ coupeScale: Math.min(120, ui.coupeScale * 1.25) })} aria-label="Agrandir"><Plus /></Button></Tip>
+        <Tip label="Ajuster à la hauteur"><Button variant="ghost" size="icon-sm" onClick={fit} aria-label="Ajuster"><Maximize2 /></Button></Tip>
+      </div>
+      {!multi && (
+        <>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-8">Pistes d’essais <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">{TRACKS.filter((t) => shown(t.key) && present.has(t.key)).length}</span></Button></PopoverTrigger>
+            <PopoverContent align="start" className="w-72 p-2">
+              <div className="flex items-center justify-between px-2 pb-1"><span className="text-xs font-medium text-muted-foreground">Pistes à afficher</span><Button variant="ghost" size="xs" onClick={() => ui.set({ coupeTracks: [] })} disabled={auto}>Auto</Button></div>
+              {TRACKS.map((t) => (
+                <label key={t.key} className={cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', !present.has(t.key) && 'opacity-45')}>
+                  <Checkbox checked={shown(t.key) && present.has(t.key)} disabled={!present.has(t.key)} onCheckedChange={() => toggleTrack(t.key)} />
+                  <span className="h-2 w-2 rounded-full" style={{ background: t.col }} />{t.menu}
+                </label>
+              ))}
+            </PopoverContent>
+          </Popover>
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={ui.coupeValues} onCheckedChange={(v) => ui.set({ coupeValues: v })} /> Valeurs</label>
+        </>
+      )}
+      {multi && (
+        <Select value={ui.coupeLink} onValueChange={(v) => ui.set({ coupeLink: v as 'none' | 'delta' | 'same' })}>
+          <SelectTrigger className="h-8 w-52 text-xs" aria-label="Liaison des limites"><Link2 className="mr-1 h-3.5 w-3.5 opacity-60" /><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Sondages indépendants</SelectItem>
+            <SelectItem value="delta">Limites liées : même décalage</SelectItem>
+            <SelectItem value="same">Limites liées : même cote</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
+      <Button variant="outline" size="sm" className="ml-auto h-8" onClick={exportSvg}><Download /> SVG</Button>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- éléments communs */
+function Shape({ kind, x, y, color, r = 3.6 }: { kind: string; x: number; y: number; color: string; r?: number }) {
+  const common = { fill: color, stroke: 'hsl(var(--background))', strokeWidth: 1 }
+  switch (kind) {
+    case 'square': return <rect x={x - r} y={y - r} width={2 * r} height={2 * r} {...common} />
+    case 'diamond': return <path d={`M${x} ${y - r - 1}L${x + r + 1} ${y}L${x} ${y + r + 1}L${x - r - 1} ${y}Z`} {...common} />
+    case 'tri': return <path d={`M${x} ${y - r - 1}L${x + r + 1} ${y + r}L${x - r - 1} ${y + r}Z`} {...common} />
+    case 'cross': return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}`} stroke={color} strokeWidth={2} fill="none" />
+    case 'plus': return <path d={`M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}`} stroke={color} strokeWidth={2} fill="none" />
+    default: return <circle cx={x} cy={y} r={r} {...common} />
+  }
+}
+
+function useBoundaryDrag(
+  svgRef: React.RefObject<SVGSVGElement>,
+  yToZ: (clientY: number) => number,
+  onMove: (z: number, e: React.PointerEvent) => void,
+) {
+  const dragging = React.useRef(false)
+  return {
+    onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); dragging.current = true },
+    onPointerMove: (e: React.PointerEvent) => { if (!dragging.current) return; e.preventDefault(); onMove(yToZ(e.clientY), e) },
+    onPointerUp: (e: React.PointerEvent) => { dragging.current = false; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } },
+  }
+}
+const snap = (z: number, shift: boolean) => { const s = shift ? 0.01 : SNAP; return Math.round(z / s) * s }
+const sortedStrata = (sd: Sondage) => [...sd.strata].sort((a, b) => a.top - b.top)
+const elevOf = (project: Project, sd: Sondage, z: number, axis: 'depth' | 'ngf') => (axis === 'ngf' && ok(sd.zt) ? sd.zt - z : z)
+
+/* ---------------------------------------------------------------- un sondage */
+function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+  const ui = useUI()
+  const pxm = ui.coupeScale
+  const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
+  const auto = ui.coupeTracks.length === 0
+  const tracks = TRACKS.filter((t) => curves.some((c) => c.c.track === t.key) && (auto || ui.coupeTracks.includes(t.key)))
+  const zmax = Math.max(2, Math.ceil(depthMax(sd) + 0.5))
+  const maxLegend = Math.max(1, ...tracks.map((t) => curves.filter((c) => c.c.track === t.key).length))
+  const yTop = 52 + maxLegend * 13
+  const H = yTop + zmax * pxm + 36
+  const W = AXW + LW + 24 + tracks.length * (TW + GAP) + 20
+  const y = (z: number) => yTop + z * pxm
+  const strata = sortedStrata(sd)
+  const lay = (id: string) => project.layers.find((l) => l.id === id)
+  const yToZ = (cy: number) => { const r = svgRef.current!.getBoundingClientRect(); return (cy - r.top - yTop) / pxm }
+  const [dragId, setDragId] = React.useState<string | null>(null)
+
+  const bounds: { upper: Stratum; lower: Stratum | null; z: number }[] = []
+  strata.forEach((t, i) => { const n = strata[i + 1]; if (!n || Math.abs(n.top - t.base) < 0.011) bounds.push({ upper: t, lower: n ?? null, z: t.base }) })
+
+  const dragHandlers = (b: (typeof bounds)[number]) => useBoundaryDrag(svgRef, yToZ, (z, e) => actions.moveBoundary(sd.id, b.upper.id, b.lower?.id ?? null, snap(z, e.shiftKey)))
+  const ticks: number[] = []
+  const step = pxm >= 40 ? 0.5 : pxm >= 20 ? 1 : pxm >= 10 ? 2 : 5
+  for (let t = 0; t <= zmax; t += step) ticks.push(t)
+  const lab = (z: number) => fmtNum(elevOf(project, sd, z, ui.coupeAxis), Number.isInteger(step) ? 0 : 1)
+
+  const onMove = (e: React.PointerEvent) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }
+  const xTrack = (i: number) => AXW + LW + 24 + i * (TW + GAP)
+  const tipV = ok(hoverZ) ? hoverZ : null
+
+  return (
+    <svg ref={svgRef} width={W} height={H} className="block select-none bg-background" onPointerMove={onMove} onPointerLeave={() => setHoverZ(null)} role="img" aria-label={`Coupe du sondage ${sd.name}`}
+      onClick={() => setSelId(null)}>
+      <text x={AXW} y={20} fontSize={14} fontWeight={700} fill="hsl(var(--foreground))">{sd.name}</text>
+      <text x={AXW + 70} y={20} fontSize={11} fill="hsl(var(--muted-foreground))">{sd.grp ?? ''}{ok(sd.zt) ? ` · tête ${fmtNum(sd.zt)} m NGF` : ''}</text>
+      <text x={AXW - 6} y={yTop - 8} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{ui.coupeAxis === 'ngf' && ok(sd.zt) ? 'NGF' : 'm/TN'}</text>
+
+      {/* grille + axe */}
+      {ticks.map((t) => (<g key={t}><line x1={AXW - 4} x2={W - 10} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" strokeDasharray={Number.isInteger(t) ? undefined : '1 4'} opacity={Number.isInteger(t) ? 0.9 : 0.6} /><text x={AXW - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{lab(t)}</text></g>))}
+
+      {/* lithologie */}
+      <g>
+        {strata.map((t) => {
+          const l = lay(t.layerId)
+          const isSel = selId === t.id
+          return (
+            <g key={t.id}>
+              <rect x={AXW} y={y(t.top)} width={LW} height={Math.max(1, y(t.base) - y(t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={isSel ? 2 : 0.8}
+                onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY), false)) }} style={{ cursor: 'pointer' }} />
+              {(y(t.base) - y(t.top)) > 15 && <text x={AXW + LW / 2} y={(y(t.top) + y(t.base)) / 2 + 4} textAnchor="middle" fontSize={11} fill="hsl(0 0% 12%)" pointerEvents="none" style={{ paintOrder: 'stroke' }} stroke="rgba(255,255,255,.55)" strokeWidth={3}>{l?.name}</text>}
+            </g>
+          )
+        })}
+        {/* limites déplaçables */}
+        {bounds.map((b) => {
+          const h = dragHandlers(b)
+          return (
+            <g key={b.upper.id} data-ui>
+              <rect x={AXW - 6} y={y(b.z) - 5} width={LW + 12} height={10} fill="transparent" style={{ cursor: 'row-resize' }} {...h}
+                onPointerDown={(e) => { h.onPointerDown(e); setDragId(b.upper.id) }} onPointerUp={(e) => { h.onPointerUp(e); setDragId(null) }}
+                onDoubleClick={(e) => { e.stopPropagation(); if (b.lower) actions.mergeWithNext(sd.id, b.upper.id) }}><title>Glisser : déplacer la limite (Maj = 1 cm) · double-clic : fusionner les deux strates</title></rect>
+              <rect x={AXW + LW - 3} y={y(b.z) - 3} width={6} height={6} rx={1.5} fill="hsl(var(--primary))" opacity={dragId === b.upper.id ? 1 : 0.55} pointerEvents="none" />
+              {dragId === b.upper.id && <text x={AXW + LW + 10} y={y(b.z) + 4} fontSize={11} fontWeight={600} fill="hsl(var(--primary))" pointerEvents="none">{fmtNum(b.z)} m</text>}
+            </g>
+          )
+        })}
+      </g>
+
+      {/* pistes */}
+      {tracks.map((tr, ti) => {
+        const x0 = xTrack(ti)
+        const cs = curves.filter((c) => c.c.track === tr.key)
+        return (
+          <g key={tr.key}>
+            <text x={x0} y={36} fontSize={12} fontWeight={600} fill={tr.col}>{tr.title}</text>
+            {cs.map((c, ci) => (
+              <g key={c.c.id}>
+                <Shape kind={c.shape} x={x0 + 5} y={yTop - 8 - (maxLegend - 1 - ci) * 13 - (maxLegend - cs.length) * 0 - 0} color={c.c.color} r={3} />
+                <text x={x0 + 14} y={yTop - 5 - (maxLegend - 1 - ci) * 13} fontSize={9.5} fill="hsl(var(--foreground))">{c.c.label} <tspan fill="hsl(var(--muted-foreground))">{c.log ? c.lo.toExponential(0) : c.lo}–{c.log ? c.hi.toExponential(0) : c.hi} {c.c.unit}</tspan></text>
+              </g>
+            ))}
+            <rect x={x0} y={yTop} width={TW} height={zmax * pxm} fill="hsl(var(--muted))" fillOpacity={0.25} stroke="hsl(var(--border))" />
+            {strata.map((t) => <rect key={t.id} x={x0} y={y(t.top)} width={TW} height={Math.max(0, y(t.base) - y(t.top))} fill={lay(t.layerId)?.color ?? '#ccc'} fillOpacity={0.18} />)}
+            {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={x0 + f * TW} x2={x0 + f * TW} y1={yTop} y2={yTop + zmax * pxm} stroke="hsl(var(--border))" strokeDasharray="2 4" />)}
+            {cs.map((c) => <CurvePlot key={c.c.id} c={c} x0={x0} w={TW} y={y} showValues={ui.coupeValues && c.c.style !== 'line'} />)}
+          </g>
+        )
+      })}
+
+      {/* nappe */}
+      {ok(sd.nappe) && <g pointerEvents="none"><line x1={AXW - 4} x2={W - 10} y1={y(sd.nappe)} y2={y(sd.nappe)} stroke="#2563eb" strokeWidth={1.6} strokeDasharray="7 4" />
+        <path d={`M${AXW - 30} ${y(sd.nappe) - 6} l8 0 l-4 7 z`} fill="#2563eb" /><text x={W - 12} y={y(sd.nappe) - 4} textAnchor="end" fontSize={10.5} fontWeight={600} fill="#2563eb">nappe {fmtNum(sd.nappe)} m/TN</text></g>}
+
+      {/* curseur */}
+      {tipV !== null && <g pointerEvents="none" data-ui><line x1={AXW - 4} x2={W - 10} y1={y(tipV)} y2={y(tipV)} stroke="hsl(var(--primary))" strokeWidth={1} opacity={0.8} />
+        <rect x={2} y={y(tipV) - 9} width={AXW - 8} height={18} rx={4} fill="hsl(var(--primary))" /><text x={AXW / 2 - 2} y={y(tipV) + 4} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="hsl(var(--primary-foreground))">{lab(tipV)}</text></g>}
+    </svg>
+  )
+}
+
+function CurvePlot({ c, x0, w, y, showValues }: { c: CurveData; x0: number; w: number; y: (z: number) => number; showValues: boolean }) {
+  const px = (v: number) => x0 + 6 + (((c.log ? Math.log10(v) - Math.log10(c.lo) : v - c.lo) / ((c.log ? Math.log10(c.hi) - Math.log10(c.lo) : c.hi - c.lo) || 1)) * (w - 12))
+  const pts = c.pts.map((p) => `${px(p.v).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')
+  const style = c.c.style
+  return (
+    <g>
+      {(style === 'line' || style === 'linepts') && c.pts.length > 1 && <polyline points={pts} fill="none" stroke={c.c.color} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />}
+      {style === 'mark' && c.pts.length > 1 && <polyline points={pts} fill="none" stroke={c.c.color} strokeOpacity={0.35} strokeDasharray="3 3" />}
+      {(style === 'linepts' || style === 'mark') && c.pts.map((p, i) => (
+        <g key={i}><Shape kind={c.shape} x={px(p.v)} y={y(p.z)} color={c.c.color} /><title>{`z = ${fmtNum(p.z)} m · ${c.c.label} = ${fmtP(p.v, c.c.p)} ${c.c.unit}`}</title>
+          {showValues && <text x={px(p.v) + 6} y={y(p.z) + 3.5} fontSize={9.5} fill="hsl(var(--foreground))" style={{ paintOrder: 'stroke' }} stroke="hsl(var(--background))" strokeWidth={3}>{fmtP(p.v, c.c.p)}</text>}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/* ---------------------------------------------------------------- multi-sondages */
+function MultiView({ project, list, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+  const ui = useUI()
+  const pxm = ui.coupeScale
+  const CW = 84, SP = 46
+  const ngf = ui.coupeAxis === 'ngf' && list.some((s) => ok(s.zt))
+  const zRef = ngf ? Math.max(...list.map((s) => (ok(s.zt) ? s.zt : -Infinity))) : 0
+  const top = (sd: Sondage) => (ngf ? zRef - (ok(sd.zt) ? sd.zt : zRef) : 0) // décalage vertical (m) du terrain
+  const bottom = Math.max(...list.map((s) => top(s) + depthMax(s) + 0.5))
+  const zmax = Math.max(2, Math.ceil(bottom))
+  const yTop = 70
+  const H = yTop + zmax * pxm + 36
+  const W = AXW + list.length * (CW + SP) + 20
+  const y = (z: number) => yTop + z * pxm
+  const xOf = (i: number) => AXW + 10 + i * (CW + SP)
+  const lay = (id: string) => project.layers.find((l) => l.id === id)
+  const yToZ = (cy: number) => { const r = svgRef.current!.getBoundingClientRect(); return (cy - r.top - yTop) / pxm }
+  const [dragKey, setDragKey] = React.useState<string | null>(null)
+  const lab = (z: number) => fmtNum(ngf ? zRef - z : z, 0)
+
+  const move = (sd: Sondage, b: { upper: Stratum; lower: Stratum | null; z: number }, zAbs: number, shift: boolean) => {
+    const z = snap(zAbs - top(sd), shift)
+    const items = [{ sdId: sd.id, upperId: b.upper.id, lowerId: b.lower?.id ?? null, z }]
+    if (ui.coupeLink !== 'none') {
+      const rank = sortedStrata(sd).findIndex((t) => t.id === b.upper.id)
+      list.forEach((o) => {
+        if (o.id === sd.id) return
+        const os = sortedStrata(o)
+        const u = os[rank]
+        if (!u) return
+        const l = os[rank + 1] && Math.abs(os[rank + 1].top - u.base) < 0.011 ? os[rank + 1] : null
+        const nz = ui.coupeLink === 'delta' ? u.base + (z - b.z) : z + top(sd) - top(o)
+        items.push({ sdId: o.id, upperId: u.id, lowerId: l?.id ?? null, z: nz })
+      })
+    }
+    actions.moveBoundaries(items, `multi-${sd.id}-${b.upper.id}`)
+  }
+
+  const ticks: number[] = []
+  const step = pxm >= 30 ? 1 : pxm >= 14 ? 2 : 5
+  for (let t = 0; t <= zmax; t += step) ticks.push(t)
+
+  // zones de corrélation entre colonnes voisines (même couche, même rang d'apparition)
+  const links = list.slice(0, -1).flatMap((a, i) => {
+    const b = list[i + 1]
+    const sa = sortedStrata(a), sb = sortedStrata(b)
+    const out: { key: string; pts: string; color: string }[] = []
+    const seen: Record<string, number> = {}
+    sa.forEach((t) => {
+      const name = (lay(t.layerId)?.name ?? '').trim().toLowerCase()
+      const rk = (seen[name] = (seen[name] ?? -1) + 1)
+      const m = sb.filter((u) => (lay(u.layerId)?.name ?? '').trim().toLowerCase() === name)[rk]
+      if (!m) return
+      const x1 = xOf(i) + CW, x2 = xOf(i + 1)
+      out.push({ key: `${a.id}-${t.id}`, color: lay(t.layerId)?.color ?? '#ccc', pts: `${x1},${y(top(a) + t.top)} ${x2},${y(top(b) + m.top)} ${x2},${y(top(b) + m.base)} ${x1},${y(top(a) + t.base)}` })
+    })
+    return out
+  })
+
+  return (
+    <svg ref={svgRef} width={W} height={H} className="block select-none bg-background" role="img" aria-label="Coupe multi-sondages" onClick={() => setSelId(null)}
+      onPointerMove={(e) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }} onPointerLeave={() => setHoverZ(null)}>
+      <text x={AXW - 6} y={yTop - 8} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{ngf ? 'NGF' : 'm/TN'}</text>
+      {ticks.map((t) => (<g key={t}><line x1={AXW - 4} x2={W - 10} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" /><text x={AXW - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{lab(t)}</text></g>))}
+      {links.map((l) => <polygon key={l.key} points={l.pts} fill={l.color} fillOpacity={0.4} stroke="hsl(var(--foreground) / 0.25)" strokeWidth={0.6} />)}
+      {list.map((sd, i) => {
+        const x = xOf(i)
+        const strata = sortedStrata(sd)
+        const o = top(sd)
+        const bounds: { upper: Stratum; lower: Stratum | null; z: number }[] = []
+        strata.forEach((t, k) => { const n = strata[k + 1]; if (!n || Math.abs(n.top - t.base) < 0.011) bounds.push({ upper: t, lower: n ?? null, z: t.base }) })
+        return (
+          <g key={sd.id}>
+            <text x={x + CW / 2} y={yTop - 28} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--foreground))">{sd.name}</text>
+            <circle cx={x + 5} cy={yTop - 38} r={0} />
+            {sd.grp && <text x={x + CW / 2} y={yTop - 41} textAnchor="middle" fontSize={9} fill={groupColor(project, sd.grp)} fontWeight={600}>{sd.grp}</text>}
+            {ngf && ok(sd.zt) && <text x={x + CW / 2} y={yTop - 14} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(sd.zt)}</text>}
+            {strata.map((t) => {
+              const l = lay(t.layerId)
+              return (
+                <g key={t.id}>
+                  <rect x={x} y={y(o + t.top)} width={CW} height={Math.max(1, y(o + t.base) - y(o + t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={selId === t.id ? 2 : 0.8}
+                    onClick={(e) => { e.stopPropagation(); useProject_setActive(sd.id); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY) - o, false)) }} style={{ cursor: 'pointer' }} />
+                  {(y(o + t.base) - y(o + t.top)) > 14 && <text x={x + CW / 2} y={(y(o + t.top) + y(o + t.base)) / 2 + 4} textAnchor="middle" fontSize={10} fill="hsl(0 0% 12%)" pointerEvents="none" stroke="rgba(255,255,255,.55)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{(l?.name ?? '').slice(0, 12)}</text>}
+                </g>
+              )
+            })}
+            {ok(sd.nappe) && <g pointerEvents="none"><line x1={x - 4} x2={x + CW + 4} y1={y(o + sd.nappe)} y2={y(o + sd.nappe)} stroke="#2563eb" strokeWidth={1.8} strokeDasharray="6 3" /><path d={`M${x - 12} ${y(o + sd.nappe) - 5} l8 0 l-4 7 z`} fill="#2563eb" /></g>}
+            {bounds.map((b) => (
+              <BoundaryHandle key={b.upper.id} x={x} w={CW} yy={y(o + b.z)} active={dragKey === sd.id + b.upper.id} label={fmtNum(b.z)}
+                onStart={() => setDragKey(sd.id + b.upper.id)} onEnd={() => setDragKey(null)} onMove={(cy, shift) => move(sd, b, yToZ(cy), shift)}
+                onMerge={() => b.lower && actions.mergeWithNext(sd.id, b.upper.id)} />
+            ))}
+          </g>
+        )
+      })}
+      {hoverZ !== null && <g pointerEvents="none" data-ui><line x1={AXW - 4} x2={W - 10} y1={y(hoverZ)} y2={y(hoverZ)} stroke="hsl(var(--primary))" opacity={0.8} /><rect x={2} y={y(hoverZ) - 9} width={AXW - 8} height={18} rx={4} fill="hsl(var(--primary))" /><text x={AXW / 2 - 2} y={y(hoverZ) + 4} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="hsl(var(--primary-foreground))">{lab(hoverZ)}</text></g>}
+    </svg>
+  )
+}
+const useProject_setActive = (id: string) => useProject.getState().setActive(id)
+
+function BoundaryHandle({ x, w, yy, active, label, onStart, onEnd, onMove, onMerge }: { x: number; w: number; yy: number; active: boolean; label: string; onStart: () => void; onEnd: () => void; onMove: (clientY: number, shift: boolean) => void; onMerge: () => void }) {
+  const dragging = React.useRef(false)
+  return (
+    <g data-ui>
+      <rect x={x - 4} y={yy - 5} width={w + 8} height={10} fill="transparent" style={{ cursor: 'row-resize' }}
+        onPointerDown={(e) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); dragging.current = true; onStart() }}
+        onPointerMove={(e) => { if (dragging.current) { e.preventDefault(); onMove(e.clientY, e.shiftKey) } }}
+        onPointerUp={(e) => { dragging.current = false; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } onEnd() }}
+        onDoubleClick={(e) => { e.stopPropagation(); onMerge() }}><title>Glisser : déplacer la limite · double-clic : fusionner</title></rect>
+      <rect x={x + w - 3} y={yy - 3} width={6} height={6} rx={1.5} fill="hsl(var(--primary))" opacity={active ? 1 : 0.5} pointerEvents="none" />
+      {active && <text x={x + w + 8} y={yy + 4} fontSize={10.5} fontWeight={600} fill="hsl(var(--primary))" pointerEvents="none">{label} m</text>}
+    </g>
+  )
+}
+
+/* ---------------------------------------------------------------- inspecteur */
+function Inspector({ project, sd, hoverZ, selId, setSelId, multi }: { project: Project; sd: Sondage; hoverZ: number | null; selId: string | null; setSelId: (id: string | null) => void; multi: boolean }) {
+  const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
+  const sel = project.sondages.flatMap((s) => s.strata.map((t) => ({ s, t }))).find((x) => x.t.id === selId)
+  const L = hoverZ !== null && !multi ? layerAt(project, sd, hoverZ) : null
+  const st = hoverZ !== null && !multi ? stress(project, sd, hoverZ) : null
+  const near = hoverZ !== null && !multi
+    ? curves.map((c) => { let best: { z: number; v: number } | null = null; let bd = Infinity; c.pts.forEach((p) => { const d = Math.abs(p.z - hoverZ); if (d < bd) { bd = d; best = p } }); return best && bd <= (c.c.style === 'line' ? 0.12 : 0.6) ? { c, p: best as { z: number; v: number }, d: bd } : null }).filter(Boolean) as { c: CurveData; p: { z: number; v: number }; d: number }[]
+    : []
+  return (
+    <aside className="hidden min-h-0 overflow-y-auto scroll-thin border-l bg-card/40 p-3 lg:block">
+      {sel && (
+        <Card className="mb-3"><CardContent className="space-y-3 p-3">
+          <div className="flex items-center justify-between"><span className="text-sm font-semibold">Strate · {sel.s.name}</span><Button variant="ghost" size="xs" onClick={() => setSelId(null)}>Fermer</Button></div>
+          <Select value={sel.t.layerId} onValueChange={(v) => actions.updateStratum(sel.s.id, sel.t.id, { layerId: v })}>
+            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent>
+          </Select>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs text-muted-foreground">Toit (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.top} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { top: v })} /></label>
+            <label className="text-xs text-muted-foreground">Base (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.base} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { base: v })} /></label>
+          </div>
+          <div className="flex gap-1.5">
+            <Button variant="outline" size="sm" className="flex-1" onClick={() => actions.splitStratum(sel.s.id, sel.t.id, (sel.t.top + sel.t.base) / 2)}><Scissors /> Scinder</Button>
+            <Button variant="outline" size="sm" className="flex-1" onClick={() => actions.mergeWithNext(sel.s.id, sel.t.id)}><Merge /> Fusionner ↓</Button>
+            <Button variant="outline" size="icon" className="text-destructive" aria-label="Supprimer la strate" onClick={() => { actions.deleteStratum(sel.s.id, sel.t.id); setSelId(null) }}><Trash2 /></Button>
+          </div>
+        </CardContent></Card>
+      )}
+      {!multi && (
+        <Card className="mb-3"><CardContent className="p-3">
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Au curseur</div>
+          {hoverZ === null ? <p className="text-sm text-muted-foreground">Survolez la coupe pour lire la profondeur, la couche, les contraintes et les mesures proches.</p> : (
+            <div className="space-y-2.5 text-sm">
+              <div className="flex items-baseline justify-between"><span className="num text-lg font-semibold">{fmtNum(hoverZ)} m</span>{L && <span className="flex items-center gap-1.5 text-xs"><Swatch color={L.color} />{L.name}</span>}</div>
+              {st && <dl className="grid grid-cols-3 gap-1 rounded-md bg-muted/50 p-2 text-center text-xs"><div><dt className="text-muted-foreground">σv0</dt><dd className="num font-medium">{fmtNum(st.sv, 0)}</dd></div><div><dt className="text-muted-foreground">u0</dt><dd className="num font-medium">{fmtNum(st.u, 0)}</dd></div><div><dt className="text-muted-foreground">σ’v0</dt><dd className="num font-medium">{fmtNum(st.eff, 0)}</dd></div><div className="col-span-3 text-[10px] text-muted-foreground">kPa</div></dl>}
+              {near.length > 0 && <ul className="space-y-1">{near.map(({ c, p }) => <li key={c.c.id} className="flex items-center gap-2 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: c.c.color }} /><span className="flex-1 truncate">{c.c.label}</span><span className="num font-medium">{fmtP(p.v, c.c.p)}</span><span className="text-muted-foreground">{c.c.unit}</span><span className="num text-[10px] text-muted-foreground">@{fmtNum(p.z, 1)}</span></li>)}</ul>}
+            </div>
+          )}
+        </CardContent></Card>
+      )}
+      <Card><CardContent className="p-3">
+        <div className="mb-2 text-xs font-medium text-muted-foreground">Lithologies</div>
+        <ul className="space-y-1">{project.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}</ul>
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"><Droplets className="mt-0.5 h-3 w-3 shrink-0" />Glisser une limite · double-clic dans une strate : la scinder · double-clic sur une limite : fusionner · Maj : pas de 1 cm.</p>
+      </CardContent></Card>
+    </aside>
+  )
+}

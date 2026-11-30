@@ -1,0 +1,135 @@
+import * as React from 'react'
+import { ChevronDown, Download, FileSpreadsheet, Search } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { EmptyState, PageHeader, Swatch } from '@/components/common'
+import { fmtP } from '@/core/catalog'
+import { globalSummary, groupsOf, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
+import { exportSynthCsv, exportXlsx } from '@/lib/io'
+import { useProject } from '@/store/project'
+import { useUI } from '@/store/ui'
+import { cn, fmtNum } from '@/lib/utils'
+import { BarChart3 } from 'lucide-react'
+import { toast } from 'sonner'
+
+interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
+
+export function SynthesePage() {
+  const project = useProject((s) => s.project)
+  const { synthScope, set } = useUI()
+  const [q, setQ] = React.useState('')
+  const groups = groupsOf(project)
+  const scope = synthScope.startsWith('grp:') && !groups.includes(synthScope.slice(4)) ? 'all' : synthScope.startsWith('sd:') && !project.sondages.some((s) => 'sd:' + s.id === synthScope) ? 'all' : synthScope
+
+  const blocks = React.useMemo<Block[]>(() => {
+    if (scope.startsWith('sd:')) {
+      const sd = project.sondages.find((s) => 'sd:' + s.id === scope)!
+      return [...sd.strata].sort((a, b) => a.top - b.top).map((st) => {
+        const l = project.layers.find((x) => x.id === st.layerId)
+        const sum = summarizeStratum(project, sd, st)
+        return { key: st.id, title: l?.name ?? '?', subtitle: `${fmtNum(st.top)} – ${fmtNum(st.base)} m · ép. ${fmtNum(st.base - st.top)} m`, color: l?.color ?? '#ccc', groups: sum.groups, cross: sum.cross }
+      })
+    }
+    const list = scope.startsWith('grp:') ? project.sondages.filter((s) => s.grp === scope.slice(4)) : project.sondages
+    return globalSummary(project, list).map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m`, color: g.color, groups: g.groups, cross: g.cross }))
+  }, [project, scope])
+
+  const ql = q.trim().toLowerCase()
+  const shown = blocks.map((b) => ({ ...b, groups: b.groups.map((g) => ({ ...g, params: g.params.filter((p) => !ql || (g.label + ' ' + p.P.l).toLowerCase().includes(ql)) })).filter((g) => g.params.length) })).filter((b) => b.groups.length)
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
+      <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur l’ensemble du projet, un groupe ou un sondage."
+        actions={<>
+          <Button variant="outline" size="sm" onClick={() => { exportXlsx(project); toast.success('Classeur Excel exporté') }}><FileSpreadsheet /> Excel</Button>
+          <Button variant="outline" size="sm" onClick={() => { const n = exportSynthCsv(project); toast.success(`Synthèse exportée (${n} lignes)`) }}><Download /> CSV</Button>
+        </>} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={scope} onValueChange={(v) => set({ synthScope: v })}>
+          <SelectTrigger className="h-9 w-64" aria-label="Portée de la synthèse"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tout le projet</SelectItem>
+            {groups.length > 0 && <SelectGroup><SelectLabel>Groupes</SelectLabel>{groups.map((g) => <SelectItem key={g} value={'grp:' + g}>{g}</SelectItem>)}</SelectGroup>}
+            <SelectGroup><SelectLabel>Sondages (par strate)</SelectLabel>{project.sondages.map((s) => <SelectItem key={s.id} value={'sd:' + s.id}>{s.name}</SelectItem>)}</SelectGroup>
+          </SelectContent>
+        </Select>
+        <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      </div>
+
+      {!shown.length ? (
+        <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />
+      ) : (
+        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} b={b} defaultOpen={i < 2 || shown.length === 1} />)}</div>
+      )}
+    </div>
+  )
+}
+
+function LayerBlock({ b, defaultOpen }: { b: Block; defaultOpen: boolean }) {
+  const [open, setOpen] = React.useState(defaultOpen)
+  const nParams = b.groups.reduce((n, g) => n + g.params.length, 0)
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <Card className="overflow-hidden">
+        <CollapsibleTrigger className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-accent/40">
+          <span className="h-9 w-1.5 rounded-full" style={{ background: b.color }} />
+          <span className="min-w-0 flex-1"><span className="block font-semibold">{b.title}</span><span className="block text-xs text-muted-foreground">{b.subtitle}</span></span>
+          <Badge variant="secondary">{b.groups.length} essai(s) · {nParams} paramètre(s)</Badge>
+          <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="space-y-5 border-t p-4 pt-3">
+            {b.groups.map((g) => (
+              <div key={g.key}>
+                <div className="mb-1.5 flex items-center gap-2 text-sm font-medium"><Swatch color={b.color} />{g.label}<span className="text-xs font-normal text-muted-foreground">{g.nRows} mesure(s)</span></div>
+                <div className="overflow-hidden rounded-lg border">
+                  <Table>
+                    <TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40">
+                      <TableHead>Paramètre</TableHead><TableHead className="text-right">n</TableHead><TableHead className="text-right">Moyenne</TableHead><TableHead className="text-right">σ</TableHead>
+                      <TableHead className="text-right">Min</TableHead><TableHead className="text-right">Max</TableHead><TableHead className="hidden text-right md:table-cell">Harm.</TableHead><TableHead className="hidden text-right md:table-cell">Géom.</TableHead><TableHead className="hidden w-36 lg:table-cell">Étendue</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {g.params.map((p) => (
+                        <TableRow key={p.id}>
+                          <TableCell className="py-1"><span className="font-medium">{p.P.l}</span> {p.P.u && <span className="text-xs text-muted-foreground">{p.P.u}</span>}</TableCell>
+                          <TableCell className="num py-1 text-right">{p.s.n}</TableCell>
+                          <TableCell className="num py-1 text-right font-semibold">{fmtP(p.s.mean, p.P)}</TableCell>
+                          <TableCell className="num py-1 text-right text-muted-foreground">{fmtP(p.s.std, p.P)}</TableCell>
+                          <TableCell className="num py-1 text-right">{fmtP(p.s.min, p.P)}</TableCell>
+                          <TableCell className="num py-1 text-right">{fmtP(p.s.max, p.P)}</TableCell>
+                          <TableCell className="num hidden py-1 text-right text-muted-foreground md:table-cell">{fmtP(p.s.harm, p.P)}</TableCell>
+                          <TableCell className="num hidden py-1 text-right text-muted-foreground md:table-cell">{fmtP(p.s.geo, p.P)}</TableCell>
+                          <TableCell className="hidden py-1 lg:table-cell"><RangeBar min={p.s.min} max={p.s.max} mean={p.s.mean} color={b.color} /></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ))}
+            {b.cross.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-sm"><span className="text-xs font-medium text-muted-foreground">Rapports de moyennes :</span>
+                {b.cross.map((c) => <Badge key={c.label} variant="outline" className="gap-1.5 font-normal" title={`n = ${c.n1} / ${c.n2}`}>{c.label} <b className="num">{fmtNum(c.v, 1)}</b></Badge>)}</div>
+            )}
+          </div>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
+  )
+}
+
+function RangeBar({ min, max, mean, color }: { min: number; max: number; mean: number; color: string }) {
+  const span = max - min
+  const pos = span > 0 ? ((mean - min) / span) * 100 : 50
+  return (
+    <div className="relative h-2 rounded-full bg-muted" title={`${fmtNum(min)} → ${fmtNum(max)}`}>
+      <div className="absolute inset-y-0 left-0 right-0 rounded-full opacity-40" style={{ background: color }} />
+      <div className="absolute -top-0.5 h-3 w-0.5 rounded bg-foreground" style={{ left: `${pos}%` }} />
+    </div>
+  )
+}

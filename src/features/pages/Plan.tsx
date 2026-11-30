@@ -1,0 +1,146 @@
+import * as React from 'react'
+import { LocateFixed, MapPin, ZoomIn, ZoomOut } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Switch } from '@/components/ui/switch'
+import { EmptyState, PageHeader } from '@/components/common'
+import { MiniLog } from '@/components/MiniLog'
+import { groupColor, groupsOf, countRows, depthMax } from '@/core/calc'
+import { ok } from '@/core/geocore'
+import { useVisible } from '@/lib/useVisible'
+import { actions, useProject } from '@/store/project'
+import { useUI } from '@/store/ui'
+import { fmtNum } from '@/lib/utils'
+import type { Project, Sondage } from '@/core/types'
+
+/** Position d'un sondage (m) ; implantation automatique en grille si non renseignée */
+export const posOf = (p: Project, sd: Sondage) => {
+  // grille automatique : un ouvrage par rangée, sondages côte à côte ; les sondages sans groupe à la suite
+  const grps = groupsOf(p)
+  const gi = sd.grp ? grps.indexOf(sd.grp) : grps.length
+  const k = p.sondages.filter((s) => (s.grp ? grps.indexOf(s.grp) : grps.length) === gi).indexOf(sd)
+  return { x: ok(sd.x) ? sd.x : (k % 6) * 25, y: ok(sd.y) ? sd.y : gi * 30 + Math.floor(k / 6) * 20, auto: !(ok(sd.x) && ok(sd.y)) }
+}
+
+export function PlanPage() {
+  const { project, list, active } = useVisible()
+  const { planLabels, set, setPage } = useUI()
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
+  const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean } | null>(null)
+  const W = 900, H = 560, PAD = 60
+
+  const pts = list.map((s) => ({ s, ...posOf(project, s) }))
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y)
+  const x0 = Math.min(...xs, 0), x1 = Math.max(...xs, 1), y0 = Math.min(...ys, 0), y1 = Math.max(...ys, 1)
+  const sc = Math.min((W - PAD * 2) / Math.max(1, x1 - x0), (H - PAD * 2) / Math.max(1, y1 - y0))
+  const base = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PAD * 2 - (y1 - y0) * sc) / 2 }
+  const X = (x: number) => (base.ox + x * base.sc) * view.k + view.x
+  const Y = (y: number) => (base.oy - y * base.sc) * view.k + view.y
+  const inv = (px: number, py: number) => ({ x: ((px - view.x) / view.k - base.ox) / base.sc, y: (base.oy - (py - view.y) / view.k) / base.sc })
+  const toSvg = (e: React.PointerEvent | React.WheelEvent) => { const r = svgRef.current!.getBoundingClientRect(); return { px: ((e.clientX - r.left) / r.width) * W, py: ((e.clientY - r.top) / r.height) * H } }
+
+  const onWheel = (e: React.WheelEvent) => {
+    const { px, py } = toSvg(e)
+    const f = e.deltaY < 0 ? 1.15 : 1 / 1.15
+    setView((v) => { const k = Math.max(0.3, Math.min(8, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
+  }
+  const onDown = (e: React.PointerEvent, id?: string) => {
+    e.stopPropagation()
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+    const { px, py } = toSvg(e)
+    if (id) { useProject.getState().setActive(id); const s = project.sondages.find((x) => x.id === id)!; const p = posOf(project, s); drag.current = { id, sx: px, sy: py, ox: p.x, oy: p.y } }
+    else drag.current = { sx: px, sy: py, ox: view.x, oy: view.y, pan: true }
+  }
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    const { px, py } = toSvg(e)
+    if (d.pan) setView((v) => ({ ...v, x: d.ox + (px - d.sx), y: d.oy + (py - d.sy) }))
+    else if (d.id && Math.hypot(px - d.sx, py - d.sy) > 3) {
+      const g = inv(px, py)
+      const st = e.shiftKey ? 0.1 : 1
+      actions.updateSondage(d.id, { x: Math.round(g.x / st) * st, y: Math.round(g.y / st) * st }, 'plan-' + d.id)
+    }
+  }
+  const onUp = () => { drag.current = null }
+
+  if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<MapPin />} title="Aucun sondage à placer" description="Ajoutez des sondages (page Sondages & strates) pour les voir sur le plan." /></div>
+
+  const gridStep = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((s) => s * base.sc * view.k >= 60) ?? 1000
+  const gx: number[] = [], gy: number[] = []
+  const wmin = inv(0, H), wmax = inv(W, 0)
+  for (let v = Math.ceil(wmin.x / gridStep) * gridStep; v <= wmax.x; v += gridStep) gx.push(v)
+  for (let v = Math.ceil(wmin.y / gridStep) * gridStep; v <= wmax.y; v += gridStep) gy.push(v)
+
+  const groups = groupsOf(project)
+  const hulls = groups.map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
+      <PageHeader title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <Card className="relative overflow-hidden">
+          <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(8, v.k * 1.3) }))}><ZoomIn /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.3) }))}><ZoomOut /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Ajuster" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
+            <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
+          </div>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
+            {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
+            {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
+            {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
+            {gy.map((v) => <text key={'ty' + v} x={4} y={Y(v) - 3} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
+            {hulls.map(({ g, hull }) => <polygon key={g} points={hull.map((p) => p.join(',')).join(' ')} fill={groupColor(project, g)} fillOpacity={0.08} stroke={groupColor(project, g)} strokeOpacity={0.5} strokeDasharray="5 3" strokeLinejoin="round" />)}
+            {pts.map((p) => {
+              const isA = p.s.id === active?.id
+              const col = groupColor(project, p.s.grp)
+              return (
+                <g key={p.s.id} transform={`translate(${X(p.x)},${Y(p.y)})`} onPointerDown={(e) => onDown(e, p.s.id)} onDoubleClick={() => setPage('coupe')} style={{ cursor: 'move' }}>
+                  {isA && <circle r={13} fill={col} fillOpacity={0.18} stroke={col} />}
+                  <circle r={6.5} fill={col} stroke="hsl(var(--background))" strokeWidth={2} />
+                  {p.auto && <circle r={9} fill="none" stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" />}
+                  {planLabels && <text y={-12} textAnchor="middle" fontSize={11} fontWeight={isA ? 700 : 500} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{p.s.name}</text>}
+                </g>
+              )
+            })}
+            <g transform={`translate(${W - 40},${H - 50})`}><circle r={18} fill="hsl(var(--card))" stroke="hsl(var(--border))" /><path d="M0 -13 L5 4 L0 0 L-5 4 Z" fill="hsl(var(--foreground))" /><text y={14} textAnchor="middle" fontSize={9} fontWeight={700} fill="hsl(var(--foreground))">N</text></g>
+            <g transform={`translate(16,${H - 22})`}><line x2={gridStep * base.sc * view.k} stroke="hsl(var(--foreground))" strokeWidth={2} /><text y={-5} fontSize={10} fill="hsl(var(--foreground))">{gridStep} m</text></g>
+          </svg>
+        </Card>
+        <div className="space-y-3">
+          {active ? (
+            <Card><CardContent className="p-4">
+              <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{active.name}</div><div className="text-xs text-muted-foreground">{active.grp ?? 'sans groupe'}</div></div>
+                <Button size="sm" variant="outline" onClick={() => setPage('sondages')}>Ouvrir</Button></div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+                <dt className="text-muted-foreground">X / Y</dt><dd className="num text-right">{fmtNum(posOf(project, active).x, 1)} / {fmtNum(posOf(project, active).y, 1)}</dd>
+                <dt className="text-muted-foreground">Cote de tête</dt><dd className="num text-right">{ok(active.zt) ? fmtNum(active.zt) + ' m' : '—'}</dd>
+                <dt className="text-muted-foreground">Nappe</dt><dd className="num text-right">{ok(active.nappe) ? fmtNum(active.nappe) + ' m/TN' : '—'}</dd>
+                <dt className="text-muted-foreground">Profondeur</dt><dd className="num text-right">{fmtNum(depthMax(active), 1)} m</dd>
+                <dt className="text-muted-foreground">Mesures</dt><dd className="num text-right">{countRows(active)}</dd>
+              </dl>
+              <div className="mt-3 flex justify-center rounded-lg bg-muted/30 py-2"><MiniLog sd={active} layers={project.layers} height={220} /></div>
+            </CardContent></Card>
+          ) : null}
+          {groups.length > 0 && (
+            <Card><CardContent className="space-y-1.5 p-4"><div className="text-xs font-medium text-muted-foreground">Groupes</div>
+              {groups.map((g) => <div key={g} className="flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ background: groupColor(project, g) }} />{g}<span className="ml-auto text-xs text-muted-foreground">{project.sondages.filter((s) => s.grp === g).length}</span></div>)}
+              <div className="pt-1 text-[11px] text-muted-foreground">○ pointillé = position automatique</div></CardContent></Card>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function convexHull(points: [number, number][]): [number, number][] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (p.length < 3) return p
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lo: [number, number][] = [], up: [number, number][] = []
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q) }
+  for (const q of [...p].reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q) }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)]
+}

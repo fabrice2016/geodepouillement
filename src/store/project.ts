@@ -1,0 +1,327 @@
+import { create } from 'zustand'
+import { produce, type Draft } from 'immer'
+import { TEST } from '@/core/catalog'
+import { ok, uid } from '@/core/geocore'
+import { blankProject, normalizeProject } from '@/core/normalize'
+import type { Layer, Project, Row, Sondage } from '@/core/types'
+
+const KEY = 'geodep-v2'
+export const MIN_THICK = 0.05
+export type SaveState = 'idle' | 'local' | 'exported' | 'error'
+
+interface ProjectStore {
+  project: Project
+  past: Project[]
+  future: Project[]
+  save: SaveState
+  lastExport: string
+  rev: number
+  /** Modifie le projet (historique annuler/rétablir inclus) */
+  edit: (fn: (d: Draft<Project>) => void, opts?: { merge?: string }) => void
+  /** Remplace tout le projet (chargement, import) */
+  load: (p: Project, opts?: { keepHistory?: boolean }) => void
+  undo: () => void
+  redo: () => void
+  markExported: () => void
+  setActive: (id: string | null) => void
+}
+
+let lastMergeKey = ''
+let lastMergeAt = 0
+
+const persist = (get: () => ProjectStore, set: (p: Partial<ProjectStore>) => void) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(get().project))
+    set({ save: 'local' })
+  } catch {
+    set({ save: 'error' })
+  }
+}
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function initial(): Project {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) {
+      const p = normalizeProject(JSON.parse(raw))
+      if (p) return p
+    }
+  } catch { /* stockage indisponible : projet vierge */ }
+  return blankProject()
+}
+
+export const useProject = create<ProjectStore>((set, get) => ({
+  project: initial(),
+  past: [],
+  future: [],
+  save: 'idle',
+  lastExport: '',
+  rev: 0,
+  edit: (fn, opts) => {
+    const cur = get().project
+    const next = produce(cur, fn)
+    if (next === cur) return
+    const now = Date.now()
+    const merge = !!opts?.merge && opts.merge === lastMergeKey && now - lastMergeAt < 1500
+    lastMergeKey = opts?.merge ?? ''
+    lastMergeAt = now
+    const past = merge ? get().past : [...get().past, cur].slice(-60)
+    set({ project: next, past, future: [], rev: get().rev + 1 })
+    clearTimeout(timer)
+    timer = setTimeout(() => persist(get, set), 300)
+  },
+  load: (p, opts) => {
+    set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev: get().rev + 1 })
+    clearTimeout(timer)
+    persist(get, set)
+  },
+  undo: () => {
+    const { past, project, future } = get()
+    if (!past.length) return
+    set({ project: past[past.length - 1], past: past.slice(0, -1), future: [project, ...future].slice(0, 60), rev: get().rev + 1 })
+    lastMergeKey = ''
+    clearTimeout(timer); timer = setTimeout(() => persist(get, set), 300)
+  },
+  redo: () => {
+    const { past, project, future } = get()
+    if (!future.length) return
+    set({ project: future[0], past: [...past, project], future: future.slice(1), rev: get().rev + 1 })
+    lastMergeKey = ''
+    clearTimeout(timer); timer = setTimeout(() => persist(get, set), 300)
+  },
+  markExported: () => set({ save: 'exported', lastExport: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }),
+  setActive: (id) => set((s) => ({ project: { ...s.project, activeId: id } })),
+}))
+
+/* ---------- Sélecteurs et actions métier ---------- */
+export const activeSondage = (p: Project): Sondage | undefined => p.sondages.find((s) => s.id === p.activeId) ?? p.sondages[0]
+
+export const actions = {
+  addSondage(name?: string, grp?: string) {
+    const id = uid('S')
+    useProject.getState().edit((d) => {
+      const n = d.sondages.length + 1
+      const layer = d.layers[0]
+      d.sondages.push({ id, name: name || `SP${String(n).padStart(2, '0')}`, grp, strata: layer ? [{ id: uid('T'), layerId: layer.id, top: 0, base: 5 }] : [], data: {} })
+      d.activeId = id
+    })
+    return id
+  },
+  duplicateSondage(id: string) {
+    const nid = uid('S')
+    useProject.getState().edit((d) => {
+      const i = d.sondages.findIndex((s) => s.id === id)
+      if (i < 0) return
+      const src = d.sondages[i]
+      d.sondages.splice(i + 1, 0, { ...JSON.parse(JSON.stringify({ ...src, data: {} })), id: nid, name: src.name + '-bis', strata: src.strata.map((t) => ({ ...t, id: uid('T') })), data: {} })
+      d.activeId = nid
+    })
+    return nid
+  },
+  deleteSondages(ids: string[]) {
+    useProject.getState().edit((d) => {
+      d.sondages = d.sondages.filter((s) => !ids.includes(s.id))
+      if (!d.sondages.some((s) => s.id === d.activeId)) d.activeId = d.sondages[0]?.id ?? null
+    })
+  },
+  updateSondage(id: string, patch: Partial<Omit<Sondage, 'id' | 'strata' | 'data'>>, merge?: string) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === id)
+      if (!s) return
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) delete (s as any)[k]
+        else (s as any)[k] = v
+      }
+    }, { merge })
+  },
+  renameGroup(from: string, to: string) {
+    useProject.getState().edit((d) => {
+      d.sondages.forEach((s) => { if (s.grp === from) s.grp = to.trim() || undefined })
+      if (d.gprof[from]) { d.gprof[to] = d.gprof[from]; delete d.gprof[from] }
+      if (d.gniv[from] !== undefined) { d.gniv[to] = d.gniv[from]; delete d.gniv[from] }
+    })
+  },
+  /* ----- strates ----- */
+  addStratum(sdId: string, layerId?: string) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (!s) return
+      const last = s.strata.reduce((m, t) => Math.max(m, t.base), 0)
+      s.strata.push({ id: uid('T'), layerId: layerId ?? d.layers[0]?.id ?? '', top: last, base: last + 2 })
+    })
+  },
+  updateStratum(sdId: string, tId: string, patch: { layerId?: string; top?: number; base?: number }, linked = true) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      const t = s?.strata.find((x) => x.id === tId)
+      if (!s || !t) return
+      if (patch.layerId) t.layerId = patch.layerId
+      const E = 1e-6
+      if (patch.top !== undefined && ok(patch.top)) {
+        const old = t.top
+        t.top = patch.top
+        if (linked) s.strata.forEach((o) => { if (o !== t && Math.abs(o.base - old) < E) o.base = patch.top! })
+      }
+      if (patch.base !== undefined && ok(patch.base)) {
+        const old = t.base
+        t.base = patch.base
+        if (linked) s.strata.forEach((o) => { if (o !== t && Math.abs(o.top - old) < E) o.top = patch.base! })
+      }
+    }, { merge: `strat-${tId}` })
+  },
+  deleteStratum(sdId: string, tId: string) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (s) s.strata = s.strata.filter((t) => t.id !== tId)
+    })
+  },
+  /** Déplace la limite entre la strate i et la suivante (tri par toit) */
+  moveBoundary(sdId: string, upperId: string, lowerId: string | null, z: number) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      const up = s?.strata.find((t) => t.id === upperId)
+      if (!s || !up) return
+      const lo = lowerId ? s.strata.find((t) => t.id === lowerId) : undefined
+      const min = up.top + MIN_THICK
+      const max = lo ? lo.base - MIN_THICK : Infinity
+      const v = Math.max(min, Math.min(max, z))
+      up.base = v
+      if (lo) lo.top = v
+    }, { merge: `bound-${upperId}` })
+  },
+  /** Déplace plusieurs limites d'un coup (liaison multi-sondages) : une seule entrée d'historique */
+  moveBoundaries(items: { sdId: string; upperId: string; lowerId: string | null; z: number }[], key: string) {
+    useProject.getState().edit((d) => {
+      for (const it of items) {
+        const s = d.sondages.find((x) => x.id === it.sdId)
+        const up = s?.strata.find((t) => t.id === it.upperId)
+        if (!s || !up) continue
+        const lo = it.lowerId ? s.strata.find((t) => t.id === it.lowerId) : undefined
+        const v = Math.max(up.top + MIN_THICK, Math.min(lo ? lo.base - MIN_THICK : Infinity, it.z))
+        up.base = v
+        if (lo) lo.top = v
+      }
+    }, { merge: key })
+  },
+  splitStratum(sdId: string, tId: string, z: number) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      const t = s?.strata.find((x) => x.id === tId)
+      if (!s || !t || z <= t.top + MIN_THICK || z >= t.base - MIN_THICK) return
+      const base = t.base
+      t.base = z
+      s.strata.push({ id: uid('T'), layerId: t.layerId, top: z, base })
+      s.strata.sort((a, b) => a.top - b.top)
+    })
+  },
+  mergeWithNext(sdId: string, tId: string) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (!s) return
+      const st = [...s.strata].sort((a, b) => a.top - b.top)
+      const i = st.findIndex((t) => t.id === tId)
+      if (i < 0 || i >= st.length - 1) return
+      const keep = s.strata.find((t) => t.id === st[i].id)!
+      keep.base = st[i + 1].base
+      s.strata = s.strata.filter((t) => t.id !== st[i + 1].id)
+    })
+  },
+  copyStrataToAll(sdId: string) {
+    useProject.getState().edit((d) => {
+      const src = d.sondages.find((x) => x.id === sdId)
+      if (!src) return
+      d.sondages.forEach((s) => { if (s !== src) s.strata = src.strata.map((t) => ({ ...t, id: uid('T') })) })
+    })
+  },
+  /* ----- couches ----- */
+  addLayer(prof?: string) {
+    const id = uid('L')
+    useProject.getState().edit((d) => {
+      const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3']
+      d.layers.push({ id, name: `Couche ${d.layers.length + 1}`, color: cols[d.layers.length % cols.length], prof: prof ?? d.profiles[0].id })
+    })
+    return id
+  },
+  updateLayer(id: string, patch: Partial<Layer>) {
+    useProject.getState().edit((d) => {
+      const l = d.layers.find((x) => x.id === id)
+      if (!l) return
+      for (const [k, v] of Object.entries(patch)) {
+        if ((v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) && (k === 'gam' || k === 'k0')) delete (l as any)[k]
+        else (l as any)[k] = v
+      }
+    }, { merge: `layer-${id}` })
+  },
+  deleteLayer(id: string) {
+    useProject.getState().edit((d) => {
+      d.layers = d.layers.filter((l) => l.id !== id)
+      d.sondages.forEach((s) => { s.strata = s.strata.filter((t) => t.layerId !== id) })
+    })
+  },
+  setPar(patch: Partial<Project['par']>) {
+    useProject.getState().edit((d) => {
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) delete (d.par as any)[k]
+        else (d.par as any)[k] = v
+      }
+    }, { merge: 'par' })
+  },
+  setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
+  setNgf(v: boolean) { useProject.getState().edit((d) => { d.ngf = v }) },
+  /* ----- mesures ----- */
+  addRow(sdId: string, test: string, row?: Partial<Row>) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (!s) return
+      const rows = (s.data[test] ||= [])
+      const z = row?.z ?? (rows.length ? rows[rows.length - 1].z + 1 : 1)
+      const r: Row = { z } as Row
+      TEST[test].cols.forEach((c) => { r[c.k] = (row?.[c.k] as number | null) ?? null })
+      rows.push(r)
+      rows.sort((a, b) => a.z - b.z)
+    })
+  },
+  updateRow(sdId: string, test: string, index: number, key: string, value: number | null) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      const r = s?.data[test]?.[index]
+      if (r) (r as any)[key] = value
+    }, { merge: `row-${sdId}-${test}-${index}-${key}` })
+  },
+  sortRows(sdId: string, test: string) {
+    useProject.getState().edit((d) => { d.sondages.find((x) => x.id === sdId)?.data[test]?.sort((a, b) => a.z - b.z) })
+  },
+  deleteRows(sdId: string, test: string, indices: number[]) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (!s?.data[test]) return
+      const set = new Set(indices)
+      s.data[test] = s.data[test].filter((_, i) => !set.has(i))
+      if (!s.data[test].length) delete s.data[test]
+    })
+  },
+  /** Ajoute (ou remplace) des mesures dans plusieurs sondages ; crée les sondages inconnus si demandé */
+  importRows(items: { sondage: string; test: string; row: Record<string, number | null> }[], opts: { replace: boolean; create: boolean }) {
+    let created = 0, added = 0
+    useProject.getState().edit((d) => {
+      const cleared = new Set<string>()
+      for (const it of items) {
+        let s = d.sondages.find((x) => x.name.trim().toLowerCase() === it.sondage.trim().toLowerCase())
+        if (!s) {
+          if (!opts.create) continue
+          s = { id: uid('S'), name: it.sondage.trim(), strata: [], data: {} } as Sondage
+          d.sondages.push(s)
+          created++
+        }
+        const ck = s.id + '|' + it.test
+        if (opts.replace && !cleared.has(ck)) { s.data[it.test] = []; cleared.add(ck) }
+        const rows = (s.data[it.test] ||= [])
+        rows.push(it.row as Row)
+        added++
+      }
+      d.sondages.forEach((s) => Object.values(s.data).forEach((rows) => rows.sort((a, b) => a.z - b.z)))
+      if (!d.activeId && d.sondages.length) d.activeId = d.sondages[0].id
+    })
+    return { created, added }
+  },
+}

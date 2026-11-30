@@ -1,0 +1,73 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 71% 4%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 71% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 71% 4%;
+    --primary: 221 83% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 30% 12%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 40%;
+    --accent: 220 14% 95%;
+    --accent-foreground: 220 30% 12%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 32%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 90% 40%;
+    --warning-foreground: 0 0% 100%;
+    --border: 220 13% 91%;
+    --input: 220 13% 88%;
+    --ring: 221 83% 45%;
+    --radius: 0.6rem;
+    --sidebar: 220 20% 98%;
+    --sidebar-border: 220 13% 91%;
+  }
+  .dark {
+    --background: 224 30% 7%;
+    --foreground: 210 20% 96%;
+    --card: 224 28% 9.5%;
+    --card-foreground: 210 20% 96%;
+    --popover: 224 28% 9.5%;
+    --popover-foreground: 210 20% 96%;
+    --primary: 217 91% 62%;
+    --primary-foreground: 224 40% 8%;
+    --secondary: 223 20% 15%;
+    --secondary-foreground: 210 20% 96%;
+    --muted: 223 20% 15%;
+    --muted-foreground: 217 12% 66%;
+    --accent: 223 20% 16%;
+    --accent-foreground: 210 20% 96%;
+    --destructive: 0 70% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 45%;
+    --success-foreground: 224 40% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 224 40% 8%;
+    --border: 223 18% 17%;
+    --input: 223 18% 22%;
+    --ring: 217 91% 62%;
+    --sidebar: 224 30% 8%;
+    --sidebar-border: 223 18% 15%;
+  }
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: 'cv11', 'ss01'; }
+  input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type='number'] { -moz-appearance: textfield; }
+  ::selection { background: hsl(var(--primary) / 0.2); }
+}
+@layer components {
+  .num { @apply font-mono tabular-nums; font-size: 0.8125rem; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }
+}

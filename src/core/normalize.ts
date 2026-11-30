@@ -1,0 +1,93 @@
+import { DATA_KEYS, TEST } from './catalog'
+import { ok, uid } from './geocore'
+import { normalizeDep } from './raw/api'
+import type { Layer, Project, Row, Sondage } from './types'
+
+const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v))
+
+export function cleanRow(k: string, r: Record<string, unknown>, cols: string[]): Row {
+  const o: Record<string, number | null> = {}
+  for (const key of ['z', ...cols]) o[key] = num(r?.[key])
+  void k
+  return o as Row
+}
+
+export const blankProject = (): Project => ({
+  name: 'Nouveau projet', profiles: [{ id: 'P0', name: 'Profil général' }], layers: [], sondages: [], activeId: null,
+  ngf: false, crs: 'local', geo: {}, par: {}, gprof: {}, gniv: {},
+})
+
+/** Valide et nettoie un projet importé (format de l'application d'origine ou format courant). Retourne null si invalide. */
+export function normalizeProject(s: any): Project | null {
+  const colsOf = (k: string) => TEST[k].cols.map((c) => c.k)
+  if (!s || !Array.isArray(s.sondages)) return null
+  const pf = (Array.isArray(s.profiles) ? s.profiles : [])
+    .filter((q: any) => q && typeof q === 'object')
+    .map((q: any) => ({ id: String(q.id || uid('P')), name: String(q.name || 'Profil').slice(0, 60) }))
+  if (!pf.length) pf.push({ id: 'P0', name: 'Profil général' })
+
+  const layers: Layer[] = (Array.isArray(s.layers) ? s.layers : []).map((l: any) => ({
+    id: l.id || uid('L'),
+    name: String(l.name || 'Couche'),
+    color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#cccccc',
+    prof: pf.some((q: any) => q.id === l.prof) ? l.prof : pf[0].id,
+    ...(num(l.gam) !== null && +l.gam >= 5 && +l.gam <= 30 ? { gam: +l.gam } : {}),
+    ...(num(l.k0) !== null && +l.k0 > 0 && +l.k0 <= 3 ? { k0: +l.k0 } : {}),
+  }))
+  if (!layers.length && s.sondages.length) layers.push({ id: uid('L'), name: 'Couche 1', color: '#d8c36a', prof: pf[0].id })
+
+  const sondages: Sondage[] = s.sondages.map((sd: any) => {
+    const strata = (Array.isArray(sd.strata) ? sd.strata : []).map((t: any) => ({
+      id: t.id || uid('T'),
+      layerId: layers.some((l) => l.id === t.layerId) ? t.layerId : layers[0].id,
+      top: ok(+t.top) ? +t.top : 0,
+      base: ok(+t.base) ? +t.base : 0,
+    }))
+    const data: Record<string, Row[]> = {}
+    const src = sd.data && typeof sd.data === 'object' && !Array.isArray(sd.data) ? sd.data : sd
+    for (const k of DATA_KEYS) {
+      const rows = (Array.isArray(src[k]) ? src[k] : []).map((r: any) => cleanRow(k, r, colsOf(k))).filter((r: Row) => ok(r.z))
+      rows.sort((a: Row, b: Row) => a.z - b.z)
+      if (rows.length) data[k] = rows
+    }
+    const o: Sondage = { id: sd.id || uid('S'), name: String(sd.name || 'SP'), strata, data }
+    for (const k of ['x', 'y', 'zt', 'nappe', 'px', 'py'] as const) if (sd[k] !== null && sd[k] !== undefined && sd[k] !== '' && ok(+sd[k])) o[k] = +sd[k]
+    if (sd.grp != null && String(sd.grp).trim()) o.grp = String(sd.grp).trim()
+    if (sd.nappeDate) o.nappeDate = String(sd.nappeDate)
+    return o
+  })
+
+  const par: Project['par'] = {}
+  if (s.par && typeof s.par === 'object') {
+    ;(['gw', 'k0', 'a', 'er', 'nkt', 'M', 'H', 'A', 'Mp', 'gam'] as const).forEach((k) => {
+      const v = +s.par[k]
+      if (s.par[k] !== null && s.par[k] !== '' && Number.isFinite(v) && v > 0) par[k] = v
+    })
+    if (s.par.p0auto) par.p0auto = true
+  }
+  const gniv: Record<string, number> = {}
+  if (s.gniv && typeof s.gniv === 'object') Object.keys(s.gniv).forEach((g) => { if (s.gniv[g] !== null && s.gniv[g] !== '' && Number.isFinite(+s.gniv[g])) gniv[g] = +s.gniv[g] })
+  const gprof: Record<string, string> = {}
+  if (s.gprof && typeof s.gprof === 'object') Object.keys(s.gprof).forEach((g) => { if (pf.some((q: any) => q.id === s.gprof[g])) gprof[g] = s.gprof[g] })
+
+  const geo: Record<string, number> = {}
+  if (s.geo && typeof s.geo === 'object') ['lat', 'lon', 'az'].forEach((k) => { if (s.geo[k] !== null && s.geo[k] !== '' && Number.isFinite(+s.geo[k])) geo[k] = +s.geo[k] })
+
+  const activeId = sondages.some((x) => x.id === s.activeId) ? s.activeId : sondages[0]?.id ?? null
+  const proj: Project = {
+    name: String(s.name || 'Projet'), profiles: pf, layers, sondages, activeId, ngf: !!s.ngf,
+    crs: typeof s.crs === 'string' ? s.crs : 'local', geo, par, gprof, gniv,
+  }
+  if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
+  return proj
+}
+
+/** Export au format de l'application d'origine (réimportable) : essais à plat sur le sondage */
+export function toLegacyJson(p: Project) {
+  return {
+    app: 'GéoDépouillement', version: 2, name: p.name, profiles: p.profiles, layers: p.layers,
+    sondages: p.sondages.map(({ data, ...sd }) => ({ ...sd, ...data })),
+    activeId: p.activeId, ngf: p.ngf, crs: p.crs, geo: p.geo, par: p.par, gprof: p.gprof, gniv: p.gniv, fv: 2,
+    ...(p.depouillement ? { depouillement: p.depouillement } : {}),
+  }
+}

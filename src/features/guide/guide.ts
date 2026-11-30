@@ -1,0 +1,122 @@
+import { CAT, computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/raw/api'
+import { layerAt, mean, ok } from '@/core/geocore'
+import type { Project, Sondage } from '@/core/types'
+
+const G = engine.GEO
+export const GD_FAM: Record<string, string> = G.GD_FAM
+export const GD_GRID: Record<string, any> = G.GD_GRID
+export const gdFam: (name: string, dflt?: string) => string | null = G.gdFam
+export const gdCls: (g: any, v: number) => string | null = G.gdCls
+
+export const gdRf = (rf: number | null) => (!ok(rf) ? null : rf < 1 ? 'sables propres' : rf < 2 ? 'sables limoneux' : rf < 4 ? 'limons' : rf < 8 ? 'argiles' : 'sols organiques / tourbes')
+export const gdEmPl = (r: number | null) => (!ok(r) ? null : r < 8 ? 'inférieur à la plage normalement consolidée (8 à 15)' : r <= 15 ? 'normalement consolidé (8 à 15)' : 'surconsolidé ou altéré (> 15)')
+
+export const GD_VARS: Record<string, { l: string; u: string }> = { pl: { l: 'p*LM', u: 'MPa' }, qc: { l: 'qc (CPT)', u: 'MPa' }, qd: { l: 'qd (DP)', u: 'MPa' }, N: { l: 'NSPT', u: 'coups' }, EM: { l: 'EM', u: 'MPa' } }
+export const GD_CAT: Record<string, string> = { coh: 'Argiles / limons (sols cohérents)', limon: 'Limons', gran: 'Sables / graves (sols granulaires)', craie: 'Craie', marne: 'Marnes', rem: 'Remblais' }
+type K = Record<string, [number, number]>
+const GD_REL: { A: string; B: string; k: K; note?: Record<string, string>; multi?: Record<string, [string, number, number][]> }[] = [
+  { A: 'qc', B: 'pl', k: { coh: [2.5, 3.5], limon: [3, 4], gran: [5, 8], craie: [3, 5] }, note: { gran: "jusqu'à 10 dans les sables denses" } },
+  { A: 'qd', B: 'pl', k: { coh: [2.5, 4], gran: [5, 8], rem: [3, 6] } },
+  { A: 'N', B: 'pl', k: { coh: [15, 20], gran: [15, 25], marne: [12, 12] } },
+  { A: 'EM', B: 'N', k: { coh: [0.8, 1.2], gran: [0.7, 1.0] } },
+  { A: 'qd', B: 'N', k: { coh: [0.3, 0.4], gran: [0.4, 0.5] } },
+  { A: 'qc', B: 'N', k: { coh: [0.15, 0.25] }, multi: { gran: [['sables fins', 0.35, 0.45], ['sables grossiers', 0.5, 0.6]] } },
+]
+export interface Corr { to: string; lo: number; hi: number; nt: string; rel: string }
+const f2 = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+export function gdCorr(src: string, val: number, cat: string): Corr[] {
+  const out: Corr[] = []
+  const keys = cat === 'limon' ? ['limon', 'coh'] : [cat]
+  GD_REL.forEach((r) => {
+    let m: [[number, number], string] | null = null
+    for (const c of keys) if (r.k[c]) { m = [r.k[c], c]; break }
+    const lines: [number, number, string][] = m ? [[m[0][0], m[0][1], r.note?.[m[1]] || '']] : r.multi?.[cat] ? r.multi[cat].map((x) => [x[1], x[2], x[0]] as [number, number, string]) : []
+    lines.forEach(([lo, hi, nt]) => {
+      const rel = `${GD_VARS[r.A].l} / ${GD_VARS[r.B].l} ≈ ${f2(lo)}${hi !== lo ? ' à ' + f2(hi) : ''}`
+      if (src === r.B) out.push({ to: r.A, lo: val * lo, hi: val * hi, nt, rel })
+      else if (src === r.A && lo > 0) out.push({ to: r.B, lo: val / hi, hi: val / lo, nt, rel })
+    })
+  })
+  return out
+}
+
+export interface EssaiRow { sd: string; essai: string; z: number; fam: string | null; v: number; u: string; l: string; cls: string | null; extra: string }
+const retained = (p: Project, sd: Sondage) => depOf(p).essais.filter((e) => e.sd === sd.id && e.statut === 'retenu').sort((a, b) => a.z - b.z)
+
+/** Classement des essais retenus selon les grilles du guide */
+export function gdProjet(p: Project, dflt: string): EssaiRow[] {
+  useEngineFor(p)
+  const rows: EssaiRow[] = []
+  const add = (sd: Sondage, essai: string, z: number, fam: string | null, v: number, grid: string, extra = '') => {
+    const g = (fam && GD_GRID[grid][fam]) || GD_GRID[grid].all
+    rows.push({ sd: sd.name, essai, z, fam, v, u: GD_GRID[grid].u, l: GD_GRID[grid].l, cls: g ? gdCls(g, v) : null, extra })
+  }
+  p.sondages.forEach((sd) => {
+    const es = retained(p, sd)
+    es.forEach((e) => {
+      const R = computeEssai(p, e)
+      const fam = gdFam(layerAt(p, sd, e.z)?.name ?? '', dflt)
+      if (e.key === 'pressio' && ok(R.out.Pl) && ok(R.out.p0)) {
+        const pn = R.out.Pl - R.out.p0, pf = ok(R.out.Pf) ? R.out.Pf - R.out.p0 : null, ex: string[] = []
+        if (ok(R.out.EM) && pn > 0) ex.push(`EM/p*LM = ${f2(R.out.EM / pn)} : ${gdEmPl(R.out.EM / pn)}`)
+        if (pf !== null && pf > 0) ex.push(`p*LM/p*fM = ${f2(pn / pf)}${pn / pf >= 1.7 && pn / pf <= 2.0 ? '' : ' (usuel 1,7 à 2,0)'}`)
+        add(sd, 'Pressiomètre', e.z, fam, pn, 'pmt', ex.join(' · '))
+      }
+      if (e.key === 'spt' && ok(R.out.N)) {
+        const n60 = ok(e.par.er) ? engine.n60Of(e, R.out.N) : R.out.N
+        add(sd, 'SPT', e.z, fam === 'sable' || fam === 'argile' ? fam : null, n60, 'spt', ok(e.par.er) ? 'N60' : 'N brut (ER non renseigné)')
+      }
+    })
+    ;(['cpt', 'pdg'] as const).forEach((k) =>
+      sd.strata.forEach((st) => {
+        const nm = p.layers.find((l) => l.id === st.layerId)?.name ?? ''
+        const fam = gdFam(nm, dflt)
+        const vals: number[] = [], fs: number[] = []
+        es.filter((e) => e.key === k).forEach((e) => (computeEssai(p, e).rows ?? []).forEach((r) => {
+          if ((r.z as number) >= st.top && (r.z as number) < st.base) {
+            const v = k === 'cpt' ? r.qc : r.qd
+            if (ok(v)) vals.push(v)
+            if (k === 'cpt' && ok(r.fs) && ok(r.qc) && r.qc > 0) fs.push((r.fs / r.qc) * 100)
+          }
+        }))
+        if (!vals.length) return
+        if (k === 'cpt') add(sd, 'CPT (moyenne couche)', st.top, fam === 'sable' || fam === 'argile' ? fam : null, mean(vals), 'cpt', (nm || 'couche') + (fs.length ? ` · Rf ≈ ${f2(mean(fs))} % : ${gdRf(mean(fs))}` : ''))
+        else add(sd, 'DP (moyenne couche)', st.top, 'all', mean(vals), 'dp', `${nm || 'couche'} · ${f2(st.top)} → ${f2(st.base)} m`)
+      }),
+    )
+  })
+  return rows
+}
+
+export interface LayerRow { sd: string; top: number; base: number; nm: string; fam: string | null; essai: string; txt: string; n: number; v: string }
+/** Interprétation par couche : fourchette de classes du guide */
+export function gdCouches(p: Project, dflt: string): LayerRow[] {
+  useEngineFor(p)
+  const out: LayerRow[] = []
+  const pct = (a: number[], q: number) => { const v = a.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))] }
+  p.sondages.forEach((sd) =>
+    [...sd.strata].sort((a, b) => a.top - b.top).forEach((st) => {
+      const nm = p.layers.find((l) => l.id === st.layerId)?.name ?? ''
+      const fam = gdFam(nm, dflt)
+      const es: Essai[] = retained(p, sd).filter((e) => e.z >= st.top && e.z < st.base)
+      const add = (essai: string, vals: number[], grid: string) => {
+        const gr = grid === 'dp' ? GD_GRID.dp.all : fam ? GD_GRID[grid][fam] : null
+        if (!vals.length || !gr) return
+        const prof = vals.length > 8
+        const lo = prof ? pct(vals, 0.1) : Math.min(...vals), hi = prof ? pct(vals, 0.9) : Math.max(...vals)
+        const a = gdCls(gr, lo), b = gdCls(gr, hi)
+        const fmt = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: x < 10 ? 2 : 1 })
+        out.push({ sd: sd.name, top: st.top, base: st.base, nm, fam, essai, txt: (grid === 'dp' ? '' : (fam ? GD_FAM[fam] : '') + ' : ') + (a === b ? a : a + ' à ' + b), n: vals.length, v: fmt(lo) + (hi !== lo ? ' à ' + fmt(hi) : '') + ' ' + GD_GRID[grid].u })
+      }
+      add('Pressiomètre (p*LM)', es.filter((e) => e.key === 'pressio').map((e) => { const R = computeEssai(p, e); return ok(R.out.Pl) && ok(R.out.p0) ? R.out.Pl - R.out.p0 : null }).filter(ok) as number[], 'pmt')
+      add('SPT (N60)', es.filter((e) => e.key === 'spt').map((e) => engine.n60Of(e, computeEssai(p, e).out.N)).filter(ok) as number[], 'spt')
+      ;(['cpt', 'pdg'] as const).forEach((k) => {
+        const v: number[] = []
+        es.filter((e) => e.key === k).forEach((e) => (computeEssai(p, e).rows ?? []).forEach((r) => { const x = k === 'cpt' ? r.qc : r.qd; if ((r.z as number) >= st.top && (r.z as number) < st.base && ok(x)) v.push(x) }))
+        add(k === 'cpt' ? 'CPT (qc)' : 'DP (qd)', v, k === 'cpt' ? 'cpt' : 'dp')
+      })
+    }),
+  )
+  return out
+}
+export const _cat = CAT

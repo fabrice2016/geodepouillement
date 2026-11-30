@@ -1,0 +1,73 @@
+// @ts-ignore
+import { createEngine } from './engine.js'
+import type { Project } from '../types'
+
+export type Statut = 'retenu' | 'ecarte' | 'revoir'
+export const STATUTS: Record<Statut, string> = { retenu: 'Retenu', ecarte: 'Écarté', revoir: 'À revoir' }
+export interface Essai {
+  id: string; sd: string; key: string; z: number; statut: Statut; com: string
+  par: Record<string, any>; calib: Record<string, any>; brut: Record<string, number | null>[]
+  bornes: { auto?: boolean; i1?: number; i2?: number; pf?: number | null }; p0: { mode: 'calc' | 'saisi'; val: number | null }
+  sonde: string | null; maj?: string; ovr?: Record<string, number>; [k: string]: any
+}
+export interface Sonde { id: string; name: string; [k: string]: any }
+export interface RawResult {
+  out: Record<string, number | null>; flags: { l: string; t: string }[]; kpis?: { l: string; v: string; u: string; na?: boolean }[]
+  chips?: [string, string][]; rows?: Record<string, number | null>[]; pts?: any[]; n?: number; [k: string]: any
+}
+export interface ColSpec { k: string; l: string; u: string; procs?: string[] }
+export interface Champ { k: string; t?: 'num' | 'choice'; l: string; u?: string; def: any; help?: string; opts?: Record<string, string>; si?: Record<string, string> }
+export interface Catalogue {
+  key: string; label: string; norme: string; short?: string; gen?: boolean; profile?: boolean
+  champs: Champ[]; brut: { cols: ColSpec[]; si?: Record<string, string> } | null
+  calib: { champs: Champ[]; tables: { k: string; l: string; cols: string[]; help?: string }[] }
+  sorties: { k: string; l: string; u: string; d: number }[]; verifier: string[]
+}
+
+const S: any = { proj: null, dep: { fv: 2, essais: [], sondes: [] } }
+export const engine = createEngine(S)
+export const CAT: Record<string, Catalogue> = engine.CATALOGUE
+
+export const depOf = (p: Project): { essais: Essai[]; sondes: Sonde[] } => {
+  const d = p.depouillement as any
+  return { essais: d?.essais ?? [], sondes: d?.sondes ?? [] }
+}
+
+let last: Project | null = null
+/** Aligne le moteur sur le projet courant (appelé avant tout calcul) */
+export function useEngineFor(project: Project) {
+  if (project === last) return engine
+  const prev = last
+  last = project
+  S.proj = { ...project, sondages: project.sondages.map(({ data, ...s }) => ({ ...s, ...data })) }
+  const dep = depOf(project)
+  S.dep = { fv: 2, essais: dep.essais, sondes: dep.sondes }
+  if (!prev || prev.sondages !== project.sondages || prev.layers !== project.layers || prev.par !== project.par) engine.touchAll()
+  return engine
+}
+export const computeEssai = (project: Project, e: Essai): RawResult => useEngineFor(project).compute(e)
+
+/** Normalise le bloc « dépouillement » d'un projet importé */
+export function normalizeDep(dep: any, sondageIds: Set<string>) {
+  if (!dep || !Array.isArray(dep.essais)) return dep
+  const essais = dep.essais.map((e: any) => engine.normEssai(JSON.parse(JSON.stringify(e)))).filter((e: any) => e && sondageIds.has(e.sd))
+  return { ...dep, essais, sondes: Array.isArray(dep.sondes) ? dep.sondes : [] }
+}
+
+/** Ligne(s) transmise(s) à la synthèse pour un essai retenu */
+export const rowsFor = (project: Project, e: Essai): any[] => {
+  const eng = useEngineFor(project)
+  return eng.rowsGD(e, e.key === 'pdg' && e.par?.app === 'PANDA' ? 'panda' : e.key)
+}
+export const headline = (project: Project, e: Essai): string => {
+  const C = CAT[e.key]
+  const R = computeEssai(project, e)
+  const s = C.sorties.slice(0, 2).map((x) => (typeof R.out?.[x.k] === 'number' ? `${x.l} ${R.out[x.k]!.toLocaleString('fr-FR', { maximumFractionDigits: x.d })}` : null)).filter(Boolean)
+  if (s.length) return s.join(' · ')
+  return R.n ? `${R.n} mesures` : ''
+}
+export const newEssaiFor = (project: Project, key: string, sdId: string, z: number): Essai => {
+  const eng = useEngineFor(project)
+  return eng.newEssai(key, sdId, z)
+}
+export const resultOf = (project: Project, e: Essai) => useEngineFor(project).resultOf(e)
