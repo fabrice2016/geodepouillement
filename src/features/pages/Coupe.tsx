@@ -163,7 +163,7 @@ const sortedStrata = (sd: Sondage) => [...sd.strata].sort((a, b) => a.top - b.to
 const elevOf = (project: Project, sd: Sondage, z: number, axis: 'depth' | 'ngf') => (axis === 'ngf' && ok(sd.zt) ? sd.zt - z : z)
 
 /* ---------------------------------------------------------------- un sondage */
-function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
   const ui = useUI()
   const pxm = ui.coupeScale
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])

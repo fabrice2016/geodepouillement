@@ -22,6 +22,7 @@ import { rawActions } from '@/store/raw'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { RowsProfile, XYChart } from './charts'
+import { RawCoupe } from './RawCoupe'
 import { toast } from 'sonner'
 
 const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-muted-foreground/40', revoir: 'bg-warning' }
@@ -59,7 +60,7 @@ export function RawNative() {
             if (!es.length && (q || stat !== 'all')) return null
             return (
               <div key={sd.id} className="mb-2">
-                <div className="flex items-center justify-between px-2 py-1"><span className="text-xs font-semibold">{sd.name}<span className="ml-1.5 font-normal text-muted-foreground">{sd.grp}</span></span>
+                <div className="flex items-center justify-between px-2 py-1"><button onClick={() => set({ rawSel: 'sd:' + sd.id })} title="Coupe des essais de ce sondage" className={cn('rounded px-1 text-left text-xs font-semibold hover:bg-accent', rawSel === 'sd:' + sd.id && 'bg-primary/10 text-primary')}>{sd.name}<span className="ml-1.5 font-normal text-muted-foreground">{sd.grp}</span> <span className="font-normal text-primary/70">· coupe</span></button>
                   <Button variant="ghost" size="icon-sm" aria-label={`Ajouter un essai à ${sd.name}`} onClick={() => { useProject_set(sd.id); setNewOpen(true) }}><Plus /></Button></div>
                 {es.map((e) => (
                   <button key={e.id} onClick={() => set({ rawSel: e.id })} className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors', e.id === rawSel ? 'bg-primary/10' : 'hover:bg-accent')}>
@@ -75,8 +76,8 @@ export function RawNative() {
         </div>
       </aside>
       <div className="min-h-0 overflow-y-auto scroll-thin">
-        {sel ? <EssaiView key={sel.id} id={sel.id} /> : (
-          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste : relevés, paramètres et résultats s’affichent ici.' : 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés depuis le moteur complet ; les essais retenus alimentent automatiquement les mesures.'}>
+        {rawSel.startsWith('sd:') && project.sondages.some((x) => 'sd:' + x.id === rawSel) ? <RawCoupe key={rawSel} sdId={rawSel.slice(3)} onOpen={(id) => set({ rawSel: id })} onNew={() => setNewOpen(true)} /> : sel ? <EssaiView key={sel.id} id={sel.id} /> : (
+          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste (relevés, paramètres, résultats), ou cliquez le nom d’un sondage pour voir la coupe de tous ses essais.' : 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés depuis le moteur complet ; les essais retenus alimentent automatiquement les mesures.'}>
             <Button onClick={() => setNewOpen(true)} disabled={!project.sondages.length}><Plus /> Nouvel essai</Button></EmptyState></div>
         )}
       </div>
@@ -128,6 +129,7 @@ function EssaiView({ id }: { id: string }) {
           <ToggleGroup type="single" value={e.statut} onValueChange={(v) => v && rawActions.patch(e.id, (d) => { d.statut = v as Statut })} aria-label="Statut de l’essai">
             {(Object.keys(STATUTS) as Statut[]).map((s) => <ToggleGroupItem key={s} value={s} className={cn(s === 'retenu' && 'data-[state=on]:text-success', s === 'revoir' && 'data-[state=on]:text-warning')}><span className={cn('h-1.5 w-1.5 rounded-full', DOT[s])} />{STATUTS[s]}</ToggleGroupItem>)}
           </ToggleGroup>
+          <Button size="sm" onClick={() => { rawActions.patch(e.id, (d) => { d.statut = 'retenu' }); const all = depOf(project).essais.filter((x) => x.sd === e.sd).sort((a, b) => a.key.localeCompare(b.key) || a.z - b.z); const nx = all.slice(all.findIndex((x) => x.id === e.id) + 1).find((x) => x.statut === 'revoir'); if (nx) useUI.getState().set({ rawSel: nx.id }); else toast.success('Plus d’essai à revoir dans ce sondage') }}><CheckCircle2 /> Retenir et suivant</Button>
           <Button variant="outline" size="icon" aria-label="Dupliquer" title="Dupliquer" onClick={() => { const n = rawActions.duplicate(e.id); if (n) useUI.getState().set({ rawSel: n }) }}><Copy /></Button>
           <Button variant="outline" size="icon" className="text-destructive" aria-label="Supprimer" title="Supprimer" onClick={async () => { if (await confirm('Supprimer cet essai ?', 'Ses relevés et les mesures qui en découlent seront supprimés (annulable avec Ctrl+Z).', { action: 'Supprimer', danger: true })) { rawActions.remove(e.id); useUI.getState().set({ rawSel: '' }) } }}><Trash2 /></Button>
         </div>
