@@ -1743,6 +1743,416 @@ function labViz(e){
   const v = F(e, R, sd, C);
   return { title:v.title, sub:v.sub || '', W:v.W || 760, H:v.H, g:v.g, aria:v.aria, tc:TYPECOL[e.key], plot:PL ? PL(e, R, sd) : '' };
 }
+const GD_STRIP = { pressio:{ p:'Pn', gk:'pmt' }, cpt:{ p:'qc', gk:'cpt' }, pdg:{ p:'qd', gk:'dp' } };
+const SEUIL_DEF = {
+  pdg:{ l:'Pénétromètre dynamique', n:['meuble', 'moyen', 'compact', 'très compact'], p:'qd', P:{ qd:{ l:'qd', u:'MPa', t:[2, 5, 10], d:1, f:r => r.qd }, nd:{ l:'Nd10', u:'coups/10 cm', t:null, d:0, f:r => r.nd }, cr:{ l:'couple', u:'N·m', t:null, d:0, f:r => r.cr } } },
+  cpt:{ l:'CPT', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'qc', P:{ qc:{ l:'qc', u:'MPa', t:[1, 5, 15], d:1, f:r => r.qc }, fs:{ l:'fs', u:'MPa', t:null, d:3, f:r => r.fs }, u2:{ l:'u2', u:'kPa', t:null, d:0, f:r => r.u2 }, rf:{ l:'Rf = fs/qc', u:'%', t:[1, 2, 4], d:1, f:r => ok(r.fs) && r.qc > 0 ? r.fs / r.qc * 100 : null } } },
+  pressio:{ l:'Pressiomètre', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'Pl', P:{ Pn:{ l:'p*LM', u:'MPa', t:[0.4, 1.2, 2], d:2, f:o => ok(o.Pl) && ok(o.p0) ? o.Pl - o.p0 : null }, Pl:{ l:'pLM', u:'MPa', t:[0.4, 1.2, 3], d:2, f:o => o.Pl }, EM:{ l:'EM', u:'MPa', t:[5, 15, 40], d:1, f:o => o.EM }, Pf:{ l:'pfM', u:'MPa', t:null, d:2, f:o => o.Pf } } },
+  forage:{ l:'Paramètres de forage', n:['très décomprimé', 'décomprimé', 'compact', 'horizon dur'], p:'Ir', pf:'CR', P:{ Ir:{ l:'Ir', u:'', t:[0.3, 0.5, 0.8], d:2, f:r => r.Ir }, Es:{ l:'Es : énergie spécifique (Teale)', u:'MJ/m³', t:null, d:1, f:r => r.Es }, Rdn:{ l:'Rd net = PO net · CR net / VIA', u:'', t:null, d:0, f:r => r.Rdn }, POn:{ l:'PO net', u:'bar', t:null, d:0, f:r => r.POn }, CRn:{ l:'CR net', u:'bar', t:null, d:0, f:r => r.CRn }, CR:{ l:'CR', u:'bar', t:null, d:0, f:r => r.CR }, VIA:{ l:'VIA', u:'m/h', t:null, d:0, f:r => r.VIA }, PO:{ l:'PO', u:'bar', t:null, d:0, f:r => r.PO }, PI:{ l:'PI', u:'bar', t:null, d:1, f:r => r.PI }, Id:{ l:'Id', u:'', t:null, d:1, f:r => r.Id } } } };
+const interpCol = (i, n) => { const a = [239, 227, 189], b = [122, 82, 48], t = n > 1 ? i / (n - 1) : 0; return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const interpDark = (i, n) => n > 1 && i / (n - 1) > 0.45;
+function seuilGet(k, pOv, raw){ const r = seuilGet0(k, pOv); if (raw || pOv || !GD_STRIP[k]) return r; let q = {}; try { q = (S.seuils || {}); } catch (x) { /* ignoré */ }
+  if (q[k] && q[k].mode === 'perso') return r; const d = SEUIL_DEF[k]; return Object.assign({}, r, { guide:true, k0:k, gk:GD_STRIP[k].gk, p:GD_STRIP[k].p, P:d.P[GD_STRIP[k].p], t:d.P[GD_STRIP[k].p].t }); }
+function gdStripCls(g, vals){                                       // classe du guide ISO 22476 d'après la lithologie de la couche au milieu du segment
+  const fb = seuilCls(seuilGet(g.k0, g.p), vals);
+  return (m, seg) => { const z = seg ? (seg.top + seg.base) / 2 : null, nm = GD_SD && ok(z) ? lithoAt(GD_SD, z) : '', fam = gdFam(nm), G = GD_GRID[g.gk], gr = g.gk === 'dp' ? G.all : (fam && G[fam]);
+    if (!gr) return fb(m); const c = gdCls(gr, m), i = gr.n.indexOf(c); return [i, (g.gk === 'dp' ? '' : GD_FAM[fam] + ' : ') + c, gr.n.length]; };
+}
+function seuilGet0(k, pOv){ let q = {}; try { q = (S.seuils || {}); } catch (x) { /* ignoré */ }
+  const d = SEUIL_DEF[k], u = q[k] || {}, pk = pOv && d.P[pOv] ? pOv : (u.p && d.P[u.p] ? u.p : d.p), P = d.P[pk], bt = u.byP && u.byP[pk];
+  return { p:pk, P, t:Array.isArray(bt) && bt.length === 3 && bt.every(ok) ? bt : (u.byP && pk in u.byP ? null : P.t), n:Array.isArray(u.n) && u.n.length === 4 ? u.n.map((x, i) => String(x || '').trim() || d.n[i]) : d.n, l:d.l }; }
+function seuilCls(g, vals){ if (g.guide) return gdStripCls(g, vals); let t = g.t; if (!t) { const v = vals.filter(ok).sort((a, b) => a - b), n = v.length; t = n ? [v[Math.floor(n / 3)], v[Math.floor(n * 2 / 3)], v[Math.min(n - 1, Math.floor(n * .92))]] : [1, 2, 3]; } return m => m < t[0] ? [0, g.n[0]] : m < t[1] ? [1, g.n[1]] : m < t[2] ? [2, g.n[2]] : [3, g.n[3]]; }
+function seuilStrip(k, rows, x, w, Y, z0, z1, mt, H, mb){ let g = seuilGet(k); if (SEUIL_DEF[k].pf && !rows.some(r => ok(g.P.f(r)))) g = seuilGet(k, SEUIL_DEF[k].pf); const P = g.P; return interpDraw(interpSegs(rows, P.f, g.guide ? gdBounds() : null), seuilCls(g, rows.map(P.f)), x, w, Y, z0, z1, mt, H, mb, 'Couches (' + P.l + ')', P.u, P.d, g.guide ? 'guide ISO 22476' : ''); }
+/* étendue en profondeur de chaque essai ponctuel : milieu entre essais voisins, mais arrêtée à la limite de couche pour que la bande suive la lithologie tracée sur la courbe */
+function gdExt(zs){ const st = GD_SD ? (GD_SD.strata || []).slice().sort((a, b) => a.top - b.top) : [], si = z => { let k = st.findIndex(q => z >= q.top && z < q.base); return k < 0 ? st.length - 1 : k; };
+  return zs.map((z, i) => { let lo = i ? (zs[i - 1] + z) / 2 : z, hi = i < zs.length - 1 ? (z + zs[i + 1]) / 2 : z;
+    if (st.length) { const k = si(z); if (i && si(zs[i - 1]) !== k) lo = st[k].top; if (i < zs.length - 1 && si(zs[i + 1]) !== k) hi = st[k].base; } return [lo, hi]; }); }
+/* bandes d'essais ponctuels : une par couche (haut et bas = limites de couche tracées sur la courbe), scindées seulement si la classe change dans la couche */
+function gdBlocks(Q, cls){
+  const st = GD_SD ? (GD_SD.strata || []).slice().sort((a, b) => a.top - b.top) : []; if (!st.length) return Q.map(o => ({ top:o.z, base:o.z, m:o.v }));
+  const out = []; st.forEach((q, k) => { const P = Q.filter(o => (o.z >= q.top && o.z < q.base) || (k === st.length - 1 && o.z >= q.base)); if (!P.length) return;
+    const grp = []; P.forEach(o => { const c = cls(o.v, { top:o.z, base:o.z })[1], l = grp[grp.length - 1]; if (l && l.c === c) l.pts.push(o); else grp.push({ c, pts:[o] }); });
+    const zb = Math.max(q.base, P[P.length - 1].z);
+    grp.forEach((g, gi) => { const lo = gi ? (grp[gi - 1].pts[grp[gi - 1].pts.length - 1].z + g.pts[0].z) / 2 : q.top, hi = gi < grp.length - 1 ? (g.pts[g.pts.length - 1].z + grp[gi + 1].pts[0].z) / 2 : zb; out.push({ top:lo, base:hi, m:mean(g.pts.map(p => p.v)), ex:true }); }); });
+  return out;
+}
+const gdBounds = () => GD_SD ? (GD_SD.strata || []).map(q => q.base) : [];
+/* interprétation automatique des couches (segmentation de la mesure), bande à droite du profil */
+function interpSegs(rows, f, bounds){
+  const P = rows.filter(r => ok(f(r))).map(r => [r.z, f(r)]); if (P.length < 6) return [];
+  const n = P.length, c1 = [0], c2 = [0]; P.forEach(p => { c1.push(c1[c1.length - 1] + p[1]); c2.push(c2[c2.length - 1] + p[1] * p[1]); });
+  const sse = (a, b) => { const m = b - a; if (m <= 0) return 0; const s1 = c1[b] - c1[a]; return c2[b] - c2[a] - s1 * s1 / m; };
+  const dz = (P[n - 1][0] - P[0][0]) / Math.max(1, n - 1) || 0.1, mn = Math.max(3, Math.ceil(0.5 / dz)), out = [];
+  const rec = (a, b, d) => { const tot = sse(a, b); let best = null; if (d < 4 && b - a >= 2 * mn && tot > 0) for (let k = a + mn; k <= b - mn; k++) { const v = sse(a, k) + sse(k, b); if (!best || v < best.v) best = { k, v }; }
+    if (best && (tot - best.v) / tot > 0.16 && out.length < 12) { rec(a, best.k, d + 1); rec(best.k, b, d + 1); } else out.push([a, b]); };
+  rec(0, n, 0);
+  let cuts = out; if (bounds && bounds.length) { cuts = []; out.forEach(([a, b]) => { let s0 = a; bounds.forEach(zb => { for (let i = s0 + 1; i < b; i++) if (P[i - 1][0] < zb && P[i][0] >= zb) { cuts.push([s0, i]); s0 = i; break; } }); cuts.push([s0, b]); }); }
+  return cuts.map(([a, b]) => ({ top:P[a][0], base:P[b - 1][0], m:(c1[b] - c1[a]) / (b - a) }));
+}
+function interpStrip(rows, f, cls, x, w, Y, z0, z1, mt, H, mb, title, unit, dec){ return interpDraw(interpSegs(rows, f), cls, x, w, Y, z0, z1, mt, H, mb, title, unit, dec); }
+/* libellé centré dans une bande : retour à la ligne selon la largeur, groupe centré verticalement, éléments omis si la bande est trop basse */
+function interpLabel(cx, ya, h, w, fam, nm, val, col){
+  const wrap = (t, fs) => { const mx = Math.max(6, Math.floor((w - 8) / (fs * 0.56))), out = []; let cur = ''; String(t).split(/\s+/).forEach(wd => { if (cur && (cur + ' ' + wd).length > mx) { out.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; }); if (cur) out.push(cur); return out; };
+  const mk = parts => parts.map(p => wrap(p[0], p[1]).map(l => ({ t:l, fs:p[1], b:p[2] }))).flat(), tot = L => L.reduce((a, l) => a + l.fs * 1.25, 0);
+  const sets = [mk([[fam, 9, 0], [nm, 10.5, 1], [val, 10, 0]].filter(p => p[0])), mk([[nm, 10.5, 1], [val, 10, 0]]), mk([[nm, 10, 1]]), mk([[nm, 8.5, 1]])];
+  const L = sets.find(S0 => tot(S0) <= h - 4); if (!L) return '';
+  let y = ya + h / 2 - tot(L) / 2; return L.map(l => { y += l.fs * 1.25; return `<text x="${cx}" y="${(y - l.fs * 0.28).toFixed(1)}" text-anchor="middle" style="font-size:${l.fs}px;font-weight:${l.b ? 700 : 400};fill:${col}">${l.t}</text>`; }).join('');
+}
+function interpDraw(segs0, cls, x, w, Y, z0, z1, mt, H, mb, title, unit, dec, sub){
+  const segs = []; segs0.filter(q => q.base > z0 && q.top < z1).forEach(q => { const l = segs[segs.length - 1]; if (l && !q.ex && !l.ex && cls(l.m, l)[1] === cls(q.m, q)[1]) { const a = l.base - l.top + 1e-6, b = q.base - q.top + 1e-6; l.m = (l.m * a + q.m * b) / (a + b); l.base = q.base; } else segs.push({ top:q.top, base:q.base, m:q.m, ex:q.ex }); }); let g = `<text x="${x + w / 2}" y="${mt - 24}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${title}</text><text x="${x + w / 2}" y="${mt - 10}" text-anchor="middle" style="font-size:10px">${sub || 'interprétation auto'}</text>`;
+  g += `<rect x="${x}" y="${mt}" width="${w}" height="${H - mt - mb}" fill="var(--pan)" class="fr"/>`;
+  if (!segs.length) return g + `<text x="${x + w / 2}" y="${mt + 20}" text-anchor="middle" style="font-size:10px">mesures insuffisantes</text>`;
+  segs.forEach((q, i) => { const ta = q.ex ? q.top : i ? (segs[i - 1].base + q.top) / 2 : z0, tb = q.ex ? q.base : i < segs.length - 1 ? (q.base + segs[i + 1].top) / 2 : z1, ya = Y(Math.max(ta, z0)), yb = Y(Math.min(tb, z1)), c = cls(q.m, q), h = yb - ya, nC = c[2] || 4, dk = interpDark(c[0], nC), tc = dk ? '#fff' : '#3a2e18', pp = String(c[1]).split(' : '), fam = pp.length > 1 ? pp[0] : '', nm = pp[pp.length - 1];
+    g += `<g><title>${fx(ta, 2)} → ${fx(tb, 2)} m · ${c[1]} · moyenne ${fx(q.m, dec)} ${unit}</title><rect x="${x}" y="${ya}" width="${w}" height="${h}" fill="${interpCol(c[0], nC)}" stroke="var(--pan)" stroke-width="1.5"/>`
+      + interpLabel(x + w / 2, ya, h, w, fam, nm, fx(q.m, dec) + ' ' + unit, tc) + '</g>'; });
+  return g;
+}
+let PV_H = null, PV_KEEP = null, PV_T = 0;
+const FETAL = { d:{ l:'Étalonnage début', c:'#7c3aed' }, f:{ l:'Étalonnage fin', c:'#dc2626' } };
+const etalRows = (q, id) => (q.rows || []).filter(r => ok(r.z)).map(r => ({ z:r.z, VIA:ok(r.VIA) ? r.VIA : null, PO:ok(r.PO) ? r.PO : null, CR:ok(r.CR) ? r.CR : null, PI:ok(r.PI) ? r.PI : null, Id:ok(r.PO) && ok(r.CR) && ok(r.VIA) && r.VIA > 0 ? r.PO * r.CR / r.VIA : null }));
+const EQ_MAT = { ciment:{ l:'Ciment', c:'#b9b9b9' }, bentonite:{ l:'Bentonite', c:'#8b6f4e' }, sable:{ l:'Sable et gravier (massif filtrant)', c:'#e8b84a' }, deblais:{ l:'Déblais / remblai', c:'#d9cfbd' } };
+const EQ_TUB = { plein:'Tube plein', crepine:'Crépine', tete:'Tube de tête' };
+const EQ_TC = { plein:'#2e9e3e', crepine:'#2e9e3e', tete:'#2e9e3e' };
+const EQ_DEFC = { ciment:'#b9b9b9', bentonite:'#8b6f4e', sable:'#e8b84a', deblais:'#d9cfbd', plein:'#2e9e3e', crepine:'#2e9e3e' };
+function eqColSet(k, v, keep){ if (EQ_MAT[k]) EQ_MAT[k].c = v; else { EQ_TC[k] = v; if (k === 'plein') EQ_TC.tete = v; } if (keep) return; try { const q = JSON.parse(localStorage.getItem('dep.eqcol') || '{}'); q[k] = v; localStorage.setItem('dep.eqcol', JSON.stringify(q)); } catch (x) { /* ignoré */ } }
+(() => { try { const q = JSON.parse(localStorage.getItem('dep.eqcol') || '{}'); Object.keys(q).forEach(k => { if (EQ_DEFC[k] && /^#[0-9a-f]{6}$/i.test(q[k])) eqColSet(k, q[k], true); }); } catch (x) { /* ignoré */ } })();
+
+const eqHas = sd => !!(sd && sd.equip && ((sd.equip.tubes || []).length || (sd.equip.fills || []).length || (sd.equip.eau || []).length));
+function eqDraw(sd, x, w, Y, z0, z1, pre, lbl){
+  const q = sd.equip; if (!q) return ''; const cx = x + w / 2, wo = w * .8, wt = w * .46, cl = (a, b) => [Math.max(a, z0), Math.min(b, z1)], e2 = esc;
+  let s = `<defs><pattern id="eqcr${pre}" width="1.2" height="1.2" patternUnits="userSpaceOnUse"><rect width="1.2" height="1.2" fill="${EQ_TC.crepine}"/><circle cx=".6" cy=".6" r=".3" fill="#d7f5d9"/></pattern></defs>`;
+  (q.fills || []).forEach(f => { const [a, b] = cl(f.z0, f.z1); if (!(b > a)) return; const m = EQ_MAT[f.m] || EQ_MAT.ciment; s += `<rect x="${cx - wo / 2}" y="${Y(a)}" width="${wo}" height="${Y(b) - Y(a)}" fill="${m.c}" stroke="#666" stroke-width=".12"><title>${e2(m.l)} · ${fx(f.z0, 2)}–${fx(f.z1, 2)} m</title></rect>`; });
+  let zb = null; (q.tubes || []).forEach(t => { const [a, b] = cl(t.z0, t.z1); zb = zb === null ? t.z1 : Math.max(zb, t.z1); if (!(b > a)) return; const h = Y(b) - Y(a);
+    s += `<rect x="${cx - wt / 2}" y="${Y(a)}" width="${wt}" height="${h}" fill="${t.t === 'crepine' ? `url(#eqcr${pre})` : (EQ_TC[t.t] || EQ_TC.plein)}" stroke="#14331a" stroke-width=".25"><title>${e2(EQ_TUB[t.t] || '')}${t.d ? ', ø ' + e2(t.d) : ''} · ${fx(t.z0, 2)}–${fx(t.z1, 2)} m</title></rect>`;
+    if (lbl !== false && h > 8) { const ym = (Y(a) + Y(b)) / 2, nm = (EQ_TUB[t.t] || '') + (t.d ? ' ø' + t.d : ''), full = nm + ' · ' + fx(t.z0, 1) + '–' + fx(t.z1, 1) + ' m', tx = full.length * 1.25 < h - 3 ? full : nm.length * 1.25 < h - 3 ? nm : (EQ_TUB[t.t] || '').slice(0, 4) + '.'; s += `<text x="${cx + .85}" y="${ym}" font-size="2.3" font-weight="700" text-anchor="middle" transform="rotate(-90 ${cx + .85} ${ym})" fill="#fff" stroke="#0f3d1a" stroke-width=".55" paint-order="stroke" stroke-linejoin="round">${e2(tx)}</text>`; } });
+  if (q.fond !== false && zb !== null && zb >= z0 && zb <= z1) s += `<path d="M${cx - wt / 2} ${Y(zb)}h${wt}l-.8 1.6h${-(wt - 1.6)}z" fill="#9a9a9a" stroke="#444" stroke-width=".2"/>`;
+  if (q.capot === 'bouche') s += `<ellipse cx="${cx}" cy="${Y(Math.max(0, z0))}" rx="${wt / 2}" ry="1" fill="#6b4a1e" stroke="#333" stroke-width=".2"/>`;
+  else if (q.capot === 'affleurant') s += `<rect x="${cx - wo / 2 - 1}" y="${Y(Math.max(0, z0)) - 1.4}" width="${wo + 2}" height="1.4" fill="#555"/>`;
+  (q.eau || []).forEach(v => { if (!(v.z >= z0 && v.z <= z1)) return; const y = Y(v.z); s += `<g><line x1="${x}" x2="${x + w}" y1="${y}" y2="${y}" stroke="#1d4ed8" stroke-width=".25" stroke-dasharray="1.2 .8"/><path d="M${x + .6} ${y}l1.6 -1.2v2.4z" fill="#1d4ed8"/>${(() => { const d1 = fx(v.z, 2) + ' m', d2 = v.date ? coupeDate(v.date).slice(0, 6) + coupeDate(v.date).slice(8, 10) : '', wl = Math.max(d1.length * 1.15, d2.length * 1.0) + 1.6, hl = d2 ? 6.4 : 3.6; return `<rect x="${x + w - wl - .3}" y="${y - hl / 2}" width="${wl}" height="${hl}" rx=".8" fill="#fff" fill-opacity=".94" stroke="#1d4ed8" stroke-width=".18"/><text x="${x + w - .3 - wl / 2}" y="${d2 ? y - .5 : y + .8}" font-size="2.1" font-weight="700" text-anchor="middle" fill="#1d4ed8">${e2(d1)}</text>${d2 ? `<text x="${x + w - .3 - wl / 2}" y="${y + 2.4}" font-size="1.9" text-anchor="middle" fill="#1d4ed8">${e2(d2)}</text>` : ''}`; })()}</g>`; });
+  return s;
+}
+const FTOOLS = {
+  tariere:{ l:'Tarière', d:'<path d="M12 2v17"/><path d="M6.5 5.2q5.5 1.6 11 0M6.5 9.2q5.5 1.6 11 0M6.5 13.2q5.5 1.6 11 0M6.5 17q5.5 1.6 11 0"/><path d="M9.2 19.6l2.8 3.2 2.8-3.2z"/>' },
+  tricone:{ l:'Tricône', d:'<path d="M9 2h6v4l3 2v3H6V8l3-2z"/><path d="M5 12.5l3.2 8.5 3.8-1.6V12.5zM12 12.5v6.9l3.8 1.6 3.2-8.5z"/><path d="M9.5 21l2.5-3 2.5 3"/>' },
+  carottier:{ l:'Carottier', d:'<path d="M7 2v15M17 2v15M7 2h10"/><path d="M7 17l1.7 4.5 1.65-4.5 1.65 4.5 1.65-4.5 1.65 4.5 1.7-4.5"/><path d="M10.2 4v12.5M13.8 4v12.5" stroke-dasharray="1.5 1.5"/>' },
+  mft:{ l:'Marteau fond de trou', d:'<path d="M9.5 2h5v5h-5z"/><path d="M7 7h10v9H7z"/><path d="M7 16q5 7 10 0"/><circle cx="9.6" cy="19" r=".8"/><circle cx="12" cy="20.4" r=".8"/><circle cx="14.4" cy="19" r=".8"/><path d="M10.2 9.5v4M13.8 9.5v4" stroke-dasharray="1.2 1.2"/>' },
+  lames:{ l:'Trépan à lames (PDC)', d:'<path d="M10 2h4v5h-4z"/><path d="M12 7L5.5 18l3.2 3.5M12 7l6.5 11-3.2 3.5M12 7v14.5"/><path d="M5.5 18h13"/>' },
+  battage:{ l:'Battage / pointe', d:'<path d="M9 2h6v7H9z"/><path d="M12 9v5"/><path d="M8 14h8l-4 8z"/><path d="M9.5 5.5h5"/>' }
+};
+const toolIc = (k, px, col) => FTOOLS[k] ? `<svg class="ftool" viewBox="0 0 24 24" width="${px || 22}" height="${px || 22}" fill="none" stroke="${col || 'currentColor'}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FTOOLS[k].d}</svg>` : '';
+const toolOf = (sd, meta) => { if (sd && sd.outil && FTOOLS[sd.outil.k]) return sd.outil.k; const t = String((meta && meta.outil) || '').toLowerCase(); return /tari/.test(t) ? 'tariere' : /tric|molette/.test(t) ? 'tricone' : /carott/.test(t) ? 'carottier' : /mft|marteau|fond de trou/.test(t) ? 'mft' : /pdc|lame|trépan|trepan/.test(t) ? 'lames' : /batt|pointe/.test(t) ? 'battage' : ''; };
+
+const coupeTicks = t => {
+  const a = t.min, b = t.max, rng = b - a; if (!(rng > 0)) return [];
+  const kk = t.K || {}; let st = ok(kk.tick) && kk.tick > 0 ? kk.tick : 0;
+  if (!st) { const tgt = Math.max(2, Math.floor((t.w - 2) / 9)), p10 = Math.pow(10, Math.floor(Math.log10(rng / tgt))); st = [1, 2, 2.5, 5, 10, 20, 25, 50].map(f => f * p10).find(x => Math.floor(rng / x + 1e-9) + 1 <= tgt) || rng; }
+  if (rng / st > 60) st = rng / 60;
+  const dec = Math.max(0, Math.min(4, Math.ceil(-Math.log10(st) - 1e-9))), v = [];
+  for (let k = Math.ceil(a / st - 1e-9); k * st <= b + st * 1e-9; k++) v.push(Number((k * st).toFixed(6)));
+  const out = v.map(x => ({ v:x, dec }));
+  if (!out.length || out[0].v - a > st * 0.5) out.unshift({ v:a, dec });
+  if (b - out[out.length - 1].v > st * 0.5) out.push({ v:b, dec });
+  return out;
+};
+const niceMax = v => { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+const INTERP_PAL = ['#efe3bd', '#dcc387', '#b98d52', '#7a5230'];
+function coupeInterp(es){
+  const out = [];
+  [['forage', 'Forage', 'mwd', 'cr'], ['pdg', 'PDG', 'in', 'qd'], ['cpt', 'CPT', 'in', 'qc'], ['pressio', 'Pressio.', 'pm', 'sh']].forEach(([k, sh, grp, after]) => {
+    const L = es.filter(e => e.key === k); if (!L.length) return;
+    GD_SD = sdOf(L[0].sd); const g = seuilGet(k), P = g.P, sets = [];
+    if (k === 'pressio') {
+      const Q = L.map(e => ({ z:e.z, v:P.f(compute(e).out) })).filter(o => ok(o.z) && ok(o.v)).sort((a, b) => a.z - b.z);
+      if (Q.length) sets.push({ pt:true, ex:!!g.guide, Qp:Q, segs:Q.map(o => ({ top:o.z, base:o.z, m:o.v })), vals:Q.map(o => o.v) });
+    } else L.forEach(e => { const rows = (compute(e).rows || []).filter(r => ok(r.z)); sets.push({ pt:false, segs:interpSegs(rows, P.f, g.guide ? gdBounds() : null), vals:rows.map(P.f).filter(ok) }); });
+    sets.forEach((set, si) => {
+      if (!set.segs.length) return;
+      const cls = seuilCls(g, set.vals), mg = []; if (set.ex) set.segs = gdBlocks(set.Qp.map(o => ({ z:o.z, v:o.v })), cls);
+      set.segs.forEach(q => { const l = mg[mg.length - 1], c = cls(q.m, q); if (l && !set.ex && l.c[1] === c[1]) { const a = l.base - l.top + 1e-6, b = q.base - q.top + 1e-6; l.m = (l.m * a + q.m * b) / (a + b); l.base = q.base; } else mg.push({ top:q.top, base:q.base, m:q.m, c }); });
+      mg.forEach((q, i) => { q.ta = set.ex ? q.top : i ? (mg[i - 1].base + q.top) / 2 : (set.pt ? q.top - 0.5 : q.top); q.tb = set.ex ? q.base : i < mg.length - 1 ? (q.base + mg[i + 1].top) / 2 : (set.pt ? q.base + 0.5 : q.base); });
+      out.push({ id:'i_' + k + (sets.length > 1 ? '_' + (si + 1) : ''), grp, after, kind:'interp', title:'Couches ' + sh + (sets.length > 1 ? ' ' + (si + 1) : ''), unit:'sur ' + P.l, fixed:18, pts:[], series:[], isegs:mg, dec:P.d, u:P.u });
+    });
+  });
+  return out;
+}
+function coupeTracks(sd, all, offE){
+  const es = S.dep.essais.filter(e => e.sd === sd.id && (all || e.statut === 'retenu') && !(offE && offE[e.id])), T = [];
+  const c = ['#1d4ed8', '#dc2626', '#059669', '#9333ea', '#d97706'];
+  const via = [], po = [], pi = [], cr = [], em = [], pf = [], pl = [], sh = [], rat = [], obs = [], qc = [], fs = [], N = [], qd = [], vcu = [], vcr = [], w = [], wl = [], wp = [], ann = [], iann = [];
+  let zEnd = null, zStart = null; const cal = {}, etl = {};
+  es.forEach(e => {
+    const R = compute(e), z = e.z;
+    if (e.key === 'pressio') {
+      const p0 = ok(R.p0) ? R.p0 : 0, ex = !!(R.pl && R.pl.mode === 'extrapolée'), pn = ok(R.out.Pl) ? R.out.Pl - p0 : null;
+      if (ok(pn)) pl.push({ eid:e.id, z, v:pn, pre:ex ? '> ' : '' }); if (ok(R.out.Pf)) pf.push({ eid:e.id, z, v:R.out.Pf - p0, pre:'' }); if (ok(R.out.EM)) em.push({ eid:e.id, z, v:R.out.EM, pre:'' });
+      if (ok(R.p0)) sh.push({ eid:e.id, z, v:R.p0, pre:'' });
+      if (ok(R.out.EM) && ok(pn) && pn > 0) rat.push({ eid:e.id, z, t:(ex ? '<' : '') + fx(R.out.EM / pn, 1) });
+      if (e.com && e.com.trim()) obs.push({ eid:e.id, z, t:e.com.trim() });
+    }
+    else if (e.key === 'cpt') R.rows.forEach(r => { qc.push({ eid:e.id, z:r.z, v:r.qc }); if (ok(r.fs)) fs.push({ eid:e.id, z:r.z, v:r.fs * 100 }); });
+    else if (e.key === 'spt' && ok(R.out.N)) N.push({ eid:e.id, z, v:R.out.N });
+    else if (e.key === 'pdg') R.rows.forEach(r => { if (ok(r.qd)) qd.push({ eid:e.id, z:r.z, v:r.qd }); });
+    else if (e.key === 'scisso') R.rows.forEach(r => { if (ok(r.cu)) vcu.push({ eid:e.id, z:r.z, v:r.cu }); if (ok(r.cur)) vcr.push({ eid:e.id, z:r.z, v:r.cur }); });
+    else if (e.key === 'forage') R.rows.forEach(r => { if (ok(r.VIA)) via.push({ eid:e.id, z:r.z, v:r.VIA }); if (ok(r.PO)) po.push({ eid:e.id, z:r.z, v:r.PO }); if (ok(r.PI)) pi.push({ eid:e.id, z:r.z, v:r.PI }); if (ok(r.CR)) cr.push({ eid:e.id, z:r.z, v:r.CR });
+      if (ok(r.z)) { zEnd = zEnd === null ? r.z : Math.max(zEnd, r.z); zStart = zStart === null ? r.z : Math.min(zStart, r.z); } });
+    if (e.key === 'forage') { const zz = R.rows.filter(r => ok(r.z)).map(r => r.z); ['VIA', 'PO', 'PI', 'CR'].forEach(k => { const d = e.par['c' + k + 'd'], f = e.par['c' + k + 'f']; if ((ok(d) || ok(f)) && zz.length) cal[k] = { d:ok(d) ? d : f, f:ok(f) ? f : d, zs:Math.min(...zz), ze:Math.max(...zz) }; }); if (zz.length && e.etal) ['d', 'f'].forEach(ph => { const q = e.etal[ph]; if (!q) return; let ER = etalRows(q); if (!ER.length) return; if (ph === 'f') { const sh = Math.max(...zz) - Math.max(...ER.map(r => r.z)); ER = ER.map(r => Object.assign({}, r, { z:r.z + sh })); } ['VIA', 'PO', 'PI', 'CR'].forEach(k => { const pt = ER.filter(r => ok(r[k])).map(r => ({ z:r.z, v:r[k] })); if (pt.length > 1) (etl[k] = etl[k] || []).push({ ph, pts:pt }); }); }); }
+    else if (e.key === 'w' && ok(R.out.w)) w.push({ eid:e.id, z, v:R.out.w });
+    else if (e.key === 'atterberg') { if (ok(R.out.wL)) wl.push({ eid:e.id, z, v:R.out.wL }); if (ok(R.out.wP)) wp.push({ eid:e.id, z, v:R.out.wP }); if (ok(R.out.IP)) { const cl = IPCL(R.out.IP), gp = R.out.IP < 12 ? 'faible' : R.out.IP < 25 ? 'moyen' : R.out.IP < 40 ? 'élevé' : 'très élevé'; iann.push({ eid:e.id, z, t:`IP ${fx(R.out.IP, 0)} · ${cl[1]} · gonfl. ${gp}` }); } }
+    else if (e.key === 'oedo' && ok(R.out.sigp)) ann.push({ eid:e.id, z, t:`Œdomètre : σ'p ${fx(R.out.sigp, 0)} kPa · Cc ${fx(R.out.Cc, 2)}` });
+    else if (e.key === 'triax') ann.push({ eid:e.id, z, t:'Triaxial : ' + (ok(R.out.cu) ? `cu ${fx(R.out.cu, 0)} kPa` : `c' ${fx(R.out.c, 0)} kPa · φ' ${fx(R.out.phi, 0)}°`) });
+    else if (e.key === 'boite' && ok(R.out.c)) ann.push({ eid:e.id, z, t:`Boîte : c' ${fx(R.out.c, 0)} kPa · φ' ${fx(R.out.phi, 0)}°` });
+    else if (e.key === 'proctor' && ok(R.out.wopt)) ann.push({ eid:e.id, z, t:`Proctor ${e.par.mode === 'OPM' ? 'modifié' : 'normal'} : w ${fx(R.out.wopt, 1)} % · ρd max ${fx(R.out.rhodmax, 2)}` });
+    else if (e.key === 'cbr' && (ok(R.out.CBR) || ok(R.out.IPI))) ann.push({ eid:e.id, z, t:ok(R.out.IPI) ? `IPI ${fx(R.out.IPI, 0)} %` : `CBR ${fx(R.out.CBR, 0)} %${e.par.type === 'CBRs' ? ' (immergé)' : ''}` });
+    else if (e.key === 'granulo' && ok(R.out.p80)) ann.push({ eid:e.id, z, t:`Granulométrie : <80 µm ${fx(R.out.p80, 0)} %` });
+  });
+  const srt = a => a.sort((x, y) => x.z - y.z);
+  const add1 = (id, grp, kind, title, unit, pts, extra) => { if (pts.length) T.push(Object.assign({ id, grp, kind, title, unit, pts:srt(pts), series:[] }, extra || {})); };
+  const addM = (id, grp, title, unit, series) => { const ser = series.filter(s => s.data.length); if (ser.length) T.push({ id, grp, kind:'multi', title, unit, pts:[], series:ser.map(s => Object.assign(s, { data:srt(s.data) })) }); };
+  /* groupe 1 : paramètres de forage (une piste par paramètre, aires remplies) */
+  add1('via', 'mwd', 'area', 'VIA', '(m/h)', via, { col:c[0], cal:cal['VIA'], etal:etl['VIA'] });
+  add1('po', 'mwd', 'area', 'PO', '(bar)', po, { col:'#9b2226', cal:cal['PO'], etal:etl['PO'] });
+  add1('pi', 'mwd', 'area', 'PI', '(bar)', pi, { col:c[2], cal:cal['PI'], etal:etl['PI'] });
+  add1('cr', 'mwd', 'area', 'CR', '(bar)', cr, { col:'#ea580c', cal:cal['CR'], etal:etl['CR'] });
+  /* groupe 2 : pressiomètre, EM / PF / PL / σhs / EM÷PL / observation */
+  add1('em', 'pm', 'ell', 'EM', '(MPa)', em, { col:'#111', d:1 });
+  add1('pf', 'pm', 'pts', 'PF', '(MPa)', pf, { col:'#15803d', shape:'circle', d:2 });
+  add1('pl', 'pm', 'pts', 'PL', '(MPa)', pl, { col:'#dc2626', shape:'tri', d:2 });
+  add1('sh', 'pm', 'pts', 'σhs', '(MPa)', sh, { col:'#1d4ed8', shape:'diamond', d:2 });
+  add1('rat', 'pm', 'text', 'EM/PL', '', rat, { fixed:11 });
+  add1('obs', 'pm', 'obs', 'Observation essai pressiométrique', '', obs, { fixed:28 });
+  /* autres essais */
+  addM('qc', 'in', 'CPT', 'qc (MPa) · fs (×100)', [{ n:'qc', ty:'CPT', data:qc, col:c[0], line:true }, { n:'fs ×100', ty:'CPT', data:fs, col:c[2], line:true }]);
+  addM('spt', 'in', 'SPT', 'N (coups)', [{ n:'N', ty:'SPT', d:0, data:N, col:c[1], shape:'cross', line:false }]);
+  addM('qd', 'in', 'Pénétromètre dyn.', 'qd (MPa)', [{ n:'qd', ty:'Pénétromètre dynamique', data:qd, col:c[3], line:true }]);
+  addM('vcu', 'in', 'Scissomètre', 'cu (kPa)', [{ n:'cu', ty:'Scissomètre', data:vcu, col:c[1], line:true }, { n:'cu rés.', ty:'Scissomètre', data:vcr, col:c[4], line:true }]);
+  addM('w', 'in', 'Identification', 'w · wL · wP (%)', [{ n:'w', ty:'Teneur en eau', d:1, data:w, col:c[0], shape:'circle', line:false }, { n:'wL', ty:'Limites d\'Atterberg', d:1, data:wl, col:c[1], shape:'square', line:false }, { n:'wP', ty:'Limites d\'Atterberg', d:1, data:wp, col:c[2], shape:'diamond', line:false }]);
+  if (ann.length) T.push({ id:'lab', grp:'lab', kind:'ann', title:'Labo mécanique', unit:'résultats', ann:srt(ann), pts:[], series:[] });
+  if (iann.length) T.push({ id:'ilab', grp:'lab', kind:'ann', title:'Interprétation labo', unit:'résultats', ann:srt(iann), pts:[], series:[] });
+  coupeInterp(es).forEach(it => { let i = -1; T.forEach((t, j) => { if (t.id === it.after) i = j; }); if (i < 0) T.forEach((t, j) => { if (t.grp === it.grp) i = j; }); if (i < 0) i = T.length - 1; T.splice(i + 1, 0, it); });
+  if (eqHas(sd)) T.unshift({ id:'equip', grp:'eq', kind:'equip', title:'Équipement', unit:'', fixed:24, pts:[], series:[] });
+  T.zEnd = zEnd; T.zStart = zStart;
+  return T;
+}
+const coupeDate = v => { if (!v) return ''; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] + ':' + m[5] + (m[6] ? ':' + m[6] : '') : ''}` : String(v); };
+const coupeDuree = (a, b) => { const x = Date.parse(a), y = Date.parse(b); if (!isFinite(x) || !isFinite(y) || y < x) return ''; let m = Math.round((y - x) / 60000); const d = Math.floor(m / 1440); m -= d * 1440; const h = Math.floor(m / 60); m -= h * 60; return (d ? d + ' j ' : '') + h + ' h ' + String(m).padStart(2, '0') + ' min'; };
+const coupeWrap = (t, n) => { const out = []; String(t).split(/\n/).forEach(par => { let cur = ''; par.split(/\s+/).forEach(wd => { if ((cur + ' ' + wd).trim().length > n && cur) { out.push(cur); cur = wd; } else cur = (cur + ' ' + wd).trim(); }); out.push(cur); }); return out; };
+function coupeLogo(){ return S.logo || ''; }
+
+const CP_FIGS = (() => {
+  const st = 'stroke="#222" stroke-width=".16" fill="none"', dot = (x, y, r = .32) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#222"/>`;
+  return {
+    none:{ l:'Aucun (couleur seule)' },
+    remblai:{ l:'Remblai', w:5, h:5, d:`<path d="M.6 4.2l1-1.7l1 1.7z" ${st}/>${dot(3.9, 1.2)}<path d="M3.2 3.4l1.2 1.2M4.4 3.4l-1.2 1.2" ${st}/>` },
+    limon:{ l:'Limon', w:5, h:4, d:`<path d="M.4 1.2h1.8M2.9 3.2h1.8" ${st}/>` },
+    limsab:{ l:'Limon sableux', w:5, h:4, d:`<path d="M.4 1.2h1.8M2.9 3.2h1.8" ${st}/>${dot(3.6, 1)}${dot(1, 3.1)}` },
+    argile:{ l:'Argile', w:4, h:3, d:`<path d="M0 .8h4M0 2.3h4" ${st}/>` },
+    argsab:{ l:'Argile sableuse', w:4, h:4, d:`<path d="M0 1h4M0 3h4" ${st}/>${dot(1, 2)}${dot(3, 2)}` },
+    sable:{ l:'Sable', w:3.2, h:3.2, d:`${dot(.8, .8)}${dot(2.4, 2.2)}${dot(.4, 2.6, .25)}` },
+    sabgrav:{ l:'Sable graveleux', w:5, h:5, d:`${dot(.8, .8)}${dot(3.6, 3.4)}<circle cx="3.2" cy="1.2" r=".7" ${st}/>${dot(1.2, 3.8, .25)}` },
+    grave:{ l:'Grave', w:6, h:6, d:`<circle cx="1.6" cy="1.6" r=".85" ${st}/><circle cx="4.4" cy="3.8" r=".7" ${st}/>${dot(4.6, 1)}${dot(1.2, 4.4)}` },
+    galets:{ l:'Galets', w:8, h:8, d:`<circle cx="2" cy="2" r="1.5" ${st}/><circle cx="6" cy="5.6" r="1.7" ${st}/><circle cx="1.6" cy="6.4" r="1" ${st}/>` },
+    tourbe:{ l:'Tourbe / sol organique', w:4.5, h:4, d:`<path d="M.4 1.2l.9 1.5l.9-1.5M2.8 3.2l.7 1M3.8 2.4l.5 .8" ${st}/>` },
+    craie:{ l:'Craie', w:6, h:5, d:`${dot(1, 1)}${dot(4, 3.4)}<path d="M2.2 1.4h1.4M.4 4h1.4" ${st}/>` },
+    calcaire:{ l:'Calcaire', w:8, h:4, d:`<path d="M0 0h8M0 4h8M0 0v4M4 4v-4" ${st}/>` },
+    marne:{ l:'Marne', w:6, h:4, d:`<path d="M0 1h6M0 3.4h6M3 1v2.4" ${st}/>` },
+    gres:{ l:'Grès', w:4, h:4, d:`${dot(1, 1)}${dot(3, 3)}<path d="M2.6 .6h1M.6 2.8h1" ${st}/>` },
+    schiste:{ l:'Schiste', w:5, h:3, d:`<path d="M0 1.5q1.25-1.2 2.5 0t2.5 0" ${st}/>` },
+    roche:{ l:'Roche / substratum', w:4, h:4, d:`<path d="M0 4l4-4M-1 1l2-2M3 5l2-2" ${st}/>` },
+    granite:{ l:'Granite / roche massive', w:4, h:4, d:`<path d="M1 2h2M2 1v2" ${st}/>` }
+  };
+})();
+const cpFigDefs = (used, pre, k) => [...used].filter(f => CP_FIGS[f] && CP_FIGS[f].d).map(f => { const F = CP_FIGS[f]; return `<pattern id="fg_${pre}${f}_${k}" width="${F.w}" height="${F.h}" patternUnits="userSpaceOnUse">${F.d}</pattern>`; }).join('');
+function cpOutils(){ return ['Tricône', 'Marteau fond de trou (MFT)', 'Taillant à lames', 'Taillant PDC', 'Tarière continue', 'Tarière creuse', 'Carottier simple', 'Carottier double', 'Tube battu']; }
+function coupeZmax(sd, trk, opt){
+  const st = sd.strata || []; let z = Math.max(0, ...st.map(s => s.base), ok(sd.nappe) ? sd.nappe : 0);
+  trk.forEach(t => { t.pts.forEach(d => { z = Math.max(z, d.z); }); t.series.forEach(s => s.data.forEach(d => { z = Math.max(z, d.z); })); (t.ann || []).forEach(a => { z = Math.max(z, a.z); }); });
+  return Math.max(1, Math.ceil(z + 0.01));
+}
+const CP_DEF = { fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wEau:8, step:0, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
+function cpLegend(trk, PW, M){
+  const it = [], e2 = esc, wT = n => 9 + String(n).length * 1.22, tx = (x, y, t, ex) => `<text x="${x}" y="${y - .2}" font-size="2.2"${ex || ''}>${e2(t)}</text>`;
+  const ln = (c, d, sw) => (x, y) => `<line x1="${x}" x2="${x + 6}" y1="${y - 1}" y2="${y - 1}" stroke="${c}" stroke-width="${sw}"${d ? ` stroke-dasharray="${d}"` : ''}/>`;
+  if (trk.some(t => t.kind === 'area')) { it.push({ w:wT('moyenne'), svg:(x, y) => ln('#333', '2 1.2', .3)(x, y) + tx(x + 7.5, y, 'moyenne') }); it.push({ w:wT('maximum'), svg:(x, y) => ln('#333', '', .3)(x, y) + tx(x + 7.5, y, 'maximum') }); }
+  if (trk.some(t => t.etal && t.K.cal !== false)) [['d', 'étalonnage début (enregistrement)'], ['f', 'étalonnage fin (enregistrement)']].forEach(([ph, lb]) => { if (trk.some(t => t.etal && t.etal.some(q => q.ph === ph))) it.push({ w:wT(lb), svg:(x, y) => ln(FETAL[ph].c, '1.6 .9', .4)(x, y) + tx(x + 7.5, y, lb) }); });
+  if (trk.some(t => t.cal && t.K.cal !== false)) it.push({ w:wT('étalonnage (début → fin)'), svg:(x, y) => ln('#e11d48', '2.4 1.4', .7)(x, y) + tx(x + 7.5, y, 'étalonnage (début → fin)') });
+  const sw = (s, x, y) => { const c = s.col, cx = x + 1.5, cy = y - 1; return s.shape === 'circle' ? `<circle cx="${cx}" cy="${cy}" r="1" fill="${c}"/>` : s.shape === 'square' ? `<rect x="${cx - 1}" y="${cy - 1}" width="2" height="2" fill="${c}"/>` : s.shape === 'diamond' ? `<path d="M${cx} ${cy - 1.4}l1.4 1.4l-1.4 1.4l-1.4 -1.4z" fill="${c}"/>` : s.shape === 'cross' ? `<path d="M${cx - 1} ${cy - 1}l2 2M${cx + 1} ${cy - 1}l-2 2" stroke="${c}" stroke-width=".5"/>` : `<line x1="${x}" x2="${x + 3}" y1="${cy}" y2="${cy}" stroke="${c}" stroke-width=".5"/>`; };
+  trk.forEach(t => t.series.forEach(s => { const lab = s.n + (s.ty ? ' · ' + s.ty : ''); it.push({ w:wT(lab) - 3, svg:(x, y) => sw(s, x, y) + tx(x + 4, y, lab) }); }));
+  if (trk.some(t => t.kind === 'interp')) { const n = 'Couches : classes du guide ISO 22476 selon la lithologie (ou seuils du projet), du plus meuble au plus compact'; it.push({ w:wT(n) + 5, svg:(x, y) => INTERP_PAL.map((c, i) => `<rect x="${x + i * 2.6}" y="${y - 2.2}" width="2.4" height="2.4" fill="${c}" stroke="#555" stroke-width=".15"/>`).join('') + tx(x + 11.5, y, n) }); }
+  if (trk.some(t => t.id === 'pl' || t.id === 'rat')) { const n = 'PL/PF : valeurs nettes (pLM*, pfM*) · « > » = pLM extrapolée'; it.push({ w:wT(n), svg:(x, y) => tx(x, y, n, ' fill="#555"') }); }
+  const maxW = PW - 2 * M - 6, rows = []; let cur = [], cw = 0; it.forEach(i => { if (cur.length && cw + i.w > maxW) { rows.push(cur); cur = []; cw = 0; } cur.push(i); cw += i.w; }); if (cur.length) rows.push(cur);
+  return { rows };
+}
+const cpHdrH = (G, LG) => G.hdr ? 40 + (G.legend && LG && LG.rows.length ? 2.5 + LG.rows.length * 4.2 : 0) : 0;
+function coupeSvg(sd, opt){
+  const pre = opt.pre || '', G = Object.assign({}, CP_DEF, opt.g || {}), KT = id => (opt.tk && opt.tk[id]) || {}, P = S.proj, land = opt.orient === 'l', PW = land ? 297 : 210, PH = land ? 210 : 297, M = G.margin, mm = 1000 / opt.scale, meta = sd.meta || {};
+  const st = (sd.strata || []).slice().sort((a, b) => a.top - b.top);
+  const off = opt.off || {}, ord = opt.order || [], oi = id => { const i = ord.indexOf(id); return i < 0 ? 999 : i; };
+  const TZ = coupeTracks(sd, opt.all, opt.offE), trk = TZ.filter(t => !off[t.id]).sort((a, b) => oi(a.id) - oi(b.id));
+  trk.forEach(t => { const kk = KT(t.id); t.K = kk; if (kk.title) t.title = kk.title; if (kk.unit) t.unit = kk.unit; if (kk.col) { if (t.col) t.col = kk.col; if (t.series.length) t.series[0].col = kk.col; } if (ok(kk.w) && kk.w > 0) t.fixed = kk.w; });
+  let zmax = coupeZmax(sd, trk, opt); const zlo = ok(opt.zmin) ? opt.zmin : 0; if (ok(opt.zmax) && opt.zmax > zlo) zmax = opt.zmax; if (zmax <= zlo) zmax = zlo + 1;
+  const LG = G.legend ? cpLegend(trk, PW, M) : null, HB = 40, HH = cpHdrH(G, LG), TH = G.th, FT = (G.legend && !G.hdr) || G.foot ? 9 : 4, bodyH = PH - 2 * M - HH - TH - FT, pd = Math.max(1, Math.floor(bodyH / mm)), pages = Math.ceil((zmax - zlo) / pd);
+  const hasZt = ok(sd.zt) && !off.co, lay = id => (P.layers || []).find(l => l.id === id);
+  /* colonnes : axe, cote, lithologie, eau, puis pistes avec un axe de profondeur à chaque changement de groupe */
+  const wAx = G.wAx, wCo = hasZt ? G.wCo : 0, wEau = ok(sd.nappe) && !off.ea ? G.wEau : 0, wLi = off.li ? 0 : (G.wLi || (trk.length >= 6 ? 22 : 32));
+  const cols = []; if (!off.ax) cols.push({ k:'ax', w:wAx }); if (hasZt) cols.push({ k:'co', w:wCo }); if (wLi) cols.push({ k:'li', w:wLi }); if (wEau) cols.push({ k:'ea', w:wEau });
+  let lg = null; trk.forEach(t => { if (lg !== null && t.grp !== lg && !off.ax) cols.push({ k:'ax2', w:wAx }); lg = t.grp; cols.push({ k:'t', t, w:t.fixed || 0 }); });
+  const fixedW = cols.reduce((a, c) => a + (c.k === 't' ? c.w : c.w), 0), nFlex = cols.filter(c => c.k === 't' && !c.w).length;
+  const wFlex = nFlex ? Math.max(8, Math.min(140, (PW - 2 * M - fixedW) / nFlex)) : 0;
+  let x = M; const X = {}; cols.forEach(c => { if (c.k === 't') { c.w = c.w || wFlex; c.t.x = x; c.t.w = c.w; } c.x = x; if (!X[c.k]) X[c.k] = x; x += c.w; });
+  const xr = x, f1 = v => fx(v, v % 1 ? 1 : 0), e2 = esc, date = new Date().toLocaleDateString('fr-FR');
+  const zs = ok(TZ.zStart) ? TZ.zStart : 0, ze = ok(TZ.zEnd) ? TZ.zEnd : (st.length ? Math.max(...st.map(s => s.base)) : zmax);
+  const logo = coupeLogo();
+  const figOf = lid => { const lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid), nm = String(lc.name || (l && l.name) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return /remblai/.test(nm) ? 'remblai' : /tourbe|organi/.test(nm) ? 'tourbe' : /argile.*sab/.test(nm) ? 'argsab' : /limon.*sab|sab.*limon/.test(nm) ? 'limsab' : /sab.*grav|grav.*sab/.test(nm) ? 'sabgrav' : /argile|glaise/.test(nm) ? 'argile' : /limon/.test(nm) ? 'limon' : /sable|sablo/.test(nm) ? 'sable' : /galet/.test(nm) ? 'galets' : /grave/.test(nm) ? 'grave' : /marne/.test(nm) ? 'marne' : /craie/.test(nm) ? 'craie' : /calcaire/.test(nm) ? 'calcaire' : /gres/.test(nm) ? 'gres' : /schiste/.test(nm) ? 'schiste' : /granit/.test(nm) ? 'granite' : /roche|substratum/.test(nm) ? 'roche' : ''; };
+  let out = '';
+  for (let k = 0; k < pages; k++) {
+    const z0 = zlo + k * pd, z1 = Math.min(zmax, z0 + pd), top = M + HH + TH, Y = z => top + (z - z0) * mm, bot = Y(z1);
+    let g = `<defs>` + cpFigDefs(new Set(st.map(q => figOf(q.layerId)).filter(Boolean)), pre, k);
+    trk.forEach(t => { if (t.kind === 'area') g += `<linearGradient id="ga_${pre}${t.id}_${k}" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="${t.col}" stop-opacity=".05"/><stop offset="1" stop-color="${t.col}" stop-opacity=".62"/></linearGradient>`; if (t.col) g += `<pattern id="ht_${pre}${t.id}_${k}" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".8" height="1.6" fill="${t.col}"/><rect x=".8" width=".8" height="1.6" fill="#bbb"/></pattern>`; });
+    g += `</defs><rect x="0" y="0" width="${PW}" height="${PH}" fill="#fff"/>`;
+    /* en-tête */
+    if (G.hdr) {
+    const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.6" fill="#777">${e2(a)}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.1, (mw || 50) / (String(a).length * .5))).toFixed(2)}"${col ? ` fill="${col}"` : ''}>${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy}" y2="${yy}" stroke="#bbb" stroke-width=".2" stroke-dasharray=".8 .8"/>`;
+    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f7f9f8" stroke="#1B4332" stroke-width=".4"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#1B4332"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#cfe6d9">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fecaca">${e2(sd.name)}</tspan></text>`;
+    const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
+    if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.5}" width="${W * 0.22}" height="9.5" preserveAspectRatio="xMinYMid meet"/>`;
+    if (G.hLogo) g += lbl(lx0, M + 20, 'Dossier') + val(lx0, M + 24, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + 28, 'Observation') + val(lx0, M + 32, meta.obs || '', '', mx0 - lx0 - 3);
+    g += `<text x="${lx0}" y="${M + HB - 4.3}" font-size="2.1" fill="#555">${hasZt ? 'Tête ' + fx(sd.zt, 2) + ' m NGF' : ''}${hasZt && ok(sd.nappe) ? ' · ' : ''}${ok(sd.nappe) ? 'Eau ' + fx(sd.nappe, 2) + ' m' + (sd.nappeDate ? ' (mesure du ' + coupeDate(sd.nappeDate).slice(0, 10) + ')' : '') : ''}${hasZt || ok(sd.nappe) ? ' · ' : ''}1/${opt.scale} · ${opt.all ? 'tous statuts' : 'retenus'}</text>`;
+    if (G.hForage) g += lbl(mx0, M + 12, 'Machine') + val(mx0, M + 16, meta.machine || '') + lbl(mx0, M + 21, 'Outil de forage') + val(mx0, M + 25, meta.outil || (sd.outil && FTOOLS[sd.outil.k] ? FTOOLS[sd.outil.k].l : '')) + lbl(mx0, M + 30, "Diamètre de l'outil") + val(mx0, M + 34, meta.diam || (sd.outil && sd.outil.d) || '');
+    { const tk0 = toolOf(sd, meta); if (G.hForage && tk0) g += `<g transform="translate(${(rx0 - 14).toFixed(1)} ${M + 13}) scale(.45)" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${e2(FTOOLS[tk0].l)}</title>${FTOOLS[tk0].d}</g>`; }
+    if (G.hBox) {
+    g += `<rect x="${rx0}" y="${M + 9.2}" width="${rw}" height="27.4" rx="2" fill="#fff" stroke="#c9d6cf" stroke-width=".3"/>`;
+    const c2 = rx0 + rw * 0.52, dur = meta.duree || coupeDuree(meta.debut, meta.fin);
+    g += lbl(rx0 + 2, M + 12.6, 'Date de début') + val(rx0 + 2, M + 16.8, coupeDate(meta.debut)) + lbl(rx0 + 2, M + 21.6, 'Date de fin') + val(rx0 + 2, M + 25.8, coupeDate(meta.fin)) + lbl(rx0 + 2, M + 30.6, 'Durée de foration') + val(rx0 + 2, M + 34.8, dur);
+    g += lbl(c2, M + 12.6, 'Cote début') + val(c2, M + 16.8, fx(zs, 2).replace(',00', '') + ' m') + lbl(c2, M + 21.6, 'Cote fin') + val(c2, M + 25.8, fx(ze, 2) + ' m') + lbl(c2, M + 30.6, 'Longueur') + val(c2, M + 34.8, fx(ze - zs, 2) + ' m');
+    }
+    if (LG && LG.rows.length) { const y0 = M + HB - 2.5; g += `<line x1="${M}" x2="${M + W}" y1="${y0}" y2="${y0}" stroke="#000" stroke-width=".2"/>`; LG.rows.forEach((r, ri) => { let lx = M + 2.5; const yy = y0 + 3.6 + ri * 4.2; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); }); }
+    }
+    /* en-têtes de colonnes */
+    const hy = M + HH, dj = d => d && d.eid ? ` data-e="${d.eid}"` : '';
+    const hdr = (xx, ww, a, b, t) => {
+      let s = `<rect x="${xx}" y="${hy}" width="${ww}" height="${TH}" fill="#eef3f0" stroke="#000" stroke-width=".25"/>`;
+      if (t && t.col && (!t.K || t.K.hatch !== false)) s += `<rect x="${xx}" y="${hy}" width="${ww}" height="1.6" fill="url(#ht_${pre}${t.id}_${k})"/>`;
+      const lines = coupeWrap(a, Math.max(6, Math.floor(ww / 1.5))); const y0 = hy + (t && t.col ? 5.2 : 4.4);
+      lines.slice(0, 4).forEach((ln, i) => { s += `<text x="${xx + ww / 2}" y="${y0 + i * 2.9}" font-size="2.6" font-weight="700" text-anchor="middle">${e2(ln)}${i === lines.length - 1 && b && !t ? '' : ''}</text>`; });
+      if (b && !(t && t.max)) s += `<text x="${xx + ww / 2}" y="${y0 + lines.length * 2.9 - 0.2}" font-size="2.1" text-anchor="middle" fill="#333">${e2(b)}</text>`;
+      return s;
+    };
+    cols.forEach(c => {
+      if (c.k === 'ax' || c.k === 'ax2') g += hdr(c.x, c.w, 'Prof.', '(m)'); else if (c.k === 'co') g += hdr(c.x, c.w, 'Cote', '(m NGF)'); else if (c.k === 'li') g += hdr(c.x, c.w, 'Lithologie', ''); else if (c.k === 'ea') g += hdr(c.x, c.w, 'Eau', '');
+      else { const t = c.t; const mx = t.pts.length && t.kind !== 'text' && t.kind !== 'obs' ? niceMax(Math.max(0, ...t.pts.map(d => d.v), ...(t.etal || []).flatMap(q => q.pts.map(d => d.v)))) : (t.series.length ? niceMax(Math.max(0, ...t.series.flatMap(s => s.data.map(d => d.v)))) : 0); t.max = mx || 0; { const kk = t.K || {}; t.min = ok(kk.min) ? kk.min : 0; if (ok(kk.max)) t.max = kk.max; if (t.max <= t.min) t.max = t.min + 1; if (t.kind === 'interp') t.max = 0; }
+        g += `<g class="cpj" data-trk="${t.id}">` + hdr(t.x, t.w, t.title + (t.unit && t.kind !== 'multi' && t.kind !== 'ann' && t.kind !== 'interp' ? ' ' + t.unit : ''), t.kind === 'multi' || t.kind === 'ann' || t.kind === 'interp' ? t.unit : '', t.max ? Object.assign({}, t, { max:1 }) : t);
+        if (t.max) { const tk = coupeTicks(t), px = v => t.x + 1 + (v - t.min) / (t.max - t.min) * (t.w - 2); tk.forEach(q => { const xx = px(q.v), first = Math.abs(q.v - t.min) < 1e-9, last = Math.abs(q.v - t.max) < 1e-9; g += `<text x="${first ? xx : last ? xx : xx}" y="${hy + TH - 1.4}" font-size="2.1" text-anchor="${first ? 'start' : last ? 'end' : 'middle'}"${first || last ? '' : ' fill="#555"'}>${fx(q.v, q.dec)}</text><line x1="${xx}" x2="${xx}" y1="${hy + TH}" y2="${hy + TH - 0.9}" stroke="#000" stroke-width=".2"/>`; }); } g += '</g>'; }
+    });
+    g += `<clipPath id="cp${pre}${k}"><rect x="${M}" y="${top}" width="${xr - M}" height="${bot - top}"/></clipPath>`;
+    /* corps */
+    let b = `<rect x="${M}" y="${top}" width="${xr - M}" height="${bot - top}" fill="#fff"/>`;
+    const step = G.step || (opt.scale <= 50 ? 0.5 : opt.scale <= 200 ? 1 : 5);
+    if (G.grid) for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) b += `<line x1="${M}" x2="${xr}" y1="${Y(z)}" y2="${Y(z)}" stroke="${G.gridCol}" stroke-width="${Number.isInteger(z) ? .15 : .08}"${G.gridDash ? ' stroke-dasharray="2.5 1.5"' : ''}/>`;
+    if (wLi && !st.length) b += `<g class="cpj" data-ns="1" style="cursor:pointer"><title>Double-clic : saisir les couches</title><rect x="${X.li}" y="${top}" width="${wLi}" height="14" fill="transparent"/><text x="${X.li + wLi / 2}" y="${top + 8}" font-size="2.4" text-anchor="middle" fill="#888">Aucune strate définie · double-clic pour saisir</text></g>`;
+    (wLi ? st : []).forEach(s => { if (s.base <= z0 || s.top >= z1) return; const l = lay(s.layerId), lc = (opt.lit && opt.lit[s.layerId]) || {}, ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)), hgt = yb - ya, fig = G.litFig && figOf(s.layerId) && CP_FIGS[figOf(s.layerId)] && CP_FIGS[figOf(s.layerId)].d ? figOf(s.layerId) : '', nm = lc.name || (l ? l.name : '?');
+      b += `<g class="cpj" data-l="${e2(s.layerId)}"><title>Double-clic : modifier les couches</title><rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="${lc.col || (l && l.color) || '#ddd'}" fill-opacity="${G.litOp}"/>${fig ? `<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="url(#fg_${pre}${fig}_${k})"/>` : ''}<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="none" stroke="#000" stroke-width=".25"/>`;
+      if (hgt >= 5 && G.litNames) b += `<text x="${X.li + wLi / 2}" y="${(ya + yb) / 2 + 1}" font-size="2.6" text-anchor="middle" stroke="#fff" stroke-width="${fig ? .7 : 0}" paint-order="stroke">${e2(nm)}</text>`;
+      b += '</g>'; });
+    cols.forEach(c => { if (c.k !== 'ax' && c.k !== 'ax2' && c.k !== 'co') return; for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) b += `<text x="${c.x + c.w - 1.5}" y="${Y(z) + 1 + (z <= z0 + 1e-9 ? 1.6 : z >= z1 - 1e-9 ? -1.1 : 0)}" font-size="2.5" text-anchor="end"${c.k === 'co' ? ' fill="#555"' : ''}>${c.k === 'co' ? fx(sd.zt - z, 1) : f1(z)}</text>`; });
+    cols.forEach(c => { if (c.k === 'ax' || c.k === 'ax2' || c.k === 'co') b += `<rect x="${c.x}" y="${top}" width="${c.w}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`; });
+    /* pistes de données */
+    const pxOf = (t, v) => t.x + 1 + clamp((v - t.min) / (t.max - t.min), 0, 1) * (t.w - 2), lab = (a, d) => fx(a, d);
+    trk.forEach(t => {
+      b += `<rect x="${t.x}" y="${top}" width="${t.w}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`;
+      if (t.kind === 'equip') { b += `<g class="cpj" data-eqm="1" style="cursor:pointer"><title>Double-clic : modifier l'équipement</title>${eqDraw(sd, t.x, t.w, Y, z0, z1, pre + k)}</g>`; return; }
+      if (t.kind === 'interp') { t.isegs.filter(q => q.tb > z0 && q.ta < z1).forEach(q => { const ya = Y(Math.max(q.ta, z0)), yb = Y(Math.min(q.tb, z1)), h = yb - ya, dk = interpDark(q.c[0], q.c[2] || 4), fc = dk ? '#fff' : '#3a2e18', nm = String(q.c[1]).split(' : ').pop(), fs0 = Math.min(2.3, (t.w - 1.2) / (nm.length * .5));
+          b += `<g><title>${fx(q.ta, 2)} → ${fx(q.tb, 2)} m · ${e2(nm)} · moyenne ${fx(q.m, t.dec)} ${e2(t.u)}</title><rect x="${t.x}" y="${ya}" width="${t.w}" height="${h}" fill="${interpCol(q.c[0], q.c[2] || 4)}" stroke="#fff" stroke-width=".3"/>`;
+          if (h >= 4) b += `<text x="${t.x + t.w / 2}" y="${(ya + yb) / 2 + (h >= 9 ? -.4 : .8)}" font-size="${fs0.toFixed(2)}" text-anchor="middle" fill="${fc}" font-weight="700">${e2(nm)}</text>`;
+          if (h >= 9) b += `<text x="${t.x + t.w / 2}" y="${(ya + yb) / 2 + 2.6}" font-size="2" text-anchor="middle" fill="${fc}">${fx(q.m, t.dec)} ${e2(t.u)}</text>`;
+          b += '</g>'; }); return; }
+      if (t.kind === 'ann') { let last = -1e9; t.ann.filter(a => a.z >= z0 && a.z <= z1).forEach(a => { let y = Math.max(Y(a.z), last + 3.2); last = y; const av = t.w - 2.8; let tx = a.t, fs = 2.1; if (tx.length * fs * .5 > av) tx = tx.replace('Granulométrie : ', 'Granulo. '); if (tx.length * fs * .5 > av) fs = Math.max(1.5, av / (tx.length * .5)); const tl = tx.length * fs * .5 > av ? ` textLength="${av.toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : ''; b += `<line${dj(a)} x1="${t.x}" x2="${t.x + 1.5}" y1="${Y(a.z)}" y2="${Y(a.z)}" stroke="#000" stroke-width=".3"/><text${dj(a)} x="${t.x + 2}" y="${y + .8}" font-size="${fs.toFixed(2)}"${tl}>${e2(tx)}</text>`; }); return; }
+      if (t.kind === 'text') { t.pts.filter(d => d.z >= z0 && d.z <= z1).forEach(d => { b += `<text${dj(d)} x="${t.x + t.w / 2}" y="${Y(d.z) + .8}" font-size="${2.4 * (t.K.valfs || 1)}" text-anchor="middle">${e2(d.t)}</text>`; }); return; }
+      if (t.kind === 'obs') { t.pts.filter(d => d.z >= z0 && d.z <= z1).forEach(d => { const L = coupeWrap(d.t, Math.floor(t.w / 1.25)); L.slice(0, 6).forEach((ln, i) => { b += `<text${dj(d)} x="${t.x + t.w / 2}" y="${Y(d.z) + .8 + (i - (Math.min(L.length, 6) - 1) / 2) * 3}" font-size="${2.2 * (t.K.valfs || 1)}" text-anchor="middle">${e2(ln)}</text>`; }); }); return; }
+      if (G.vgrid) coupeTicks(t).filter(q => q.v > t.min + 1e-9 && q.v < t.max - 1e-9).map(q => (q.v - t.min) / (t.max - t.min) * (t.w - 2) / t.w + 1 / t.w).forEach(r => { b += `<line x1="${t.x + t.w * r}" x2="${t.x + t.w * r}" y1="${top}" y2="${bot}" stroke="${G.vgridCol}" stroke-width="${G.gridDash ? .15 : .1}" stroke-dasharray="${G.gridDash ? '2.5 1.5' : '.8 .8'}"/>`; });
+      if (t.kind === 'multi') { t.series.forEach(s => {
+        const pts = s.data.map(d => [pxOf(t, d.v), Y(d.z)]);
+        if (s.line && pts.length > 1) b += `<polyline${dj(s.data[0])} fill="none" stroke="${s.col}" stroke-width="${.4 * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
+        if (s.shape) pts.forEach(([a, y], ii) => { const dd2 = dj(s.data[ii]); b += s.shape === 'circle' ? `<circle${dd2} cx="${a}" cy="${y}" r="1" fill="${s.col}"/>` : s.shape === 'square' ? `<rect${dd2} x="${a - 1}" y="${y - 1}" width="2" height="2" fill="${s.col}"/>` : s.shape === 'diamond' ? `<path${dd2} d="M${a} ${y - 1.4}l1.4 1.4l-1.4 1.4l-1.4 -1.4z" fill="${s.col}"/>` : `<path${dd2} d="M${a - 1} ${y - 1}l2 2M${a + 1} ${y - 1}l-2 2" stroke="${s.col}" stroke-width=".5"/>`; });
+        if (s.shape && t.K.labels !== false) pts.forEach(([a, y], ii) => { const rt = a < t.x + t.w - 9, d3 = s.data[ii]; b += `<text${dj(d3)} x="${rt ? a + 1.9 : a - 1.9}" y="${y + .7}" font-size="1.9" text-anchor="${rt ? 'start' : 'end'}" fill="${s.col}">${fx(d3.v, ok(s.d) ? s.d : 1)}</text>`; }); }); return; }
+      let d0 = t.pts; if (d0.length > 1800) { const s2 = Math.ceil(d0.length / 1800); d0 = d0.filter((_, i) => i % s2 === 0 || i === d0.length - 1); }
+      const pts = d0.map(d => [pxOf(t, d.v), Y(d.z), d]);
+      if (t.kind === 'area') {
+        const fm = t.K.fillMode || (t.K.fill === false ? 'none' : 'grad');
+        const mean = t.pts.reduce((a, d) => a + d.v, 0) / t.pts.length, mx = Math.max(...t.pts.map(d => d.v));
+        b += `<polygon${dj(t.pts[0])} points="${t.x + 1},${pts[0][1].toFixed(2)} ${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')} ${t.x + 1},${pts[pts.length - 1][1].toFixed(2)}" fill="${fm === 'none' ? 'none' : fm === 'grad' ? `url(#ga_${pre}${t.id}_${k})` : t.col}" stroke="none"/><polyline${dj(t.pts[0])} fill="none" stroke="${fm === 'solid' ? '#000' : t.col}" stroke-width="${.3 * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
+        if (t.K.mean !== false) b += `<line x1="${pxOf(t, mean)}" x2="${pxOf(t, mean)}" y1="${top}" y2="${bot}" stroke="${t.col}" stroke-width=".3" stroke-dasharray="2 1.2"/>`;
+        if (t.K.maxLine !== false) b += `<line x1="${pxOf(t, mx)}" x2="${pxOf(t, mx)}" y1="${top}" y2="${bot}" stroke="${t.col}" stroke-width=".3"/>`;
+        if (t.etal && t.K.cal !== false) t.etal.forEach(q => { const pe = q.pts.filter(d => d.z >= z0 && d.z <= z1); if (pe.length > 1) b += `<polyline fill="none" stroke="${FETAL[q.ph].c}" stroke-width=".35" stroke-dasharray="1.6 .9" points="${pe.map(d => pxOf(t, d.v).toFixed(2) + ',' + Y(d.z).toFixed(2)).join(' ')}"/>`; });
+        if (t.cal && t.K.cal !== false) { const cv = t.cal, cc = t.K.calCol || '#e11d48', x1 = pxOf(t, cv.d), x2 = pxOf(t, cv.f), y1 = Y(cv.zs), y2 = Y(cv.ze); b += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${cc}" stroke-width=".7" stroke-dasharray="2.4 1.4"/><circle cx="${x1}" cy="${y1}" r="1" fill="${cc}"/><circle cx="${x2}" cy="${y2}" r="1" fill="${cc}"/>`; if (G.calLab) b += `<text x="${x1 + 1.5}" y="${y1 + 3}" font-size="1.9" fill="${cc}">${fx(cv.d, 1)}</text><text x="${x2 + 1.5}" y="${y2 - 1.5}" font-size="1.9" fill="${cc}">${fx(cv.f, 1)}</text>`; }
+        const zf = t.pts[t.pts.length - 1].z; if (t.K.badge !== false && zf >= z0 && zf <= z1) { const y = Y(zf); b += `<line x1="${t.x}" x2="${t.x + t.w}" y1="${y}" y2="${y}" stroke="${t.col}" stroke-width=".35"/><rect x="${t.x + t.w / 2 - 5}" y="${y - 2.2}" width="10" height="4.4" rx="1.5" fill="#fff" stroke="#333" stroke-width=".4"/><text x="${t.x + t.w / 2}" y="${y + .9}" font-size="2.4" text-anchor="middle">${fx(zf, 2)}</text>`; }
+        return; }
+      if (pts.length > 1 && t.K.line !== false) b += `<polyline fill="none" stroke="${t.kind === 'ell' ? (t.K.col || '#111') : t.col}" stroke-width="${(t.kind === 'ell' ? .45 : .4) * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
+      const sz = t.K.size || 1, vf = 2.1 * (t.K.valfs || 1), lb = t.K.labels !== false, dd = ok(t.K.dec) ? t.K.dec : t.d;
+      const placed = [];
+      pts.forEach(([a, y, d]) => {
+        if (y < top - 4 || y > bot + 4) return; const txt = (d.pre || '') + lab(d.v, dd);
+        if (t.kind === 'ell') {
+          const rx = Math.min(4.2 * sz, t.w / 2 - .6), ry = 2.3 * sz; let cy = clamp(y, top + ry + .3, bot - ry - .3); const ax = clamp(a, t.x + rx + .3, t.x + t.w - rx - .3);   // la bulle reste dans sa piste (ni sur les bords, ni sur les graduations)
+          for (let it = 0; it < 12; it++) { const hit = placed.find(q => Math.abs(ax - q.a) < rx + q.rx - .2 && Math.abs(cy - q.cy) < ry + q.ry - .1); if (!hit) break; cy = hit.cy + hit.ry + ry + .15; }   // évite le chevauchement : la bulle descend, un trait la relie au point réel
+          placed.push({ a:ax, cy, rx, ry });
+          if (Math.abs(cy - y) > .3 || Math.abs(ax - a) > .3) b += `<line x1="${a}" y1="${y}" x2="${ax}" y2="${cy}" stroke="#222" stroke-width=".25"/><circle cx="${a}" cy="${y}" r=".55" fill="#222"/>`;
+          b += `<ellipse${dj(d)} cx="${ax}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${t.K.fillCol || '#ffeb3b'}" stroke="#222" stroke-width=".3"/>`; if (lb) b += `<text${dj(d)} x="${ax}" y="${cy + vf * .38}" font-size="${vf}" text-anchor="middle">${txt}</text>`; }
+        else { b += `<g${dj(d)} transform="translate(${a} ${y}) scale(${sz})">` + (t.shape === 'circle' ? `<circle r="1.1" fill="${t.col}"/>` : t.shape === 'tri' ? `<path d="M-1.3 -1.1h2.6l-1.3 2.4z" fill="${t.col}"/>` : `<path d="M0 -1.5l1.3 1.5l-1.3 1.5l-1.3 -1.5z" fill="${t.col}"/>`) + '</g>';
+          if (lb) b += `<text${dj(d)} x="${Math.min(a + 1.6 * sz, t.x + t.w - 6)}" y="${y - 1.3 * sz}" font-size="${vf}" fill="${t.col}">${txt}</text>`; }
+      });
+    });
+    /* niveau d'eau */
+    if (wEau && sd.nappe >= z0 && sd.nappe <= z1) { const y = Y(sd.nappe); b += `<line x1="${X.ea}" x2="${xr}" y1="${y}" y2="${y}" stroke="${G.waterCol}" stroke-width=".4" stroke-dasharray="2 1"/><path d="M${X.ea + wEau / 2 - 2} ${y - 3.5}h4l-2 3.5z" fill="${G.waterCol}"/><text x="${X.ea + wEau / 2}" y="${y + 4}" font-size="2.2" text-anchor="middle" fill="${G.waterCol}">${fx(sd.nappe, 1)}</text>${sd.nappeDate ? `<text x="${X.ea + wEau / 2}" y="${y + 7}" font-size="1.8" text-anchor="middle" fill="${G.waterCol}" stroke="#fff" stroke-width=".5" paint-order="stroke">${e2(coupeDate(sd.nappeDate).slice(0, 6) + coupeDate(sd.nappeDate).slice(8, 10))}</text>` : ''}`; }
+    if (wEau) b += `<rect x="${X.ea}" y="${top}" width="${wEau}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`;
+    /* poignées de glissement (aperçu uniquement) : limites de couches et niveau d'eau */
+    if (opt.edit) {
+      if (wLi) st.forEach((s, i) => { if (i >= st.length - 1 || s.base <= z0 || s.base >= z1) return; const y = Y(s.base); b += `<g class="cpdrag" data-dk="lim" data-i="${i}"><line class="hit" x1="${X.li}" x2="${X.li + wLi}" y1="${y}" y2="${y}"/><path class="grip" d="M${X.li - 1.8} ${y - 1.2}l1.8 1.2l-1.8 1.2z M${X.li + wLi + 1.8} ${y - 1.2}l-1.8 1.2l1.8 1.2z"/><title>Glisser pour déplacer la limite (${fx(s.base, 2)} m)</title></g>`; });
+      if (wEau && ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1) { const y = Y(sd.nappe); b += `<g class="cpdrag" data-dk="nap"><line class="hit" x1="${X.ea}" x2="${xr}" y1="${y}" y2="${y}"/><title>Glisser pour déplacer le niveau d'eau (${fx(sd.nappe, 2)} m)</title></g>`; }
+    }
+    g += `<g clip-path="url(#cp${pre}${k})">${b}</g>`;
+    if (z1 >= zmax) g += `<text x="${M + 2}" y="${bot + 4}" font-size="2.4" font-weight="700">Fin à ${fx(zmax, 0)} m</text>`;
+    /* pied : légende + pagination */
+    const ly = PH - M - 1;
+    if (G.legend && !G.hdr && LG) LG.rows.forEach((r, ri) => { let lx = M; const yy = ly - (LG.rows.length - 1 - ri) * 4.2; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); });
+    if (G.foot) g += `<text x="${PW - M}" y="${ly}" font-size="2.4" text-anchor="end">${date} · Page ${k + 1} / ${pages}</text>`;
+    if (G.fs !== 1) g = g.replace(/font-size="([\d.]+)"/g, (m, v) => `font-size="${(v * G.fs).toFixed(2)}"`);
+    if (G.lw !== 1) g = g.replace(/stroke-width="([\d.]+)"/g, (m, v) => `stroke-width="${(v * G.lw).toFixed(3)}"`);
+    out += `<div class="cpage" style="--pw:${PW}mm;--ph:${PH}mm"><svg viewBox="0 0 ${PW} ${PH}" xmlns="http://www.w3.org/2000/svg" font-family="${esc(G.font)}" data-w="${PW}" data-h="${PH}"${opt.edit ? ` data-sd="${e2(sd.id)}" data-z0="${z0}" data-z1="${z1}" data-top="${top}" data-mm="${mm}"` : ''}>${g}</svg></div>`;
+  }
+  return { html:out, pages };
+}
+function coupeList(C){ return S.proj.sondages.filter(q => C.pick && C.pick[q.id]); }
+function coupeBuild(C, edit){
+  let html = '', pages = 0, n = 0;
+  coupeList(C).forEach((sd, i) => { const r = coupeSvg(sd, Object.assign({}, C, { pre:'s' + i + '_', edit:!!edit })); html += r.html; pages += r.pages; n++; });
+  return { html, pages, n };
+}
+function coupeUnion(C){ const m = {}, l = coupeList(C), act = sdOf(C.sd); (act && !l.includes(act) ? l.concat([act]) : l).forEach(sd => coupeTracks(sd, C.all, C.offE).forEach(t => { if (!m[t.id]) m[t.id] = t; })); return Object.values(m); }
+function coupeModels(){ try { return JSON.parse(localStorage.getItem('dep.coupeModels') || '{}'); } catch (x) { return {}; } }
+const CP_LABEL = { ax:'Profondeurs', co:'Altitude NGF', li:'Lithologie', ea:'Niveau d\'eau' };
+const CP_GRP = { eq:'Équipement de forage', mwd:'Paramètres de forage', pm:'Pressiomètre', in:'Autres essais en place / labo', lab:'Autres essais en place / labo' };
+
+const CP_GF_LOOK = [
+  ['Texte et traits', [['fs','Taille du texte (×)','range',0.6,1.8,0.05],['lw','Épaisseur des traits (×)','range',0.5,2.5,0.1],['font','Police','sel',[['Arial, Helvetica, sans-serif','Arial'],['Times New Roman, serif','Times'],['Courier New, monospace','Courier'],['Verdana, sans-serif','Verdana']]]]],
+  ['Largeur des colonnes', [['th','Hauteur des en-têtes (mm)','num',10,26],['wAx','Profondeur (mm)','num',6,16],['wCo','Altitude (mm)','num',6,16],['wLi','Lithologie (mm, 0 = auto)','num',0,60],['wEau','Eau (mm)','num',5,20]]],
+  ['Grille', [['grid','Lignes horizontales','ck'],['gridCol','Couleur des lignes horizontales','color'],['vgrid','Lignes verticales dans les pistes','ck'],['vgridCol','Couleur des lignes verticales','color'],['gridDash','Grille en pointillés','ck']]],
+  ['Eau et étalonnage', [['waterCol','Couleur du niveau d\'eau','color'],['calLab','Valeurs d\'étalonnage sur la coupe','ck']]]
+];
+const CP_GF_HEAD = [['hdr','En-tête','ck'],['hLogo','… logo et dossier','ck'],['hForage','… bloc forage','ck'],['hBox','… cadre Paramètres de forage','ck'],['legend','Légende','ck'],['foot','Date et pagination','ck']];
+const CP_GF_LIT = [['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
+const CP_TF = {
+  common: [['title','Titre','text'],['unit','Unité / sous-titre','text'],['col','Couleur','color'],['min','Échelle min (vide = auto)','numo'],['max','Échelle max (vide = auto)','numo'],['tick','Pas des graduations (vide = auto)','numo'],['w','Largeur (mm, vide = auto)','numo'],['hatch','Bande hachurée d\'en-tête','ck1']],
+  area: [['fillMode','Style de remplissage','sel',[['grad','Dégradé'],['solid','Uni, courbe noire'],['solidc','Uni, courbe de même couleur'],['none','Sans remplissage']]],['cal','Ligne d\'étalonnage','ck1'],['calCol','Couleur de l\'étalonnage','color','#e11d48'],['mean','Ligne de moyenne','ck1'],['maxLine','Ligne de maximum','ck1'],['badge','Badge de profondeur finale','ck1'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
+  pts: [['labels','Valeurs affichées','ck1'],['line','Relier les points','ck1'],['size','Taille des marqueurs (×)','range',0.5,2.5,0.1],['valfs','Taille des valeurs (×)','range',0.6,2,0.1],['dec','Décimales','numo'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
+  ell: [['labels','Valeurs affichées','ck1'],['line','Relier les points','ck1'],['fillCol','Couleur des ellipses','color','#ffeb3b'],['size','Taille des ellipses (×)','range',0.5,2,0.1],['valfs','Taille des valeurs (×)','range',0.6,2,0.1],['dec','Décimales','numo'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
+  text: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], obs: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], multi: [['lw','Épaisseur du trait (×)','range',0.5,3,0.1]], ann: []
+};
+function coupeLayers(C){ const ids = [...new Set(coupeList(C).flatMap(q => (q.strata || []).map(x => x.layerId)))]; return ids.map(id => (S.proj.layers || []).find(l => l.id === id)).filter(Boolean); }
+function cpAutoFig(name){ const n = String(name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); const m = Object.keys(CP_FIGS).find(k => k !== 'none' && n.includes(CP_FIGS[k].l.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(' ')[0])); return m || null; }
+
+const { GD_FAM, gdNorm, gdFam, GD_GRID, gdCls } = GEOCORE;
+const coupeApi = { coupeBuild, coupeTracks, coupeUnion, coupeLayers, coupeList, cpAutoFig, CP_DEF, CP_FIGS, CP_TF, CP_GF_LOOK, CP_GF_HEAD, CP_GF_LIT, CP_LABEL, CP_GRP, FTOOLS, setSeuils: v => { S.seuils = v; }, setLogo: v => { S.logo = v; } };
 const touchAll = () => { cEp++; };
-return { labViz, SONDE_CAT, newSonde, normSonde, PE_METHODES, interpX, linreg, GEO: GEOCORE, n60Of, newEssai, normEssai, rowsGD, rowsOf, rowOf, resultOf, essaisOf, mwdAnnot, CATALOGUE, METHODES, compute, calOf, sondeCalc, sondeOf, touchAll, STATUTS };
+return { coupeApi, labViz, SONDE_CAT, newSonde, normSonde, PE_METHODES, interpX, linreg, GEO: GEOCORE, n60Of, newEssai, normEssai, rowsGD, rowsOf, rowOf, resultOf, essaisOf, mwdAnnot, CATALOGUE, METHODES, compute, calOf, sondeCalc, sondeOf, touchAll, STATUTS };
 }

@@ -134,6 +134,16 @@ export const actions = {
       }
     }, { merge })
   },
+  setMeta(id: string, key: string, value: string) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === id)
+      if (!s) return
+      const m = (s.meta ??= {})
+      if (value.trim()) m[key] = value
+      else delete m[key]
+      if (!Object.keys(m).length) delete s.meta
+    }, { merge: `meta-${id}-${key}` })
+  },
   renameGroup(from: string, to: string) {
     useProject.getState().edit((d) => {
       d.sondages.forEach((s) => { if (s.grp === from) s.grp = to.trim() || undefined })

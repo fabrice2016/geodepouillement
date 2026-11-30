@@ -1,251 +1,224 @@
 import * as React from 'react'
-import { Download, ImagePlus, Save, Trash2, Printer, Printer as PrinterIcon, Layers } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, ImagePlus, Layers, Maximize2, Minus, PanelRightClose, PanelRightOpen, Plus, Printer, RotateCcw, Save, Settings2, Trash2, ChevronDown, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { EquipDraw } from '@/components/EquipDraw'
-import { OUTILS, hasEquip } from '@/core/equip'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { EmptyState, Field, NumInput, PageHeader } from '@/components/common'
-import { TRACKS, fmtP } from '@/core/catalog'
-import { depthMax } from '@/core/calc'
-import { ok } from '@/core/geocore'
-import { depOf, rowsFor } from '@/core/raw/api'
-import { curvesFor, resolveCssVars, type CurveData } from '@/lib/coupe'
+import { Slider } from '@/components/ui/slider'
+import { EmptyState, NumInput } from '@/components/common'
+import { confirm } from '@/components/confirm'
+import { depOf, engine, useEngineFor } from '@/core/raw/api'
+import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
-import { useProject } from '@/store/project'
-import { useUI } from '@/store/ui'
+import { actions, useProject } from '@/store/project'
+import { CP_INIT, useUI, type CoupeCfg } from '@/store/ui'
 import { cn } from '@/lib/utils'
-import type { Project, Row, Sondage } from '@/core/types'
+import type { Sondage } from '@/core/types'
 
-const SIZES = { A4: [297, 210], A3: [420, 297] } as const
-const HDR_FIELDS: [string, string][] = [['machine', 'Machine'], ['outil', 'Outil de forage'], ['diam', "Diamètre de l'outil"], ['debut', 'Date de début'], ['fin', 'Date de fin'], ['obs', 'Observation']]
-const INK = '#111827', GRID = '#cbd5e1', MUTED = '#64748b'
-
-/** Sondage avec, si demandé, les résultats de tous les essais non écartés (retenus ou à revoir) */
-function viewOf(project: Project, sd: Sondage, all: boolean): Sondage {
-  if (!all) return sd
-  const data: Record<string, Row[]> = {}
-  depOf(project).essais.filter((e) => e.sd === sd.id && e.statut !== 'ecarte').forEach((e) => {
-    const dest = e.key === 'pdg' && e.par?.app === 'PANDA' ? 'panda' : e.key
-    try { (data[dest] ||= []).push(...(rowsFor(project, e) as Row[])) } catch { /* essai incomplet */ }
-  })
-  Object.entries(sd.data).forEach(([k, rows]) => { if (!data[k]) data[k] = rows })
-  Object.values(data).forEach((r) => r.sort((a, b) => a.z - b.z))
-  return { ...sd, data }
-}
-
-interface Opts { scale: number; z0: number; z1: number; W: number; H: number; margin: number; step: number; values: boolean; hdr: Record<string, string> }
-
-function paginate(sd: Sondage, o: Omit<Opts, 'W' | 'H' | 'hdr' | 'values'> & { W: number; H: number }, tracksN: number) {
-  const headH = 30, titleH = 6 + 4 * Math.max(1, Math.min(tracksN, 1)) + 10
-  const avail = o.H - o.margin * 2 - headH - titleH - 8
-  const perPage = Math.max(0.5, (avail * o.scale) / 1000)
-  const pages: [number, number][] = []
-  for (let z = o.z0; z < o.z1 - 1e-6; z += perPage) pages.push([z, Math.min(o.z1, z + perPage)])
-  return { pages: pages.length ? pages : [[o.z0, o.z1] as [number, number]], headH, titleH, perPage }
-}
-
-function Page({ project, sd, curves, o, page, pages, z0, z1, maxLeg, logo }: { logo?: string; project: Project; sd: Sondage; curves: CurveData[]; o: Opts; page: number; pages: number; z0: number; z1: number; maxLeg: number }) {
-  const { W, H, margin: m } = o
-  const headH = 30
-  const tracks = TRACKS.filter((t) => curves.some((c) => c.c.track === t.key))
-  const titleH = 6 + 4 * maxLeg + 4
-  const top = m + headH + titleH
-  const k = 1000 / o.scale // mm par m
-  const y = (z: number) => top + (z - z0) * k
-  const bottom = y(z1)
-  const axW = 11, litW = 26
-  const eqW = hasEquip(sd.equip) ? 17 : 0
-  const trkX0 = m + axW + litW + 4 + eqW
-  const nT = Math.max(1, tracks.length)
-  const trkW = Math.min(46, (W - m - trkX0 - 2) / nT - 2)
-  const step = o.step > 0 ? o.step : o.scale <= 50 ? 0.5 : o.scale <= 100 ? 1 : o.scale <= 250 ? 2 : 5
-  const ticks: number[] = []
-  for (let t = Math.ceil(z0 / step) * step; t <= z1 + 1e-6; t += step) ticks.push(+t.toFixed(4))
-  const strata = [...sd.strata].sort((a, b) => a.top - b.top).filter((t) => t.base > z0 && t.top < z1)
-  const lay = (id: string) => project.layers.find((l) => l.id === id)
-  const cid = `clip-${sd.id}-${page}`
-  const g: Record<string, string> = { ...o.hdr, outil: o.hdr.outil || (sd.outil ? OUTILS[sd.outil.k] ?? '' : ''), diam: o.hdr.diam || sd.outil?.d || '' }
-  const hdrCells: [string, string][] = [['Dossier', project.name], ['Machine', g.machine ?? ''], ['Outil de forage', g.outil ?? ''], ['Diamètre', g.diam ?? ''], ['Date de début', g.debut ?? ''], ['Date de fin', g.fin ?? ''], ['Cote tête', ok(sd.zt) ? `${sd.zt} m NGF` : '—'], ['Longueur', `${(Math.max(depthMax(sd), z1)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m`]]
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="print-page block w-full rounded-lg bg-white shadow-sm ring-1 ring-border" style={{ aspectRatio: `${W} / ${H}`, color: INK, fontFamily: 'Inter, Arial, sans-serif' }}>
-      <defs><clipPath id={cid}><rect x={m + axW} y={top} width={W - m * 2 - axW} height={bottom - top} /></clipPath></defs>
-      <rect width={W} height={H} fill="#fff" />
-      {/* en-tête */}
-      <rect x={m} y={m} width={W - 2 * m} height={9} fill="#0f2a43" />
-      <text x={m + 3} y={m + 6} fontSize={3.4} fontWeight={700} fill="#fff" letterSpacing={0.4}>COUPE DE SONDAGE</text>
-      {logo && <><rect x={W - m - 26} y={m + 0.8} width={25} height={7.4} rx={0.8} fill="#fff" /><image href={logo} x={W - m - 25.5} y={m + 1.1} width={24} height={6.8} preserveAspectRatio="xMidYMid meet" /></>}
-      <text x={W / 2} y={m + 6.2} fontSize={4.4} fontWeight={700} fill="#fff" textAnchor="middle">{sd.name}{sd.grp ? ` · ${sd.grp}` : ''}</text>
-      <rect x={m} y={m + 9} width={W - 2 * m} height={headH - 9} fill="none" stroke="#0f2a43" strokeWidth={0.3} />
-      {hdrCells.map(([l, v], i) => { const cw = (W - 2 * m) / 4, cx = m + (i % 4) * cw + 2, cy = m + 9 + 5 + Math.floor(i / 4) * 8; return <g key={l}><text x={cx} y={cy} fontSize={2.1} fill={MUTED}>{l}</text><text x={cx} y={cy + 3.6} fontSize={2.9} fontWeight={600}>{v || '—'}</text></g> })}
-      {g.obs && <text x={W - m - 2} y={m + headH - 2} fontSize={2.3} textAnchor="end" fill={MUTED}>{g.obs}</text>}
-      {/* colonnes : titres */}
-      <text x={m + axW / 2} y={m + headH + 6} fontSize={2.4} fontWeight={700} textAnchor="middle">Prof.</text>
-      <text x={m + axW / 2} y={m + headH + 9} fontSize={2} textAnchor="middle" fill={MUTED}>(m)</text>
-      <text x={m + axW + litW / 2} y={m + headH + 6} fontSize={2.6} fontWeight={700} textAnchor="middle">Lithologie</text>
-      {tracks.map((t, ti) => {
-        const x0 = trkX0 + ti * (trkW + 2)
-        const cs = curves.filter((c) => c.c.track === t.key)
-        return (
-          <g key={t.key}>
-            <text x={x0} y={m + headH + 5.5} fontSize={2.6} fontWeight={700} fill={t.col}>{t.title}</text>
-            {cs.map((c, ci) => (
-              <g key={c.c.id}><rect x={x0} y={m + headH + 7.4 + ci * 4} width={2} height={2} fill={c.c.color} />
-                <text x={x0 + 3} y={m + headH + 9.2 + ci * 4} fontSize={2.1}>{c.c.label} <tspan fill={MUTED}>{c.log ? c.lo.toExponential(0) : c.lo}–{c.log ? c.hi.toExponential(0) : c.hi} {c.c.unit}</tspan></text></g>
-            ))}
-          </g>
-        )
-      })}
-      {/* cadre et graduations */}
-      <rect x={m + axW} y={top} width={W - 2 * m - axW} height={bottom - top} fill="none" stroke={INK} strokeWidth={0.3} />
-      <line x1={m + axW + litW + 2} x2={m + axW + litW + 2} y1={top} y2={bottom} stroke={INK} strokeWidth={0.2} />
-      {eqW > 0 && <text x={m + axW + litW + 4 + eqW / 2 - 1} y={m + headH + 5.5} fontSize={2.6} fontWeight={700} textAnchor="middle" fill="#2e9e3e">Équipement</text>}
-      {eqW > 0 && <rect x={m + axW + litW + 4} y={top} width={eqW - 1.5} height={bottom - top} fill="none" stroke={INK} strokeWidth={0.2} />}
-      {ticks.map((t) => <g key={t}><line x1={m + axW} x2={W - m} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={0.15} /><text x={m + axW - 1} y={y(t) + 0.9} fontSize={2.3} textAnchor="end">{t.toLocaleString('fr-FR')}</text></g>)}
-      <g clipPath={`url(#${cid})`}>
-        {strata.map((t) => {
-          const l = lay(t.layerId), ya = y(Math.max(t.top, z0)), yb = y(Math.min(t.base, z1))
-          return <g key={t.id}><rect x={m + axW} y={ya} width={litW} height={yb - ya} fill={l?.color ?? '#ccc'} stroke={INK} strokeWidth={0.25} />
-            {yb - ya > 4 && <text x={m + axW + litW / 2} y={(ya + yb) / 2 + 0.9} fontSize={2.5} textAnchor="middle" fill="#111">{l?.name}</text>}
-            {yb - ya > 9 && <text x={m + axW + litW / 2} y={(ya + yb) / 2 + 4} fontSize={1.9} textAnchor="middle" fill="#444">{t.top}–{t.base} m</text>}</g>
-        })}
-        {sd.equip && eqW > 0 && <EquipDraw equip={sd.equip} x={m + axW + litW + 4} w={eqW - 1.5} Y={y} z0={z0} z1={z1} u={1} id={`p-${sd.id}-${page}`} />}
-        {tracks.map((t, ti) => {
-          const x0 = trkX0 + ti * (trkW + 2)
-          return (
-            <g key={t.key}>
-              {strata.map((q) => <rect key={q.id} x={x0} y={y(Math.max(q.top, z0))} width={trkW} height={y(Math.min(q.base, z1)) - y(Math.max(q.top, z0))} fill={lay(q.layerId)?.color ?? '#ccc'} fillOpacity={0.16} />)}
-              {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={x0 + f * trkW} x2={x0 + f * trkW} y1={top} y2={bottom} stroke={GRID} strokeWidth={0.12} strokeDasharray="0.8 1" />)}
-              <rect x={x0} y={top} width={trkW} height={bottom - top} fill="none" stroke={INK} strokeWidth={0.2} />
-              {curves.filter((c) => c.c.track === t.key).map((c) => {
-                const px = (v: number) => x0 + 1 + (((c.log ? Math.log10(v) - Math.log10(c.lo) : v - c.lo) / ((c.log ? Math.log10(c.hi) - Math.log10(c.lo) : c.hi - c.lo) || 1)) * (trkW - 2))
-                const pts = c.pts.filter((p) => p.z >= z0 - 0.3 && p.z <= z1 + 0.3)
-                const poly = pts.map((p) => `${px(p.v).toFixed(2)},${y(p.z).toFixed(2)}`).join(' ')
-                return (
-                  <g key={c.c.id}>
-                    {(c.c.style === 'line' || c.c.style === 'linepts') && pts.length > 1 && <polyline points={poly} fill="none" stroke={c.c.color} strokeWidth={0.3} strokeLinejoin="round" />}
-                    {c.c.style === 'mark' && pts.length > 1 && <polyline points={poly} fill="none" stroke={c.c.color} strokeWidth={0.15} strokeDasharray="0.8 0.8" opacity={0.6} />}
-                    {(c.c.style === 'mark' || c.c.style === 'linepts') && pts.map((p, i) => <g key={i}><circle cx={px(p.v)} cy={y(p.z)} r={0.9} fill={c.c.color} stroke="#fff" strokeWidth={0.15} />{o.values && <text x={px(p.v) + 1.4} y={y(p.z) + 0.8} fontSize={1.9}>{fmtP(p.v, c.c.p)}</text>}</g>)}
-                  </g>
-                )
-              })}
-            </g>
-          )
-        })}
-        {ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1 && <g><line x1={m + axW} x2={W - m} y1={y(sd.nappe)} y2={y(sd.nappe)} stroke="#2563eb" strokeWidth={0.4} strokeDasharray="2 1" /><path d={`M${m + axW + 1} ${y(sd.nappe) - 1.6} l2.6 0 l-1.3 2.2 z`} fill="#2563eb" /><text x={W - m - 1} y={y(sd.nappe) - 0.8} fontSize={2.2} textAnchor="end" fill="#2563eb">nappe {sd.nappe} m</text></g>}
-      </g>
-      {z1 >= depthMax(sd) - 1e-6 && <text x={m + axW + 1} y={bottom + 3.6} fontSize={2.5} fontWeight={700}>Fin à {depthMax(sd).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m</text>}
-      <text x={m} y={H - m + 4} fontSize={2.1} fill={MUTED}>{project.name} · échelle 1/{o.scale}</text>
-      <text x={W - m} y={H - m + 4} fontSize={2.1} fill={MUTED} textAnchor="end">{new Date().toLocaleDateString('fr-FR')} · Page {page + 1} / {pages}</text>
-    </svg>
-  )
-}
+/* Les pages sont générées par le moteur de l'application d'origine (mise en page, pistes, figurés, en-tête…) : ce composant en pilote les réglages */
+const A = () => engine.coupeApi
+type Field = [string, string, string, ...unknown[]]
+const C_STYLE = ['off', 'order', 'scale', 'orient', 'g', 'tk', 'lit', 'zmin', 'zmax'] as const
 
 export function PrintPage() {
   const project = useProject((s) => s.project)
   const ui = useUI()
-  const sel = ui.printSel.filter((id) => project.sondages.some((s) => s.id === id))
-  const picked = sel.length ? sel : project.sondages.slice(0, 1).map((s) => s.id)
-  const [hdrSel, setHdrSel] = React.useState('')
-  const [W0, H0] = SIZES[ui.printFmt]
-  const [W, H] = ui.printOri === 'landscape' ? [W0, H0] : [H0, W0]
+  const C: CoupeCfg = { ...CP_INIT, ...ui.cp }
+  const setC = (patch: Partial<CoupeCfg>) => ui.set({ cp: { ...C, ...patch } })
+  const sds = project.sondages
+  const logo = ui.printLogo
+  const wrapRef = React.useRef<HTMLDivElement>(null)
 
-  const sheets = React.useMemo(() => picked.flatMap((id) => {
-    const base = project.sondages.find((s) => s.id === id)
-    if (!base) return []
-    const sd = viewOf(project, base, ui.printAll)
-    const curves = curvesFor(project, sd)
-    const tracks = TRACKS.filter((t) => curves.some((c) => c.c.track === t.key))
-    const maxLeg = Math.max(1, ...tracks.map((t) => curves.filter((c) => c.c.track === t.key).length))
-    const z0 = ui.printZ0 ?? 0, z1 = ui.printZ1 ?? Math.max(1, Math.ceil(depthMax(sd) * 2) / 2)
-    const o = { scale: ui.printScale, z0, z1, W, H, margin: ui.printMargin, step: ui.printStep, values: ui.printValues, hdr: ui.printHdr[id] ?? {} }
-    const titleH = 6 + 4 * maxLeg + 4
-    const avail = H - o.margin * 2 - 30 - titleH - 8
-    const perPage = Math.max(0.5, (avail * o.scale) / 1000)
-    const pages: [number, number][] = []
-    for (let z = z0; z < z1 - 1e-6; z += perPage) pages.push([z, Math.min(z1, z + perPage)])
-    if (!pages.length) pages.push([z0, Math.max(z1, z0 + 1)])
-    return pages.map((pg, i) => ({ key: `${id}-${i}`, sd, curves, o, page: i, pages: pages.length, z0: pg[0], z1: pg[1], maxLeg, id }))
-  }), [project, picked.join(), ui.printAll, ui.printZ0, ui.printZ1, ui.printScale, ui.printMargin, ui.printStep, ui.printValues, ui.printHdr, W, H]) // eslint-disable-line react-hooks/exhaustive-deps
+  // sondage actif et sondages cochés
+  const act = sds.find((s) => s.id === C.sd) ?? sds.find((s) => s.id === project.activeId) ?? sds[0]
+  const pick: Record<string, boolean> = Object.fromEntries(Object.entries(C.pick).filter(([id, v]) => v && sds.some((s) => s.id === id)))
+  if (act && !Object.keys(pick).length) pick[act.id] = true
+  const cfg = { ...C, sd: act?.id ?? null, pick }
 
-  if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
+  const built = React.useMemo(() => {
+    if (!act) return null
+    try {
+      useEngineFor(project)
+      A().setSeuils(ui.seuils); A().setLogo(logo)
+      return A().coupeBuild(JSON.parse(JSON.stringify(cfg)), false) as { html: string; pages: number; n: number }
+    } catch (err) { console.error(err); return null }
+  }, [project, JSON.stringify(cfg), logo, ui.seuils]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (id: string) => ui.set({ printSel: sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id] })
-  const hdrId = picked.includes(hdrSel) ? hdrSel : picked[0]
-  const hdr = ui.printHdr[hdrId] ?? {}
-  const setHdr = (k: string, v: string) => ui.set({ printHdr: { ...ui.printHdr, [hdrId]: { ...hdr, [k]: v } } })
+  if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
-  const MODEL_KEYS = ['printScale', 'printZ0', 'printZ1', 'printFmt', 'printOri', 'printMargin', 'printStep', 'printAll', 'printValues'] as const
-  const saveModel = () => { const n = window.prompt('Nom du modèle de coupe :'); if (!n?.trim()) return; const cur = useUI.getState() as unknown as Record<string, unknown>; ui.set({ printModels: { ...ui.printModels, [n.trim()]: Object.fromEntries(MODEL_KEYS.map((k) => [k, cur[k]])) } }); toast.success(`Modèle « ${n.trim()} » enregistré`) }
-  const loadModel = (n: string) => { const m = ui.printModels[n]; if (m) ui.set(m as never) }
-  const pickLogo = (f?: File) => { if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f) }
-  const exportSvg = () => {
-    const nodes = Array.from(document.querySelectorAll('#print-area svg.print-page')) as SVGSVGElement[]
-    if (!nodes.length) return
-    const out = nodes.map((n, i) => { const c = n.cloneNode(true) as SVGSVGElement; c.removeAttribute('style'); c.removeAttribute('class'); c.setAttribute('x', '0'); c.setAttribute('y', String(i * (H + 5))); c.setAttribute('width', String(W)); c.setAttribute('height', String(H)); return new XMLSerializer().serializeToString(c) })
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${nodes.length * (H + 5)}" width="${W}mm" height="${nodes.length * (H + 5)}mm">${out.join('')}</svg>`
-    download(resolveCssVars(svg), `${slug(project.name)}_coupes_${stamp()}.svg`, 'image/svg+xml')
-    toast.success('Coupes exportées (.svg)')
+  const union = (() => { try { return A().coupeUnion(JSON.parse(JSON.stringify(cfg))) as { id: string; grp: string; kind: string; title: string; unit?: string; col?: string; series: unknown[] }[] } catch { return [] } })()
+  const oi = (id: string) => { const i = C.order.indexOf(id); return i < 0 ? 999 : i }
+  const tracks = [...union].sort((a, b) => oi(a.id) - oi(b.id))
+  const nPick = Object.keys(pick).length
+
+  const toggle = (k: 'off' | 'offE', id: string) => setC({ [k]: { ...C[k], [id]: !C[k][id] } } as Partial<CoupeCfg>)
+  const setG = (k: string, v: unknown) => setC({ g: { ...C.g, [k]: v } })
+  const setTk = (id: string, k: string, v: unknown) => setC({ tk: { ...C.tk, [id]: { ...(C.tk[id] ?? {}), [k]: v } } })
+  const move = (id: string, d: number) => { const ids = tracks.map((t) => t.id); const i = ids.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setC({ order: ids }) }
+  const fit = () => {
+    const sc = [10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 2000]
+    for (const s of sc) { try { const r = A().coupeBuild(JSON.parse(JSON.stringify({ ...cfg, scale: s })), false); if (r.pages <= nPick) { setC({ scale: s }); toast.success(`Échelle 1/${s} : une page par coupe`); return } } catch { /* essai suivant */ } }
+    toast.error('Impossible de tenir sur une page')
   }
+  const exportSvg = () => {
+    const nodes = Array.from(document.querySelectorAll('#print-area .cpage svg')) as SVGSVGElement[]
+    if (!nodes.length) return
+    const w = +(nodes[0].getAttribute('data-w') ?? 297), h = +(nodes[0].getAttribute('data-h') ?? 210)
+    const out = nodes.map((n, i) => { const c = n.cloneNode(true) as SVGSVGElement; c.setAttribute('x', '0'); c.setAttribute('y', String(i * (h + 5))); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); return new XMLSerializer().serializeToString(c) })
+    download(resolveCssVars(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${nodes.length * (h + 5)}" width="${w}mm" height="${nodes.length * (h + 5)}mm">${out.join('')}</svg>`), `${slug(project.name)}_coupes_${stamp()}.svg`, 'image/svg+xml'); toast.success('Coupes exportées (.svg)')
+  }
+  const zoomPage = () => { const el = wrapRef.current; if (!el) return; const r = cfg.orient === 'l' ? 210 / 297 : 297 / 210; const z = Math.max(0.3, Math.min(1.6, (el.clientHeight - 24) / ((el.clientWidth - 24) * r))); setC({ zoom: +z.toFixed(2) }) }
+
+  const section = (key: string, title: string, body: React.ReactNode, dflt = false) => (
+    <Collapsible key={key} open={C.open[key] ?? dflt} onOpenChange={(o) => setC({ open: { ...C.open, [key]: o } })} className="rounded-xl border bg-card">
+      <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-semibold [&[data-state=open]>svg]:rotate-180">{title}<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /></CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 border-t px-4 py-3">{body}</CollapsibleContent>
+    </Collapsible>
+  )
+
+  /* --- champ générique (reprend les définitions CP_GF_* et CP_TF du moteur) --- */
+  const fld = (scope: 'g' | 'tk', id: string, f: Field, cur: Record<string, unknown>, def: Record<string, unknown> | null) => {
+    const [k, l, t, a, b, c] = f as [string, string, string, unknown, unknown, unknown]
+    const v = cur[k], dv = def ? def[k] : undefined, val = v === undefined ? dv : v
+    const set = (x: unknown) => (scope === 'g' ? setG(k, x) : setTk(id, k, x))
+    if (t === 'range') { const x = val === undefined ? 1 : (val as number); return <label key={k} className="grid gap-1 text-xs text-muted-foreground"><span className="flex justify-between"><span>{l}</span><b className="num text-foreground">{String(x).replace('.', ',')}</b></span><Slider min={a as number} max={b as number} step={c as number} value={[x]} onValueChange={(q) => set(q[0])} /></label> }
+    if (t === 'num' || t === 'numo') return <label key={k} className="grid gap-1 text-xs text-muted-foreground">{l}<NumInput className="h-8 border-input text-left" value={val === undefined || val === null ? null : (val as number)} decimals={3} placeholder="auto" min={t === 'num' ? (a as number | undefined) : undefined} max={t === 'num' ? (b as number | undefined) : undefined} onCommit={(x) => set(x)} /></label>
+    if (t === 'color') return <label key={k} className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{l}<input type="color" className="h-7 w-10 cursor-pointer rounded border bg-transparent p-0.5" value={(val as string) || (a as string) || '#888888'} onChange={(e) => set(e.target.value)} /></label>
+    if (t === 'text') return <label key={k} className="grid gap-1 text-xs text-muted-foreground">{l}<Input className="h-8" value={(val as string) ?? ''} onChange={(e) => set(e.target.value)} /></label>
+    if (t === 'ck' || t === 'ck1') return <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={val === undefined ? t === 'ck1' : !!val} onCheckedChange={(c) => set(!!c)} />{l}</label>
+    if (t === 'sel') return <label key={k} className="grid gap-1 text-xs text-muted-foreground">{l}<Select value={String(val)} onValueChange={(x) => set(x)}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{(a as [string, string][]).map((o) => <SelectItem key={o[0]} value={o[0]}>{o[1]}</SelectItem>)}</SelectContent></Select></label>
+    return null
+  }
+  const group = (groups: [string, Field[]][]) => groups.map(([name, fs]) => <div key={name} className="space-y-2"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">{name}</div>{fs.map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>)
+
+  const m = act.meta ?? {}
+  const metaIn = (f: string, label: string, extra?: React.ComponentProps<typeof Input>) => <label key={f} className="grid gap-1 text-xs text-muted-foreground">{label}<Input className="h-8" value={m[f] ?? ''} onChange={(e) => actions.setMeta(act.id, f, e.target.value)} {...extra} /></label>
+  const editT = tracks.find((t) => t.id === C.edit)
+  const lays = (() => { try { return A().coupeLayers(JSON.parse(JSON.stringify(cfg))) as { id: string; name: string; color: string }[] } catch { return [] } })()
+  const es = depOf(project).essais.filter((e) => e.sd === act.id).sort((a, b) => a.z - b.z)
+  const models = ui.printModels
+
+  const grpTracks: Record<string, typeof tracks> = {}
+  tracks.forEach((t) => { const g = A().CP_GRP[t.grp]; (grpTracks[g] ||= []).push(t) })
+  const [q, setQ] = React.useState('')
 
   return (
-    <div className="mx-auto max-w-[1500px] space-y-4 p-4 md:p-6">
-      <style>{`@page { size: ${ui.printFmt} ${ui.printOri}; margin: 0 }`}</style>
-      <PageHeader title="Coupes de sondage imprimables" description={`${picked.length} coupe(s) · ${sheets.length} page(s) ${ui.printFmt} ${ui.printOri === 'landscape' ? 'paysage' : 'portrait'}. Pour un PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d’impression.`}
-        actions={<><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => window.print()}><Printer /> Imprimer / PDF</Button></>} />
-      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">1 · Coupes à imprimer</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => ui.set({ printSel: project.sondages.map((s) => s.id) })}>Tout</Button><Button size="xs" variant="outline" onClick={() => ui.set({ printSel: [] })}>Aucun</Button></div>
+    <div className="flex h-full min-h-0 flex-col">
+      <style>{`@page { size: A4 ${cfg.orient === 'l' ? 'landscape' : 'portrait'}; margin: 0 }`}</style>
+      <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
+        <h1 className="mr-2 text-base font-semibold">Coupes de sondage <span className="text-sm font-normal text-muted-foreground">· {nPick} coupe(s) · {built?.pages ?? 0} page(s)</span></h1>
+        <Button size="sm" onClick={() => window.print()}><Printer /> PDF / Imprimer</Button>
+        <Button size="sm" variant="outline" onClick={exportSvg}><Download /> SVG</Button>
+        <div className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
+          <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setC({ zoom: Math.max(0.3, +((C.zoom || 1) - 0.1).toFixed(2)) })}><Minus /></Button>
+          <span className="num w-12 text-center text-xs">{Math.round((C.zoom || 1) * 100)} %</span>
+          <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setC({ zoom: Math.min(2, +((C.zoom || 1) + 0.1).toFixed(2)) })}><Plus /></Button>
+          <Button variant="ghost" size="xs" onClick={() => setC({ zoom: 1 })}>Largeur</Button>
+          <Button variant="ghost" size="xs" onClick={zoomPage}>Page entière</Button>
+        </div>
+        <Button size="sm" variant="outline" onClick={fit} title="Adapte l'échelle de profondeur pour que chaque sondage tienne sur une page"><Maximize2 /> Ajuster sur une page</Button>
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setC({ hide: !C.hide })}>{C.hide ? <PanelRightOpen /> : <PanelRightClose />}{C.hide ? 'Afficher' : 'Masquer'} le panneau</Button>
+      </div>
+      <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
+        <div ref={wrapRef} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin">
+          <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1 }} dangerouslySetInnerHTML={{ __html: built?.html || '' }} />
+          {!built?.html && <EmptyState icon={<Layers />} title="Cochez au moins une coupe à afficher" />}
+        </div>
+        {!C.hide && (
+          <aside className="min-h-0 space-y-2 overflow-y-auto border-l bg-card/30 p-3 scroll-thin">
+            <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => { const o: Record<string, boolean> = {}; ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].forEach((k) => (o[k] = true)); setC({ open: o }) }}>Déplier</Button><Button size="xs" variant="outline" onClick={() => setC({ open: {} })}>Replier</Button></div>
+
+            {section('print', '1 · Coupes à imprimer', <>
+              <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, true])) })}>Tout cocher</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: {} })}>Aucun</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, !pick[s.id]])) })}>Inverser</Button></div>
               <div className="max-h-56 space-y-0.5 overflow-y-auto scroll-thin">
-                {project.sondages.map((s) => <label key={s.id} className={cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', picked.includes(s.id) && 'bg-primary/5')}><Checkbox checked={picked.includes(s.id)} onCheckedChange={() => toggle(s.id)} /><span className="flex-1">{s.name}</span><span className="text-xs text-muted-foreground">{s.grp}</span></label>)}
+                {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{(() => { try { return (A().coupeTracks(JSON.parse(JSON.stringify(project)) && (useEngineFor(project), engine.coupeApi) && s, false, C.offE) as unknown[]).length } catch { return '' } })()} pistes</span></div>)}
               </div>
-            </CardContent></Card>
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">2 · Échelle et page</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3">
-              <Field label="Échelle verticale 1/"><NumInput className="h-9 border-input text-left" value={ui.printScale} decimals={0} min={10} max={2000} onCommit={(v) => v && ui.set({ printScale: v })} /></Field>
-              <Field label="Pas des graduations (m)"><NumInput className="h-9 border-input text-left" value={ui.printStep || null} decimals={2} placeholder="auto" onCommit={(v) => ui.set({ printStep: v ?? 0 })} /></Field>
-              <Field label="Profondeur début (m)"><NumInput className="h-9 border-input text-left" value={ui.printZ0} placeholder="0" onCommit={(v) => ui.set({ printZ0: v })} /></Field>
-              <Field label="Profondeur fin (m)"><NumInput className="h-9 border-input text-left" value={ui.printZ1} placeholder="auto" onCommit={(v) => ui.set({ printZ1: v })} /></Field>
-              <Field label="Format"><Select value={ui.printFmt} onValueChange={(v) => ui.set({ printFmt: v as 'A4' | 'A3' })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="A4">A4</SelectItem><SelectItem value="A3">A3</SelectItem></SelectContent></Select></Field>
-              <Field label="Orientation"><Select value={ui.printOri} onValueChange={(v) => ui.set({ printOri: v as 'landscape' | 'portrait' })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="landscape">Paysage</SelectItem><SelectItem value="portrait">Portrait</SelectItem></SelectContent></Select></Field>
-              <Field label="Marges (mm)"><NumInput className="h-9 border-input text-left" value={ui.printMargin} decimals={0} min={0} max={30} onCommit={(v) => ui.set({ printMargin: v ?? 8 })} /></Field>
-              <div className="col-span-2 space-y-2 text-sm">
-                <label className="flex items-center gap-2"><Switch checked={ui.printValues} onCheckedChange={(v) => ui.set({ printValues: v })} /> Valeurs à côté des points</label>
-                <label className="flex items-center gap-2"><Switch checked={ui.printAll} onCheckedChange={(v) => ui.set({ printAll: v })} /> Inclure les essais « à revoir »</label>
+              <p className="text-xs text-muted-foreground">Coupes imprimées : <b>{nPick}</b> sur {sds.length} · {built?.pages ?? 0} page(s). Cliquer un nom pour régler son en-tête.</p>
+              <Button className="w-full" onClick={() => window.print()}><Printer /> Imprimer / PDF ({nPick} coupe{nPick > 1 ? 's' : ''})</Button>
+            </>, true)}
+
+            {section('scale', '2 · Échelle et page', <div className="grid gap-3">
+              <label className="grid gap-1 text-xs text-muted-foreground">Échelle verticale 1/<Input className="h-8" type="number" min={10} max={10000} list="cp-scales" value={C.scale} onChange={(e) => setC({ scale: +e.target.value || 100 })} /><datalist id="cp-scales">{[20, 25, 50, 75, 100, 150, 200, 250, 500, 1000].map((v) => <option key={v} value={v} />)}</datalist></label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Profondeur de début (m, vide = 0)<NumInput className="h-8 border-input text-left" value={C.zmin} placeholder="0" onCommit={(v) => setC({ zmin: v })} /></label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Profondeur de fin (m, vide = auto)<NumInput className="h-8 border-input text-left" value={C.zmax} placeholder="auto" onCommit={(v) => setC({ zmax: v })} /></label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Format<Select value={C.orient} onValueChange={(v) => setC({ orient: v as 'l' | 'p' })}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="l">A4 paysage</SelectItem><SelectItem value="p">A4 portrait</SelectItem></SelectContent></Select></label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Marges (mm)<NumInput className="h-8 border-input text-left" value={(C.g.margin as number | undefined) ?? A().CP_DEF.margin} decimals={0} min={4} max={20} onCommit={(v) => setG('margin', v ?? 8)} /></label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Pas des graduations (m, 0 = auto)<NumInput className="h-8 border-input text-left" value={(C.g.step as number | undefined) ?? A().CP_DEF.step} decimals={2} min={0} onCommit={(v) => setG('step', v ?? 0)} /></label>
+              <label className="flex items-center gap-2 text-sm"><Checkbox checked={C.all} onCheckedChange={(c) => setC({ all: !!c })} />inclure les essais non retenus</label>
+              <Button size="xs" variant="outline" className="w-fit" onClick={() => setC({ zmin: null, zmax: null })}>Profondeur auto</Button>
+            </div>, true)}
+
+            {section('head', `3 · En-tête (${act.name})`, <div className="grid gap-3">
+              {metaIn('machine', 'Machine')}
+              <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Outil de forage</span>
+                <div className="grid grid-cols-3 gap-1.5">{Object.entries(A().FTOOLS as Record<string, { l: string; d: string }>).map(([k, t]) => { const on = act.outil?.k === k; return <button key={k} type="button" aria-pressed={on} title={t.l} onClick={() => useProject.getState().edit((d) => { const s = d.sondages.find((x) => x.id === act.id); if (!s) return; if (on) delete s.outil; else s.outil = { k, d: s.outil?.d ?? '' } })} className={cn('flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[10px] leading-tight transition', on ? 'border-primary bg-primary/10' : 'hover:bg-accent')}><svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: t.d }} /><span className="text-center">{t.l}</span></button> })}</div>
+                <Input className="h-8" placeholder="ou saisir un autre outil" aria-label="Outil de forage" value={m.outil ?? ''} onChange={(e) => actions.setMeta(act.id, 'outil', e.target.value)} /></div>
+              {metaIn('diam', 'Diamètre de l’outil', { placeholder: '64 mm' })}
+              {metaIn('debut', 'Date de début', { type: 'datetime-local', step: 1 })}
+              {metaIn('fin', 'Date de fin', { type: 'datetime-local', step: 1 })}
+              {metaIn('obs', 'Observation')}
+              <div className="flex items-center gap-2">{logo ? <img src={logo} alt="Logo" className="h-9 max-w-[110px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
+                <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
+                {logo && <Button size="xs" variant="ghost" onClick={() => ui.set({ printLogo: '' })}>Retirer</Button>}</div>
+              <div className="space-y-2 border-t pt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">Éléments affichés</div>{(A().CP_GF_HEAD as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>
+            </div>)}
+
+            {section('trk', '4 · Pistes', <div className="space-y-2">
+              <Input className="h-8" type="search" placeholder="Filtrer…" aria-label="Filtrer les pistes" value={q} onChange={(e) => setQ(e.target.value)} />
+              {editT && (
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-center justify-between text-sm font-semibold">Piste : {editT.title}<Button variant="ghost" size="icon-sm" aria-label="Fermer" onClick={() => setC({ edit: null })}><X /></Button></div>
+                  {((A().CP_TF.common as Field[]).filter((f) => !(f[0] === 'col' && !editT.col && !editT.series.length) && !(['min', 'max', 'tick'].includes(f[0]) && ['text', 'obs', 'ann', 'interp'].includes(editT.kind)) && !(f[0] === 'hatch' && !editT.col))).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, { col: editT.col, title: editT.title, unit: editT.unit }))}
+                  {((A().CP_TF[editT.kind] ?? []) as Field[]).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, null))}
+                  <Button size="xs" variant="outline" onClick={() => { const { [editT.id]: _x, ...rest } = C.tk; void _x; setC({ tk: rest }) }}>Réinitialiser cette piste</Button>
+                </div>
+              )}
+              <div className="max-h-[420px] space-y-0.5 overflow-y-auto scroll-thin">
+                <div className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">Colonnes</div>
+                {['ax', 'co', 'li', 'ea'].map((k) => <label key={k} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.off[k]} onCheckedChange={() => toggle('off', k)} />{(A().CP_LABEL as Record<string, string>)[k]}</label>)}
+                {Object.entries(grpTracks).map(([g, ts]) => {
+                  const shown = ts.filter((t) => !q || t.title.toLowerCase().includes(q.toLowerCase()))
+                  if (!shown.length) return null
+                  return <div key={g}><div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">{g}</div>
+                    {shown.map((t) => <div key={t.id} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-accent"><label className="flex min-w-0 flex-1 items-center gap-2 text-sm"><Checkbox checked={!C.off[t.id]} onCheckedChange={() => toggle('off', t.id)} /><span className="truncate">{t.title}{t.unit && t.kind !== 'multi' && t.kind !== 'ann' ? ' ' + t.unit : ''}</span></label>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Personnaliser ${t.title}`} title="Personnaliser la piste" onClick={() => setC({ edit: C.edit === t.id ? null : t.id })}><Settings2 /></Button>
+                      <Button variant="ghost" size="icon-sm" aria-label="Monter" onClick={() => move(t.id, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label="Descendre" onClick={() => move(t.id, 1)}><ArrowDown /></Button></div>)}
+                  </div>
+                })}
               </div>
-            </CardContent></Card>
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Modèles et logo</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Select onValueChange={loadModel}><SelectTrigger className="h-9 flex-1"><SelectValue placeholder={Object.keys(ui.printModels).length ? 'Charger un modèle…' : 'Aucun modèle enregistré'} /></SelectTrigger><SelectContent>{Object.keys(ui.printModels).map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
-                <Button variant="outline" size="icon" aria-label="Enregistrer les réglages comme modèle" title="Enregistrer les réglages actuels comme modèle" onClick={saveModel}><Save /></Button>
-                {Object.keys(ui.printModels).length > 0 && <Button variant="outline" size="icon" aria-label="Supprimer un modèle" title="Supprimer un modèle" onClick={() => { const n = window.prompt('Modèle à supprimer :', Object.keys(ui.printModels)[0]); if (n && ui.printModels[n]) { const { [n]: _x, ...rest } = ui.printModels; void _x; ui.set({ printModels: rest }) } }}><Trash2 /></Button>}
-              </div>
-              <div className="flex items-center gap-2">
-                {ui.printLogo ? <img src={ui.printLogo} alt="Logo" className="h-9 max-w-[120px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
-                <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
-                {ui.printLogo && <Button size="xs" variant="ghost" onClick={() => ui.set({ printLogo: '' })}>Retirer</Button>}
-              </div>
-            </CardContent></Card>
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">3 · En-tête</CardTitle></CardHeader>
-            <CardContent className="grid gap-3">
-              <Field label="Sondage à renseigner"><Select value={hdrId} onValueChange={setHdrSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{picked.map((id) => <SelectItem key={id} value={id}>{project.sondages.find((s) => s.id === id)?.name}</SelectItem>)}</SelectContent></Select></Field>
-              {picked.length > 1 && <Button variant="outline" size="sm" onClick={() => { const src = ui.printHdr[hdrId] ?? {}; const next = { ...ui.printHdr }; picked.forEach((id) => { next[id] = { ...src, obs: next[id]?.obs ?? '' } }); ui.set({ printHdr: next }); toast.success('En-tête copié aux autres coupes (observation conservée)') }}>Copier cet en-tête aux autres coupes</Button>}
-              {HDR_FIELDS.map(([k, l]) => <Field key={k} label={l}><Input className="h-9" value={hdr[k] ?? ''} onChange={(e) => setHdr(k, e.target.value)} /></Field>)}
-              <p className="text-xs text-muted-foreground">Le dossier est le nom du projet ; la cote de tête vient de la fiche du sondage. Chaque coupe a son propre en-tête.</p>
-            </CardContent></Card>
-        </div>
-        <div id="print-area" className="space-y-4">
-          {sheets.map((s) => <Page key={s.key} project={project} sd={s.sd} curves={s.curves} o={s.o} page={s.page} pages={s.pages} z0={s.z0} z1={s.z1} maxLeg={s.maxLeg} logo={ui.printLogo} />)}
-          {!sheets.length && <EmptyState icon={<PrinterIcon />} title="Cochez au moins une coupe" />}
-        </div>
+            </div>, true)}
+
+            {section('lith', '5 · Lithologie et figurés', <div className="space-y-3">
+              {(A().CP_GF_LIT as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">Couches ({lays.length})</div>
+              {lays.map((l) => { const lc = C.lit[l.id] ?? {}; return (
+                <div key={l.id} className="space-y-1.5 rounded-lg border p-2">
+                  <div className="flex items-center gap-1.5"><input type="color" className="h-8 w-9 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || l.color || '#dddddd'} aria-label={`Couleur de ${l.name}`} onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, col: e.target.value } } })} /><Input className="h-8 flex-1" value={lc.name ?? l.name} aria-label="Nom de la couche" onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: e.target.value } } })} /></div>
+                  <Select value={lc.fig || 'none'} onValueChange={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, fig: v, ...(v !== 'none' ? { name: (A().CP_FIGS as Record<string, { l: string }>)[v].l } : {}) } } })}><SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(A().CP_FIGS as Record<string, { l: string }>).map(([k, f]) => <SelectItem key={k} value={k}>{f.l}</SelectItem>)}</SelectContent></Select>
+                </div>) })}
+              <div className="flex flex-wrap gap-1.5"><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; lays.forEach((l) => { const f = A().cpAutoFig(l.name); if (f) lit[l.id] = { ...(lit[l.id] ?? {}), fig: f, name: (A().CP_FIGS as Record<string, { l: string }>)[f].l } }); setC({ lit }) }}>Figurés automatiques</Button><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; Object.keys(lit).forEach((id) => { const L = project.layers.find((x) => x.id === id); lit[id] = { ...lit[id], fig: 'none', name: L?.name } }); setC({ lit }) }}>Retirer les figurés</Button></div>
+              <p className="text-xs text-muted-foreground">Choisir un figuré renomme la couche en conséquence.</p>
+            </div>)}
+
+            {section('look', '6 · Apparence', <div className="space-y-4">{group(A().CP_GF_LOOK as [string, Field[]][])}</div>)}
+
+            {section('ents', `7 · Essais de ${act.name} (${es.length - es.filter((e) => C.offE[e.id]).length}/${es.length})`, <div className="max-h-64 space-y-0.5 overflow-y-auto scroll-thin">
+              {es.length ? es.map((e) => <label key={e.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.offE[e.id]} onCheckedChange={() => toggle('offE', e.id)} /><span className={cn('h-2 w-2 rounded-full', e.statut === 'retenu' ? 'bg-success' : e.statut === 'ecarte' ? 'bg-muted-foreground/40' : 'bg-warning')} />{e.z.toLocaleString('fr-FR')} m · {e.key}</label>) : <span className="text-xs text-muted-foreground">aucun essai</span>}
+            </div>)}
+
+            {section('models', '8 · Modèles', <div className="space-y-3">
+              <Select value={C.model || '__none'} onValueChange={(v) => { const mod = models[v]; if (v === '__none') { setC({ model: '' }); return } if (mod) ui.set({ cp: { ...C, ...(mod as Partial<CoupeCfg>), model: v } }) }}><SelectTrigger className="h-8"><SelectValue placeholder="— choisir —" /></SelectTrigger><SelectContent><SelectItem value="__none">— choisir —</SelectItem>{Object.keys(models).map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}</SelectContent></Select>
+              <div className="flex gap-1.5"><Button size="sm" className="flex-1" onClick={() => { const n = window.prompt('Nom du modèle :', C.model || '')?.trim(); if (!n) return; ui.set({ printModels: { ...models, [n]: Object.fromEntries(C_STYLE.map((k) => [k, JSON.parse(JSON.stringify(C[k] ?? null))])) }, cp: { ...C, model: n } }); toast.success(`Modèle « ${n} » enregistré`) }}><Save /> Sauvegarder</Button>
+                <Button size="sm" variant="outline" className="flex-1" disabled={!C.model || !models[C.model]} onClick={async () => { if (!(await confirm(`Supprimer le modèle « ${C.model} » ?`, '', { action: 'Supprimer', danger: true }))) return; const { [C.model]: _x, ...rest } = models; void _x; ui.set({ printModels: rest, cp: { ...C, model: '' } }) }}><Trash2 /> Supprimer</Button></div>
+              <p className="text-xs text-muted-foreground">Un modèle mémorise pistes, ordre, échelle, format, figurés et tout le style.</p>
+              <Button size="sm" variant="outline" className="w-full" onClick={async () => { if (await confirm('Réinitialiser tout le style de la coupe ?', 'Texte, grille, pistes, couleurs et figurés.', { action: 'Réinitialiser', danger: true })) setC({ g: {}, tk: {}, lit: {} }) }}><RotateCcw /> Réinitialiser tout le style</Button>
+            </div>)}
+          </aside>
+        )}
       </div>
     </div>
   )
 }
+export type { Sondage }

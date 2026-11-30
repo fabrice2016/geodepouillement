@@ -40,6 +40,8 @@ export interface Sondage {
   data: Record<string, Row[]>
   equip?: Equip
   outil?: { k: string; d: string }
+  /** Renseignements de l'en-tête des coupes imprimables : machine, outil (texte), diamètre, dates, observation */
+  meta?: Record<string, string>
 }
 
 export interface CalcPar { gw: number; gam: number; k0: number; a: number; er: number; nkt: number; M: number; H: number; A: number; Mp: number }

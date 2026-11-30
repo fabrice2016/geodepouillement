@@ -5,6 +5,12 @@ export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures'
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'geodep-ui-v2'
+export interface CoupeCfg {
+  sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
+  g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; fig?: string }>; pick: Record<string, boolean>
+  zmin: number | null; zmax: number | null; model: string; hide: boolean; open: Record<string, boolean>; zoom: number; edit: string | null
+}
+export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: {}, zmin: null, zmax: null, model: '', hide: false, open: { print: true, scale: true, trk: true }, zoom: 1, edit: null }
 interface Prefs {
   theme: Theme
   sidebar: boolean
@@ -20,6 +26,7 @@ interface Prefs {
   synthCompact: boolean
   planLabels: boolean
   rawSel: string
+  cp: CoupeCfg
   seuils: Record<string, { mode?: 'guide' | 'perso'; p?: string; n?: string[]; byP?: Record<string, number[] | null> }>
   density: 'compact' | 'confort' | 'tactile'
   printLogo: string
@@ -39,7 +46,7 @@ interface Prefs {
 }
 const defaults: Prefs = {
   theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, rawSel: '', seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, rawSel: '', cp: CP_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }
