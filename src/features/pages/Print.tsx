@@ -143,6 +143,7 @@ export function PrintPage() {
   const ui = useUI()
   const sel = ui.printSel.filter((id) => project.sondages.some((s) => s.id === id))
   const picked = sel.length ? sel : project.sondages.slice(0, 1).map((s) => s.id)
+  const [hdrSel, setHdrSel] = React.useState('')
   const [W0, H0] = SIZES[ui.printFmt]
   const [W, H] = ui.printOri === 'landscape' ? [W0, H0] : [H0, W0]
 
@@ -167,7 +168,7 @@ export function PrintPage() {
   if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
   const toggle = (id: string) => ui.set({ printSel: sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id] })
-  const hdrId = picked[0]
+  const hdrId = picked.includes(hdrSel) ? hdrSel : picked[0]
   const hdr = ui.printHdr[hdrId] ?? {}
   const setHdr = (k: string, v: string) => ui.set({ printHdr: { ...ui.printHdr, [hdrId]: { ...hdr, [k]: v } } })
 
@@ -208,10 +209,12 @@ export function PrintPage() {
                 <label className="flex items-center gap-2"><Switch checked={ui.printAll} onCheckedChange={(v) => ui.set({ printAll: v })} /> Inclure les essais « à revoir »</label>
               </div>
             </CardContent></Card>
-          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">3 · En-tête de {project.sondages.find((s) => s.id === hdrId)?.name}</CardTitle></CardHeader>
+          <Card><CardHeader className="pb-2"><CardTitle className="text-sm">3 · En-tête</CardTitle></CardHeader>
             <CardContent className="grid gap-3">
+              <Field label="Sondage à renseigner"><Select value={hdrId} onValueChange={setHdrSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{picked.map((id) => <SelectItem key={id} value={id}>{project.sondages.find((s) => s.id === id)?.name}</SelectItem>)}</SelectContent></Select></Field>
+              {picked.length > 1 && <Button variant="outline" size="sm" onClick={() => { const src = ui.printHdr[hdrId] ?? {}; const next = { ...ui.printHdr }; picked.forEach((id) => { next[id] = { ...src, obs: next[id]?.obs ?? '' } }); ui.set({ printHdr: next }); toast.success('En-tête copié aux autres coupes (observation conservée)') }}>Copier cet en-tête aux autres coupes</Button>}
               {HDR_FIELDS.map(([k, l]) => <Field key={k} label={l}><Input className="h-9" value={hdr[k] ?? ''} onChange={(e) => setHdr(k, e.target.value)} /></Field>)}
-              <p className="text-xs text-muted-foreground">Le dossier est le nom du projet ; la cote de tête vient de la fiche du sondage. L’en-tête se règle pour le premier sondage coché.</p>
+              <p className="text-xs text-muted-foreground">Le dossier est le nom du projet ; la cote de tête vient de la fiche du sondage. Chaque coupe a son propre en-tête.</p>
             </CardContent></Card>
         </div>
         <div id="print-area" className="space-y-4">
