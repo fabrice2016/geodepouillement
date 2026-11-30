@@ -31,6 +31,7 @@ export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5, 
     const v = pv(o.test, o.param, r, { proj: project, sd })
     if (ok(v) && (!o.param.log || v > 0)) raw.push({ z: r.z, v })
   }
+  if (!bin) return raw.sort((a, b) => a.z - b.z)
   if (raw.length <= 40) return raw
   const m = new Map<number, { z: number; v: number; n: number }>()
   for (const p of raw) {
@@ -159,4 +160,17 @@ export function planGrid(P: { x: number; y: number; v: number }[], o: { log: boo
     vals[j * nx + i] = o.log ? Math.pow(10, v) : v
   }
   return { vals, nx, ny, x0, x1, y0, y1 }
+}
+
+/** Segments d'isolignes (marching squares) en coordonnées de grille (centres de cellules) */
+export function isoSegs(vals: ArrayLike<number>, w: number, h: number, L: number): [number, number, number, number][] {
+  const out: [number, number, number, number][] = []
+  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) {
+    const a = j * w + i, v = [vals[a], vals[a + 1], vals[a + w + 1], vals[a + w]]
+    if (v.some((x) => Number.isNaN(x))) continue
+    const px = [i, i + 1, i + 1, i], py = [j, j, j + 1, j + 1], E: [number, number][] = []
+    for (let e = 0; e < 4; e++) { const u = v[e], q = v[(e + 1) % 4]; if ((u < L) === (q < L)) continue; const t = (L - u) / (q - u); E.push([px[e] + (px[(e + 1) % 4] - px[e]) * t + 0.5, py[e] + (py[(e + 1) % 4] - py[e]) * t + 0.5]) }
+    if (E.length === 2) out.push([...E[0], ...E[1]]); else if (E.length === 4) { out.push([...E[0], ...E[1]], [...E[2], ...E[3]]) }
+  }
+  return out
 }

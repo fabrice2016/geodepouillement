@@ -12,6 +12,7 @@ import { depthMax } from '@/core/calc'
 import { paramOptions } from '@/features/iso/field'
 import { CoupeView } from '@/features/iso/CoupeView'
 import { PlanView } from '@/features/iso/PlanView'
+import { StratiView } from '@/features/iso/StratiView'
 import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
 import { useVisible } from '@/lib/useVisible'
@@ -80,7 +81,7 @@ export function IsoPage() {
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
           {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
-            : view === 'coupe' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
+            : view === 'coupe' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2">{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} />}</div>
             : view === 'plan' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
             : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>
@@ -95,6 +96,11 @@ export function IsoPage() {
                 <Row label="Profil de"><Sel v={all[ia].id} on={(v) => set({ pa: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
                 <Row label="à"><Sel v={all[ib].id} on={(v) => set({ pb: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
                 <Sw label="Distances réelles (sinon équidistants)" v={cfg.real} on={(b) => set({ real: b })} />
+                <Row label="Représentation"><Sel v={cfg.rep} on={(v) => set({ rep: v as IsoCfg['rep'] })} opts={[['strati', 'Coupe stratigraphique corrélée'], ['champ', 'Champ interpolé continu']]} /></Row>
+                {cfg.rep === 'strati' && <>
+                  <Row label="Couches non corrélées entre deux sondages"><Sel v={cfg.wm} on={(v) => set({ wm: v as IsoCfg['wm'] })} opts={[['hatch', 'Hachurées'], ['wedge', 'Biseaux (mi-distance)'], ['off', 'Masquées']]} /></Row>
+                  <Sw label="Cotes NGF (têtes renseignées)" v={cfg.ngf} on={(b) => set({ ngf: b })} />
+                </>}
               </>}
             </Sec>
 
@@ -107,16 +113,16 @@ export function IsoPage() {
                 <Row label="Interpolation entre sondages"><Sel v={cfg.fint} on={(v) => set({ fint: v as IsoCfg['fint'] })} opts={[['lin', 'Linéaire (2 voisins)'], ['idw', 'Pondérée 1/d² (tous)']]} /></Row>
                 <Row label="Portée verticale : distance au-delà de laquelle une mesure n'est plus extrapolée" val={`${cfg.fdist} m`}><Slider min={0.25} max={6} step={0.25} value={[cfg.fdist]} onValueChange={(v) => set({ fdist: v[0] })} /></Row>
               </>}
-              {view === 'coupe' && <>
+              {view === 'coupe' && cfg.rep === 'champ' && <>
                 <Row label="Portée horizontale" val={`× ${cfg.rxf}`}><Slider min={0.25} max={3} step={0.25} value={[cfg.rxf]} onValueChange={(v) => set({ rxf: v[0] })} /></Row>
                 <Sw label="Isolignes" v={cfg.lines} on={(b) => set({ lines: b })} />
-                <Sw label="Points de mesure" v={cfg.pts} on={(b) => set({ pts: b })} />
                 <Sw label="Courbes des valeurs" v={cfg.curves} on={(b) => set({ curves: b })} />
               </>}
+              {view === 'coupe' && <Sw label="Points de mesure" v={cfg.pts} on={(b) => set({ pts: b })} />}
             </Sec>
 
             <Sec id="tranche" title="Tranche de profondeur" cfg={cfg} set={set} hint="Ne retient que les mesures situées à une profondeur donnée (z ± h). En 3D : plan de coupe horizontal.">
-              <Sw label="Activer la tranche" v={cfg.slice || (view === '3d' && cfg.v3 === 'slab')} on={(b) => set({ slice: b })} />
+              <Sw label="Activer la tranche" v={cfg.slice || (view === '3d' && (cfg.v3 === 'slab' || cfg.v3 === 'cont'))} on={(b) => set({ slice: b })} />
               <Row label="Profondeur" val={`${fmtNum(cfg.sz, 2)} m`}>
                 <div className="flex items-center gap-2"><Button size="icon-sm" variant="outline" aria-label={play ? 'Pause' : 'Balayer'} onClick={() => { setPlay((p) => !p); if (!cfg.slice) set({ slice: true }) }}>{play ? <Pause /> : <Play />}</Button><Slider min={0} max={zmax} step={0.1} value={[cfg.sz]} onValueChange={(v) => set({ sz: v[0], slice: true })} /><NumInput className="h-8 w-20 border-input" value={cfg.sz} decimals={2} onCommit={(v) => set({ sz: Math.max(0, v ?? 0), slice: true })} /></div>
               </Row>
@@ -131,7 +137,7 @@ export function IsoPage() {
             {view === 'coupe' && <Sec id="vue" title="Vue" cfg={cfg} set={set}><Row label="Échelle verticale" val={`${cfg.pxm} px/m`}><Slider min={6} max={30} step={1} value={[cfg.pxm]} onValueChange={(v) => set({ pxm: v[0] })} /></Row></Sec>}
 
             {view === '3d' && <Sec id="c3" title="Rendu 3D" cfg={cfg} set={set}>
-              <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['curves', 'Courbes de valeurs']]} /></Row>
+              <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['cont', 'Contours continus (isolignes)'], ['curves', 'Courbes de valeurs']]} /></Row>
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
                 <Row label="Opacité des couches" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row>

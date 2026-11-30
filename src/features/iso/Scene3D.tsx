@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { depthMax } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
-import { colorOf, planGrid, pointsOf, ramp, rampCss, type ParamOpt, type Pt } from './field'
+import { colorOf, isoSegs, levelAt, planGrid, pointsOf, ramp, rampCss, type ParamOpt, type Pt } from './field'
 import { Legend } from './shared'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
@@ -53,7 +53,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     pos.forEach(({ s, x, y }, i) => {
       const g = new THREE.Group(); g.position.copy(P3({ x, y }))
       // lithologie (volume des couches) ou tubes de verre colorés par la valeur
-      if (mode === 'vol' || mode === 'curves' || mode === 'fence' || mode === 'slab') {
+      if (mode === 'vol' || mode === 'curves' || mode === 'fence' || mode === 'slab' || mode === 'cont') {
         const op = mode === 'vol' ? cfg.vop : 0.35
         s.strata.forEach((t) => {
           if (hidden.has(t.layerId) && mode === 'vol') return
@@ -104,10 +104,10 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       }
     }
     // plan de coupe horizontal : valeurs interpolées à la profondeur choisie
-    if (mode === 'slab' && range) {
+    if ((mode === 'slab' || mode === 'cont') && range) {
       const half = Math.max(cfg.sh, 0.25)
       const V = pos.map((p) => { const v = pointsOf(project, p.s, opt!, 0.5, { layer: cfg.layer || undefined, slice: { z: cfg.sz, h: half } }).map((q) => q.v); return v.length ? { x: p.x, y: p.y, v: v.reduce((s2, q) => s2 + q, 0) / v.length } : null }).filter(Boolean) as { x: number; y: number; v: number }[]
-      const gr = planGrid(V, { log, cell: Math.max(0.5, extent / 60) })
+      const gr = planGrid(V, { log, cell: Math.max(0.3, extent / (mode === 'cont' ? 110 : 60)) })
       if (gr) {
         const cv = document.createElement('canvas'); cv.width = gr.nx; cv.height = gr.ny
         const c2 = cv.getContext('2d')!, im = c2.createImageData(gr.nx, gr.ny)
@@ -117,6 +117,18 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         const geo = new THREE.PlaneGeometry(gr.x1 - gr.x0, gr.y1 - gr.y0)
         const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
         m.rotation.x = -Math.PI / 2; m.position.set((gr.x0 + gr.x1) / 2 - cx, (-cfg.sz - zref) * ve, -((gr.y0 + gr.y1) / 2 - cy)); scene.add(m); dispose.push(geo, m.material as THREE.Material, tex)
+        const yy = (-cfg.sz - zref) * ve + 0.03
+        const W3 = (i: number) => gr.x0 + (i / gr.nx) * (gr.x1 - gr.x0) - cx, Z3 = (j: number) => -(gr.y0 + (j / gr.ny) * (gr.y1 - gr.y0) - cy)
+        const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[gr.x0, gr.y0], [gr.x1, gr.y0], [gr.x1, gr.y1], [gr.x0, gr.y1]].map(([a, b]) => new THREE.Vector3(a - cx, yy, -(b - cy)))), new THREE.LineDashedMaterial({ color: 0x2a3b52, dashSize: 2, gapSize: 1.5, transparent: true, opacity: 0.5 }))
+        frame.computeLineDistances(); scene.add(frame); dispose.push(frame.geometry, frame.material as THREE.Material)
+        if (mode === 'cont') {
+          const nl = Math.max(4, cfg.nlev), vv: number[] = []
+          for (let k = 1; k < nl; k++) {
+            const Lv = levelAt(k, nl, range.lo, range.hi, log), seg = isoSegs(gr.vals, gr.nx, gr.ny, Lv)
+            seg.forEach(([a, b, c2, d2]) => vv.push(W3(a), yy, Z3(b), W3(c2), yy, Z3(d2)))
+          }
+          if (vv.length) { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(vv, 3)); const ln = new THREE.LineSegments(g2, new THREE.LineBasicMaterial({ color: 0x1f2937, transparent: true, opacity: 0.6 })); scene.add(ln); dispose.push(g2, ln.material as THREE.Material) }
+        }
       }
     }
 
@@ -154,7 +166,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     }
   })
 
-  const showLeg = opt && range && (cfg.v3 === 'tubes' || cfg.v3 === 'fence' || cfg.v3 === 'slab' || cfg.v3 === 'curves' || cfg.v3 === 'vol')
+  const showLeg = opt && range && (cfg.v3 === 'tubes' || cfg.v3 === 'fence' || cfg.v3 === 'slab' || cfg.v3 === 'cont' || cfg.v3 === 'curves' || cfg.v3 === 'vol')
   return (
     <div className="relative overflow-hidden rounded-xl border bg-card">
       <div ref={mount} className="relative h-[calc(100vh-15rem)] min-h-[460px] w-full bg-gradient-to-b from-muted/40 to-background" />

@@ -12,15 +12,15 @@ export interface CoupeCfg {
 }
 export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: {}, zmin: null, zmax: null, model: '', hide: false, open: { print: true, scale: true, trk: true }, zoom: 1, edit: null }
 export interface IsoCfg {
-  view: 'plan' | 'coupe' | '3d'; param: string; layer: string
+  view: 'plan' | 'coupe' | '3d'; rep: 'strati' | 'champ'; wm: 'hatch' | 'wedge' | 'off'; param: string; layer: string
   fop: number; fdist: number; rxf: number; fmode: 'smooth' | 'bands' | 'layer'; nlev: number; fint: 'lin' | 'idw'
   real: boolean; pxm: number; pts: boolean; lines: boolean; curves: boolean; pa: string; pb: string
   slice: boolean; sz: number; sh: number
   cmode: 'bands' | 'smooth' | 'lines'; lab: 'none' | 'name' | 'value' | 'both'; hulls: boolean
-  v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'curves'; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
+  v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
   open: Record<string, boolean>
 }
-export const ISO_INIT: IsoCfg = { view: 'coupe', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], open: { champ: true, vue: true } }
+export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], open: { champ: true, vue: true } }
 interface Prefs {
   theme: Theme
   sidebar: boolean
