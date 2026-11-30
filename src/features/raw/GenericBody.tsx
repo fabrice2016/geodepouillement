@@ -14,6 +14,8 @@ import { GtrCard } from './GtrCard'
 import { RowsProfile } from './charts'
 import { SpecChart, type Spec } from './SpecChart'
 import { LabViz } from './LabViz'
+import { VProfile } from './VProfile'
+import { OverridePopover } from './Override'
 import { LAB_REP } from '@/core/raw/api'
 import { ProfilCard } from './PressioBody'
 
@@ -48,8 +50,10 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
       {e.key === 'spt' && <ProfilCard e={e} sdId={e.sd} kind="spt" />}
       {e.key === 'granulo' && <GtrCard id={e.id} />}
 
-      {asProfile && <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Profil en profondeur <span className="font-normal text-muted-foreground">· {rows.length} mesure(s) de {fx(rows[0].z)} à {fx(rows[rows.length - 1].z)} m</span></CardTitle></CardHeader><CardContent><RowsProfile rows={rows} cols={pcols.map((k, i) => ({ k, ...lab(k), color: PCOL[i % 5] }))} height={420} /></CardContent></Card>}
-      {specs.length > 0 && !LAB_REP.includes(e.key) && (
+      {['cpt', 'pdg', 'scisso', 'forage'].includes(e.key) ? (
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Profil vertical{asProfile && <span className="font-normal text-muted-foreground"> · {rows.length} mesure(s) de {fx(rows[0].z)} à {fx(rows[rows.length - 1].z)} m</span>}</CardTitle></CardHeader><CardContent><VProfile e={e} R={R} /></CardContent></Card>
+      ) : asProfile ? <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Profil en profondeur <span className="font-normal text-muted-foreground">· {rows.length} mesure(s) de {fx(rows[0].z)} à {fx(rows[rows.length - 1].z)} m</span></CardTitle></CardHeader><CardContent><RowsProfile rows={rows} cols={pcols.map((k, i) => ({ k, ...lab(k), color: PCOL[i % 5] }))} height={420} /></CardContent></Card> : null}
+      {specs.length > 0 && !LAB_REP.includes(e.key) && !['cpt', 'pdg', 'scisso', 'forage'].includes(e.key) && (
         <div className={cn('grid gap-4', specs.length > 1 && 'lg:grid-cols-2')}>
           {specs.map((s) => (
             <Card key={s.id}><CardContent className="p-3"><div className="relative">

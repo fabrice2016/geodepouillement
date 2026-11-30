@@ -1,0 +1,322 @@
+import * as React from 'react'
+import { AlertTriangle, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { NumInput, Swatch } from '@/components/common'
+import { engine, type Essai, type RawResult } from '@/core/raw/api'
+import { ok } from '@/core/geocore'
+import { GD_FAM, GD_GRID, gdCls, gdFam } from '@/features/guide/guide'
+import { actions, useProject } from '@/store/project'
+import { rawActions } from '@/store/raw'
+import { fmtNum } from '@/lib/utils'
+import type { Sondage } from '@/core/types'
+
+type Row = Record<string, number | null | boolean>
+interface Col { l: string; u: string; f: (r: Row) => number | null; vl?: number[] }
+const num = (v: unknown) => (ok(v) ? (v as number) : null)
+
+const PROFV: Record<string, Col[]> = {
+  cpt: [{ l: 'qc', u: 'MPa', f: (r) => num(r.qc) }, { l: 'fs', u: 'MPa', f: (r) => num(r.fs) }, { l: 'u2', u: 'kPa', f: (r) => num(r.u2) }, { l: 'Rf = fs/qc', u: '%', f: (r) => (ok(r.fs) && (r.qc as number) > 0 ? ((r.fs as number) / (r.qc as number)) * 100 : null), vl: [0.2, 8] }],
+  pdg: [{ l: 'qd', u: 'MPa', f: (r) => num(r.qd) }, { l: 'Nd10', u: 'coups/10 cm', f: (r) => num(r.nd) }, { l: 'couple', u: 'N·m', f: (r) => num(r.cr), vl: [100] }],
+  scisso: [{ l: 'cu', u: 'kPa', f: (r) => num(r.cu) }, { l: 'cu rés.', u: 'kPa', f: (r) => num(r.cur) }, { l: 'St', u: '', f: (r) => num(r.St), vl: [8] }],
+  forage: [{ l: 'VIA', u: 'm/h', f: (r) => num(r.VIA) }, { l: 'PO', u: 'bar', f: (r) => num(r.PO) }, { l: 'CR', u: 'bar', f: (r) => num(r.CR) }, { l: 'PI', u: 'bar', f: (r) => num(r.PI) }, { l: 'Id', u: '', f: (r) => num(r.Id) }],
+}
+const COL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
+
+/* ---------- bandes d'interprétation (classes du guide ISO 22476) ---------- */
+interface Seg { top: number; base: number; m: number }
+/** Segmentation d'un profil continu : coupures là où la variance intra-segment chute (≥ 16 %), puis aux limites de couches */
+function segments(rows: Row[], f: (r: Row) => number | null, bounds: number[]): Seg[] {
+  const P = rows.filter((r) => ok(f(r))).map((r) => [r.z as number, f(r) as number])
+  if (P.length < 6) return []
+  const n = P.length, c1 = [0], c2 = [0]
+  P.forEach((p) => { c1.push(c1[c1.length - 1] + p[1]); c2.push(c2[c2.length - 1] + p[1] * p[1]) })
+  const sse = (a: number, b: number) => { const m = b - a; if (m <= 0) return 0; const s1 = c1[b] - c1[a]; return c2[b] - c2[a] - (s1 * s1) / m }
+  const dz = (P[n - 1][0] - P[0][0]) / Math.max(1, n - 1) || 0.1, mn = Math.max(3, Math.ceil(0.5 / dz))
+  const out: [number, number][] = []
+  const rec = (a: number, b: number, d: number) => {
+    const tot = sse(a, b)
+    let best: { k: number; v: number } | null = null
+    if (d < 4 && b - a >= 2 * mn && tot > 0) for (let k = a + mn; k <= b - mn; k++) { const v = sse(a, k) + sse(k, b); if (!best || v < best.v) best = { k, v } }
+    if (best && (tot - best.v) / tot > 0.16 && out.length < 12) { rec(a, best.k, d + 1); rec(best.k, b, d + 1) } else out.push([a, b])
+  }
+  rec(0, n, 0)
+  let cuts = out
+  if (bounds.length) {
+    cuts = []
+    out.forEach(([a, b]) => { let s0 = a; bounds.forEach((zb) => { for (let i = s0 + 1; i < b; i++) if (P[i - 1][0] < zb && P[i][0] >= zb) { cuts.push([s0, i]); s0 = i; break } }); cuts.push([s0, b]) })
+  }
+  return cuts.map(([a, b]) => ({ top: P[a][0], base: P[b - 1][0], m: (c1[b] - c1[a]) / (b - a) }))
+}
+const isoCol = (i: number, n: number) => { const a = [239, 227, 189], b = [122, 82, 48], t = n > 1 ? i / (n - 1) : 0; return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('') }
+
+interface Strip { title: string; unit: string; dec: number; sub: string; f: (r: Row) => number | null; cls: (m: number, seg: { top: number; base: number }) => [number, string, number]; useBounds: boolean }
+function stripOf(kind: string, sd: Sondage | undefined, layerName: (z: number) => string): Strip | null {
+  if (kind === 'cpt' || kind === 'pdg') {
+    const dflt = kind === 'cpt' ? [1, 5, 15] : [2, 5, 10], names = kind === 'cpt' ? ['mou', 'moyen', 'ferme', 'très ferme'] : ['meuble', 'moyen', 'compact', 'très compact']
+    return {
+      title: `Couches (${kind === 'cpt' ? 'qc' : 'qd'})`, unit: 'MPa', dec: 1, sub: 'guide ISO 22476', f: (r) => num(kind === 'cpt' ? r.qc : r.qd), useBounds: true,
+      cls: (m, seg) => {
+        const z = (seg.top + seg.base) / 2, fam = kind === 'pdg' ? null : gdFam(layerName(z)), G = GD_GRID[kind === 'cpt' ? 'cpt' : 'dp']
+        const gr = kind === 'cpt' ? (fam === 'argile' ? G.argile : fam === 'sable' ? G.sable : null) : G.all
+        if (gr) { const c = gdCls(gr, m) as string; return [gr.n.indexOf(c), (kind === 'cpt' && fam ? GD_FAM[fam] + ' : ' : '') + c, gr.n.length] }
+        const i = m < dflt[0] ? 0 : m < dflt[1] ? 1 : m < dflt[2] ? 2 : 3
+        return [i, names[i], 4]
+      },
+    }
+  }
+  if (kind === 'forage') {
+    const t = [0.3, 0.5, 0.8], names = ['très décomprimé', 'décomprimé', 'compact', 'horizon dur']
+    return { title: 'Couches (Ir)', unit: '', dec: 2, sub: 'seuils provisoires', f: (r) => num(r.Ir), useBounds: false, cls: (m) => { const i = m < t[0] ? 0 : m < t[1] ? 1 : m < t[2] ? 2 : 3; return [i, names[i], 4] } }
+  }
+  void sd
+  return null
+}
+
+export function VProfile({ e, R }: { e: Essai; R: RawResult }) {
+  const project = useProject((s) => s.project)
+  const sd = project.sondages.find((s) => s.id === e.sd)
+  const kind = e.key
+  const box = React.useRef<HTMLDivElement>(null)
+  const [W, setW] = React.useState(800)
+  const [H, setH] = React.useState(620)
+  const [za, setZa] = React.useState<number | null>(null)
+  const [zb, setZb] = React.useState<number | null>(null)
+  const [xmax, setXmax] = React.useState<Record<string, number | null>>({})
+  const [drag, setDrag] = React.useState<string | null>(null)
+  const [pick, setPick] = React.useState<'d' | 'f' | null>(null)
+  const [fw, setFw] = React.useState(0.1)
+  const [overlay, setOverlay] = React.useState(true)
+  const svg = React.useRef<SVGSVGElement>(null)
+  React.useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const on = () => setW(Math.max(420, Math.round(el.clientWidth)))
+    on(); const ro = new ResizeObserver(on); ro.observe(el); return () => ro.disconnect()
+  }, [])
+
+  const rows0 = (R.rows ?? []).filter((r) => ok(r.z)) as Row[]
+  const rows = React.useMemo(() => rows0.map((r) => ({ ...r })), [R]) // eslint-disable-line react-hooks/exhaustive-deps
+  const M = React.useMemo(() => (kind === 'forage' ? engine.mwdAnnot(e, rows) : null), [e, rows, kind])
+  const T = (PROFV[kind] ?? []).filter((t) => rows.some((r) => ok(t.f(r))))
+  const layers = project.layers
+  const strata = sd ? [...sd.strata].sort((a, b) => a.top - b.top) : []
+  const layerName = (z: number) => { const st = strata.find((q) => z >= q.top && z < q.base) ?? [...strata].reverse().find((q) => z >= q.top); return layers.find((l) => l.id === st?.layerId)?.name ?? '' }
+  if (rows.length < 2 || !T.length) return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Aucune mesure : saisissez ou importez des relevés.</p>
+
+  const zmaxD = Math.max(...rows.map((r) => r.z as number))
+  const z0 = za ?? 0, z1 = zb !== null && zb > z0 ? zb : zmaxD
+  const strip = stripOf(kind, sd, layerName)
+  const ml = 66, mr = 8 + (strip ? 108 : 0), mt = 50, mb = 10, n = T.length, gap = 10
+  const tw = (W - ml - mr - gap * (n - 1)) / n
+  const Y = (z: number) => mt + ((z - z0) / (z1 - z0 || 1)) * (H - mt - mb)
+  const toZ = (cy: number) => { const r = svg.current!.getBoundingClientRect(); return z0 + ((((cy - r.top) * H) / r.height - mt) / (H - mt - mb)) * (z1 - z0) }
+  const step = Math.max(1, Math.ceil(rows.length / 3000))
+  const zt: number[] = []
+  { const raw = (z1 - z0) / Math.max(4, Math.round(H / 60)), mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), fr = raw / mag, st = (fr < 1.5 ? 1 : fr < 3 ? 2 : fr < 7 ? 5 : 10) * mag; for (let v = Math.ceil(z0 / st) * st; v <= z1 + 1e-9; v += st) zt.push(+v.toFixed(6)) }
+
+  // bandes d'interprétation
+  let segs: { top: number; base: number; m: number; c: [number, string, number]; ta: number; tb: number }[] = []
+  if (strip) {
+    const raw = segments(rows, strip.f, strip.useBounds ? strata.map((q) => q.base) : []).filter((q) => q.base > z0 && q.top < z1)
+    const merged: typeof raw = []
+    raw.forEach((q) => { const l = merged[merged.length - 1]; if (l && strip.cls(l.m, l)[1] === strip.cls(q.m, q)[1]) { const a = l.base - l.top + 1e-6, b = q.base - q.top + 1e-6; l.m = (l.m * a + q.m * b) / (a + b); l.base = q.base } else merged.push({ ...q }) })
+    segs = merged.map((q, i) => ({ ...q, c: strip.cls(q.m, q), ta: i ? (merged[i - 1].base + q.top) / 2 : z0, tb: i < merged.length - 1 ? (q.base + merged[i + 1].top) / 2 : z1 }))
+  }
+
+  const moveB = (i: number, z: number) => {
+    if (!sd) return
+    const up = strata[i], lo = strata[i + 1]
+    if (up) actions.moveBoundary(sd.id, up.id, lo?.id ?? null, Math.round(z / 0.05) * 0.05)
+  }
+  const onClickChart = (ev: React.MouseEvent) => {
+    if (!pick || kind !== 'forage') return
+    const z = Math.max(0, Math.min(zmaxD, toZ(ev.clientY)))
+    const win = rows.filter((r) => Math.abs((r.z as number) - z) <= fw / 2 + 1e-9)
+    const sel = win.length ? win : [rows.reduce((a, r) => (Math.abs((r.z as number) - z) < Math.abs((a.z as number) - z) ? r : a), rows[0])]
+    rawActions.patch(e.id, (d) => {
+      ;['VIA', 'PO', 'CR', 'PI'].forEach((k) => { const v = sel.map((r) => r[k]).filter(ok) as number[]; if (v.length) d.par['c' + k + pick] = +(v.reduce((s, x) => s + x, 0) / v.length).toFixed(3) })
+      d.par['zC' + pick] = +z.toFixed(2)
+    })
+    setPick(null)
+  }
+  const etal = (e as Essai & { etal?: Record<string, { rows: Row[]; name?: string; date?: string }> }).etal ?? {}
+  const eKeys = (['d', 'f'] as const).filter((ph) => etal[ph])
+  const FET = { d: { l: 'Étalonnage début', c: '#7c3aed' }, f: { l: 'Étalonnage fin', c: '#dc2626' } }
+  const etalRows = (q: { rows: Row[] }) => q.rows.filter((r) => ok(r.z)).map((r) => ({ z: r.z as number, VIA: num(r.VIA), PO: num(r.PO), CR: num(r.CR), PI: num(r.PI), Id: ok(r.PO) && ok(r.CR) && ok(r.VIA) && (r.VIA as number) > 0 ? ((r.PO as number) * (r.CR as number)) / (r.VIA as number) : null }))
+  const fillEtal = (ph: 'd' | 'f') => {
+    const q = etal[ph]
+    if (!q) return
+    const R0 = etalRows(q), zm = Math.max(...R0.map((r) => r.z))
+    let sel = R0.filter((r) => r.z >= 0.1 && r.z <= zm - 0.1)
+    if (!sel.length) sel = R0
+    rawActions.patch(e.id, (d) => { ;(['VIA', 'PO', 'CR', 'PI'] as const).forEach((k) => { const v = sel.map((r) => r[k]).filter(ok) as number[]; if (v.length) d.par['c' + k + ph] = +(v.reduce((s, x) => s + x, 0) / v.length).toFixed(3) }) })
+  }
+
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+      <div className="min-w-0 space-y-3" ref={box}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+          <span className="flex items-center gap-1.5"><b className="font-medium">Profondeur</b><NumInput className="h-8 w-16 border-input" value={za} placeholder="0" onCommit={setZa} /><span className="text-muted-foreground">→</span><NumInput className="h-8 w-16 border-input" value={zb} placeholder={fmtNum(zmaxD, 1)} onCommit={setZb} /><span className="text-xs text-muted-foreground">m</span></span>
+          {T.map((t, i) => <span key={t.l} className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: COL[i % 5] }} /><span>{t.l} max</span><NumInput className="h-8 w-16 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></span>)}
+          <Button size="xs" variant="ghost" className="ml-auto" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Auto</Button>
+        </div>
+        <div className="overflow-hidden rounded-xl border bg-card" style={{ cursor: pick ? 'crosshair' : undefined }}>
+          <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={`Profil vertical : ${T.map((t) => t.l).join(', ')} en fonction de la profondeur`} style={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} onClick={onClickChart}>
+            <defs><clipPath id="vp-cl"><rect x={ml} y={mt} width={W - ml - mr} height={H - mt - mb} /></clipPath></defs>
+            <text x={11} y={(mt + H - mb) / 2} textAnchor="middle" transform={`rotate(-90 11 ${(mt + H - mb) / 2})`}>z (m)</text>
+            {zt.map((v) => <text key={v} x={ml - 24} y={Y(v) + 4} textAnchor="end">{String(v).replace('.', ',')}</text>)}
+            {strata.map((q) => { if (q.base <= z0 || q.top >= z1) return null; const l = layers.find((x) => x.id === q.layerId); return <rect key={q.id} x={ml - 20} y={Y(Math.max(q.top, z0))} width={16} height={Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))} fill={l?.color ?? '#ddd'} opacity={0.75} stroke="#555" strokeWidth={0.6}><title>{`${l?.name} · ${fmtNum(q.top)} → ${fmtNum(q.base)} m`}</title></rect> })}
+            {T.map((t, i) => {
+              const a = ml + i * (tw + gap)
+              const pp = rows.filter((r, j) => ok(t.f(r)) && (r.z as number) >= z0 && (r.z as number) <= z1 && j % step === 0)
+              const xs = pp.map((r) => t.f(r) as number), x0 = Math.min(0, ...xs)
+              const sk = xmax[t.l], xm = ok(sk) && (sk as number) > x0 ? (sk as number) : xs.length ? Math.max(...xs, x0 + 1e-9) * 1.05 : x0 + 1
+              const X = (v: number) => a + ((v - x0) / (xm - x0)) * tw
+              const nt = Math.max(2, Math.floor(tw / 70)), raw = (xm - x0) / nt, mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), fr = raw / mag, st = (fr < 1.5 ? 1 : fr < 3 ? 2 : fr < 7 ? 5 : 10) * mag
+              const tk: number[] = []; for (let v = Math.ceil(x0 / st) * st; v <= xm + st * 1e-9; v += st) tk.push(+v.toPrecision(10))
+              return (
+                <g key={t.l}>
+                  <rect x={a} y={mt} width={tw} height={H - mt - mb} fill="hsl(var(--card))" stroke="hsl(var(--border))" />
+                  {strata.map((q) => { if (q.base <= z0 || q.top >= z1) return null; const l = layers.find((x) => x.id === q.layerId); return <rect key={q.id} x={a} y={Y(Math.max(q.top, z0))} width={tw} height={Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))} fill={l?.color ?? '#ddd'} opacity={0.14} pointerEvents="none" /> })}
+                  <text x={a + tw / 2} y={13} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>{t.l}</text>
+                  <text x={a + tw / 2} y={26} textAnchor="middle">{t.u}</text>
+                  {zt.map((v) => <line key={v} x1={a} x2={a + tw} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" />)}
+                  {tk.map((v) => v >= x0 && v <= xm && <g key={v}><line x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(v)} y={mt - 6} textAnchor="middle" fontSize={10}>{fmtNum(v, st < 1 ? Math.min(3, Math.ceil(-Math.log10(st))) : 0)}</text></g>)}
+                  {(t.vl ?? []).map((v) => v >= x0 && v <= xm && <line key={v} x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="#D96B27" strokeDasharray="4 3" />)}
+                  {kind === 'forage' && overlay && eKeys.map((ph) => { let R0 = etalRows(etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map((r) => r.z)); R0 = R0.map((r) => ({ ...r, z: r.z + sh })) } const pe = R0.filter((r) => ok((r as Record<string, unknown>)[t.l])); return pe.length > 1 ? <polyline key={ph} fill="none" stroke={FET[ph].c} strokeWidth={1.6} strokeDasharray="5 3" points={pe.map((r) => `${X((r as Record<string, number>)[t.l]).toFixed(1)},${Y(r.z).toFixed(1)}`).join(' ')} /> : null })}
+                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={COL[i % 5]} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
+                </g>
+              )
+            })}
+            {kind === 'forage' && M && (M.vides as number[][]).map(([a, b], i) => <rect key={'v' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(1, Y(b) - Y(a))} fill="#dc2626" opacity={0.08} pointerEvents="none"><title>{`Vide franc ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
+            {strip && (
+              <g>
+                <text x={W - 104 + 50} y={mt - 24} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>{strip.title}</text>
+                <text x={W - 104 + 50} y={mt - 10} textAnchor="middle" fontSize={10}>{strip.sub}</text>
+                <rect x={W - 104} y={mt} width={100} height={H - mt - mb} fill="hsl(var(--card))" stroke="hsl(var(--border))" />
+                {!segs.length && <text x={W - 54} y={mt + 20} textAnchor="middle" fontSize={10}>mesures insuffisantes</text>}
+                {segs.map((q, i) => {
+                  const ya = Y(Math.max(q.ta, z0)), yb = Y(Math.min(q.tb, z1)), h = yb - ya, dark = q.c[2] > 1 && q.c[0] / (q.c[2] - 1) > 0.45, tc = dark ? '#fff' : '#3a2e18'
+                  const parts = String(q.c[1]).split(' : '), fam = parts.length > 1 ? parts[0] : '', nm = parts[parts.length - 1], val = `${fmtNum(q.m, strip.dec)} ${strip.unit}`.trim()
+                  return (
+                    <g key={i}><title>{`${fmtNum(q.ta)} → ${fmtNum(q.tb)} m · ${q.c[1]} · moyenne ${val}`}</title>
+                      <rect x={W - 104} y={ya} width={100} height={h} fill={isoCol(q.c[0], q.c[2])} stroke="hsl(var(--card))" strokeWidth={1.5} />
+                      {h > 16 && <text x={W - 54} y={ya + h / 2 - (h > 34 ? 5 : -4)} textAnchor="middle" fontSize={10.5} fontWeight={700} style={{ fill: tc }}>{nm.length > 16 ? nm.slice(0, 15) + '…' : nm}</text>}
+                      {h > 34 && <text x={W - 54} y={ya + h / 2 + 9} textAnchor="middle" fontSize={10} style={{ fill: tc }}>{val}</text>}
+                      {h > 52 && fam && <text x={W - 54} y={ya + h / 2 - 17} textAnchor="middle" fontSize={9} style={{ fill: tc }}>{fam.length > 18 ? fam.slice(0, 17) + '…' : fam}</text>}
+                    </g>
+                  )
+                })}
+              </g>
+            )}
+            {kind === 'forage' && (['d', 'f'] as const).map((ph) => { const z = e.par['zC' + ph]; return ok(z) && z >= z0 && z <= z1 ? <g key={ph} pointerEvents="none"><line x1={ml} x2={W - mr} y1={Y(z)} y2={Y(z)} stroke="#D96B27" strokeWidth={1.5} strokeDasharray="6 4" /><text x={W - mr - 4} y={Y(z) - 4} textAnchor="end" style={{ fill: '#D96B27' }}>{ph === 'd' ? 'étal. début' : 'étal. fin'} · {fmtNum(z)} m</text></g> : null })}
+            {/* limites de couches glissables */}
+            {strata.map((q, i) => {
+              if (i >= strata.length - 1 || q.base <= z0 || q.base >= z1) return null
+              const y = Y(q.base)
+              return (
+                <g key={'b' + q.id} style={{ cursor: 'row-resize', touchAction: 'none' }}
+                  onPointerDown={(ev) => { ev.stopPropagation(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); setDrag(q.id) }}
+                  onPointerMove={(ev) => { if (drag === q.id) moveB(i, toZ(ev.clientY)) }}
+                  onPointerUp={(ev) => { try { (ev.currentTarget as Element).releasePointerCapture(ev.pointerId) } catch { /* ignoré */ } setDrag(null) }}
+                  onClick={(ev) => ev.stopPropagation()}>
+                  <line x1={ml - 20} x2={W - mr} y1={y} y2={y} stroke="transparent" strokeWidth={12} />
+                  <line x1={ml - 20} x2={W - mr} y1={y} y2={y} stroke="hsl(var(--primary))" strokeWidth={drag === q.id ? 2 : 1.2} strokeDasharray="6 3" opacity={0.85} />
+                  <path d={`M${ml - 21} ${y - 5}l-7 5l7 5z`} fill="hsl(var(--primary))" />
+                  <text x={W - mr - 3} y={y - 3.5} textAnchor="end" style={{ fill: 'hsl(var(--primary))' }} fontWeight={600}>{fmtNum(q.base)} m</text>
+                  <title>Glisser pour déplacer la limite de couche</title>
+                </g>
+              )
+            })}
+          </svg>
+        </div>
+        {pick && <p className="flex items-center gap-2 text-sm text-primary"><MousePointerClick className="h-4 w-4" />Cliquez sur le tracé à la profondeur où l’outil est à vide ({pick === 'd' ? 'début' : 'fin'} de forage).</p>}
+      </div>
+
+      <aside className="space-y-3">
+        {kind === 'forage' && M && <MwdCard M={M as Record<string, any>} />}
+        {kind === 'forage' && (
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Étalonnage début / fin de forage</CardTitle></CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p className="text-xs text-muted-foreground">Choisissez la phase puis cliquez sur le tracé à la profondeur où l’outil est à vide, ou saisissez la profondeur.</p>
+              {(['d', 'f'] as const).map((ph) => (
+                <div key={ph} className="space-y-1.5 rounded-lg border p-2.5" style={{ borderColor: pick === ph ? FET[ph].c : undefined }}>
+                  <div className="flex items-center justify-between gap-2"><Button size="xs" variant={pick === ph ? 'default' : 'outline'} onClick={() => setPick(pick === ph ? null : ph)}>{ph === 'd' ? 'Début de forage' : 'Fin de forage'}{pick === ph ? ' : cliquez' : ''}</Button>
+                    <label className="flex items-center gap-1 text-xs text-muted-foreground">z<NumInput className="h-7 w-16 border-input" value={num(e.par['zC' + ph])} placeholder="—" onCommit={(v) => rawActions.patch(e.id, (d) => { d.par['zC' + ph] = v })} />m</label></div>
+                  <div className="flex flex-wrap gap-1">{(['VIA', 'PO', 'CR', 'PI'] as const).map((k) => <span key={k} className="rounded border px-1.5 py-0.5 text-[11px]"><em className="mr-1 not-italic text-muted-foreground">{k}</em><b className="num">{ok(e.par['c' + k + ph]) ? fmtNum(e.par['c' + k + ph], 2).replace(/,?0+$/, '') : '—'}</b></span>)}</div>
+                </div>
+              ))}
+              <label className="flex items-center justify-between text-xs text-muted-foreground">Moyenne sur (m)<NumInput className="h-7 w-16 border-input" value={fw} decimals={2} onCommit={(v) => v && v > 0 && setFw(v)} /></label>
+              {eKeys.length > 0 && (
+                <div className="space-y-2 border-t pt-2">
+                  <div className="text-xs font-medium">Étalonnages importés (superposés)</div>
+                  {eKeys.map((ph) => (
+                    <div key={ph} className="flex flex-wrap items-center gap-1.5 text-xs"><i className="inline-block w-5 border-t-2 border-dashed" style={{ borderColor: FET[ph].c }} /><b>{FET[ph].l}</b><span className="text-muted-foreground">{etal[ph].name} · {etal[ph].rows.length} mesures</span>
+                      <Button size="xs" variant="outline" onClick={() => fillEtal(ph)}>Utiliser ses valeurs</Button>
+                      <Button size="xs" variant="ghost" onClick={() => rawActions.patch(e.id, (d) => { const x = (d as unknown as { etal?: Record<string, unknown> }).etal; if (x) delete x[ph] })}>Retirer</Button></div>
+                  ))}
+                  <label className="flex items-center gap-2 text-xs"><Switch checked={overlay} onCheckedChange={setOverlay} /> Superposer</label>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+        {sd && <StrataCard sd={sd} />}
+      </aside>
+    </div>
+  )
+}
+
+function MwdCard({ M }: { M: Record<string, any> }) {
+  const v = (x: unknown, d: number) => (ok(x) ? fmtNum(x as number, d) : '—')
+  const dr = (a: number, b: number, d: number) => (ok(a) && ok(b) ? ` · dérive ${b - a >= 0 ? '+' : ''}${fmtNum(b - a, d)}` : '')
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-sm">Calage MWD <span className="font-normal text-muted-foreground">· ISO 22476-15</span></CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        {!M.ok ? <p className="text-xs text-muted-foreground">Renseignez l’étalonnage à vide de début et de fin de forage : les valeurs nettes (PO − PO0, CR − CR0), l’indice Ir = 1 − VIA/VIAmax et le repérage des vides francs en découlent.</p> : (
+          <>
+            <Table><TableBody className="text-xs">
+              <TableRow><TableCell className="py-1 text-muted-foreground">VIAmax (à vide)</TableCell><TableCell className="num py-1 text-right">{v(M.VIAmax, 1)} m/h</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">PO0 début → fin</TableCell><TableCell className="num py-1 text-right">{v(M.PO.d, 1)} → {v(M.PO.f, 1)} bar{dr(M.PO.d, M.PO.f, 1)}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">CR0 début → fin</TableCell><TableCell className="num py-1 text-right">{v(M.CR.d, 1)} → {v(M.CR.f, 1)} bar{dr(M.CR.d, M.CR.f, 1)}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Énergie spécifique Es</TableCell><TableCell className="num py-1 text-right">{M.esN ? `${v(M.esMoy, 1)} MJ/m³` : 'renseigner Sv, km, Dt, Nrot'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Vides francs</TableCell><TableCell className="num py-1 text-right">{M.vides.length ? M.vides.map((q: number[]) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m`).join(' · ') : 'aucun'}</TableCell></TableRow>
+            </TableBody></Table>
+            {M.over > 0.5 && <Badge variant="warning" className="whitespace-normal"><AlertTriangle className="mr-1 h-3 w-3 shrink-0" />VIA mesurée supérieure à VIAmax sur {fmtNum(M.over * 100, 0)} % du profil : étalonnage incohérent, Ir non utilisé</Badge>}
+            <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function StrataCard({ sd }: { sd: Sondage }) {
+  const project = useProject((s) => s.project)
+  const strata = [...sd.strata].sort((a, b) => a.top - b.top)
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between space-y-0 pb-2"><CardTitle className="text-sm">Couches de {sd.name}</CardTitle><Button size="icon-sm" variant="ghost" aria-label="Ajouter une strate" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /></Button></CardHeader>
+      <CardContent className="space-y-1.5">
+        {strata.map((t) => (
+          <div key={t.id} className="flex items-center gap-1.5">
+            <Select value={t.layerId} onValueChange={(v) => actions.updateStratum(sd.id, t.id, { layerId: v })}><SelectTrigger className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger><SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent></Select>
+            <NumInput className="h-8 w-14 border-input text-xs" value={t.top} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { top: v })} />
+            <NumInput className="h-8 w-14 border-input text-xs" value={t.base} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { base: v })} />
+            <Button variant="ghost" size="icon-sm" aria-label="Scinder" onClick={() => actions.splitStratum(sd.id, t.id, (t.top + t.base) / 2)}><Scissors /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={() => actions.deleteStratum(sd.id, t.id)}><Trash2 /></Button>
+          </div>
+        ))}
+        {!strata.length && <p className="text-xs text-muted-foreground">Aucune strate.</p>}
+        <p className="pt-1 text-[11px] text-muted-foreground">Glissez une limite sur le graphique pour la déplacer.</p>
+      </CardContent>
+    </Card>
+  )
+}

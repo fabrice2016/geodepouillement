@@ -26,6 +26,7 @@ import { RawCoupe } from './RawCoupe'
 import { GtrCard } from './GtrCard'
 import { PressioBody } from './PressioBody'
 import { GenericBody } from './GenericBody'
+import { OverrideBar, OverridePopover } from './Override'
 import { toast } from 'sonner'
 
 export const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-muted-foreground/40', revoir: 'bg-warning' }
@@ -145,6 +146,7 @@ function EssaiView({ id }: { id: string }) {
             {(Object.keys(STATUTS) as Statut[]).map((s) => <ToggleGroupItem key={s} value={s} className={cn(s === 'retenu' && 'data-[state=on]:text-success', s === 'revoir' && 'data-[state=on]:text-warning')}><span className={cn('h-1.5 w-1.5 rounded-full', DOT[s])} />{STATUTS[s]}</ToggleGroupItem>)}
           </ToggleGroup>
           <Button size="sm" onClick={() => { rawActions.patch(e.id, (d) => { d.statut = 'retenu' }); const all = depOf(project).essais.filter((x) => x.sd === e.sd).sort((a, b) => a.key.localeCompare(b.key) || a.z - b.z); const nx = all.slice(all.findIndex((x) => x.id === e.id) + 1).find((x) => x.statut === 'revoir'); if (nx) useUI.getState().set({ rawSel: nx.id }); else toast.success('Plus d’essai à revoir dans ce sondage') }}><CheckCircle2 /> Retenir et suivant</Button>
+          <OverridePopover e={e} R={R} />
           <Button variant="outline" size="icon" aria-label="Dupliquer" title="Dupliquer" onClick={() => { const n = rawActions.duplicate(e.id); if (n) useUI.getState().set({ rawSel: n }) }}><Copy /></Button>
           <Button variant="outline" size="icon" className="text-destructive" aria-label="Supprimer" title="Supprimer" onClick={async () => { if (await confirm('Supprimer cet essai ?', 'Ses relevés et les mesures qui en découlent seront supprimés (annulable avec Ctrl+Z).', { action: 'Supprimer', danger: true })) { rawActions.remove(e.id); useUI.getState().set({ rawSel: '' }) } }}><Trash2 /></Button>
         </div>
@@ -155,6 +157,7 @@ function EssaiView({ id }: { id: string }) {
         <Field label="Commentaire" className="min-w-48 flex-1"><TextInput className="h-9 border-input" value={e.com} placeholder="Observation, justification du statut…" onCommit={(v) => rawActions.patch(e.id, (d) => { d.com = v }, false)} /></Field>
       </div>
 
+      <OverrideBar e={e} R={R} />
       {e.key === 'pressio' ? <PressioBody e={e} R={R} /> : <GenericBody e={e} R={R} />}
     </div>
   )

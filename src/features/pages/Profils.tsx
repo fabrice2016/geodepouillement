@@ -9,6 +9,8 @@ import { Switch } from '@/components/ui/switch'
 import { EmptyState, Field, PageHeader } from '@/components/common'
 import { depthMax, groupColor } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
+import { CAT, computeEssai, depOf } from '@/core/raw/api'
+import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
@@ -25,12 +27,21 @@ export function ProfilsPage() {
   const [log, setLog] = React.useState(false)
   const [byGroup, setByGroup] = React.useState(true)
   const svgRef = React.useRef<SVGSVGElement>(null)
+  const [adjust, setAdjust] = React.useState(false)
+  const dragRef = React.useRef<{ eid: string; x0: number; y0: number; on: boolean; lock: 'v' | 'z' | 'both' | null; z0: number; c0: number | null } | null>(null)
   const cur = opts.find((o) => o.id === sel) ?? opts[0]
 
+  const C = cur ? CAT[cur.test] : null
+  const canAdjust = !!cur && !!C && !C.profile && C.sorties.some((q) => q.k === cur.param.id)
+  const editing = adjust && canAdjust
   const series = React.useMemo(() => {
     if (!cur) return []
-    return list.map((s, i) => ({ s, pts: pointsOf(project, s, cur, 0.25), i })).filter((x) => x.pts.length)
-  }, [project, list, cur])
+    if (editing) {
+      const es = depOf(project).essais
+      return list.map((s, i) => ({ s, i, pts: es.filter((e) => e.sd === s.id && e.key === cur.test && e.statut !== 'ecarte').map((e) => { const v = computeEssai(project, e).out[cur.param.id]; return typeof v === 'number' ? { z: e.z, v, eid: e.id, adj: e.ovr?.[cur.param.id] != null } : null }).filter(Boolean).sort((a, b) => a!.z - b!.z) as { z: number; v: number; eid: string; adj: boolean }[] })).filter((x) => x.pts.length)
+    }
+    return list.map((s, i) => ({ s, pts: pointsOf(project, s, cur, 0.25) as { z: number; v: number; eid?: string; adj?: boolean }[], i })).filter((x) => x.pts.length)
+  }, [project, list, cur, editing])
   const on = (id: string) => (pick ? pick.includes(id) : true)
   const shown = series.filter((x) => on(x.s.id))
   if (!list.length || !cur) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<ChartSpline />} title="Pas de profil à tracer" description="Il faut un paramètre avec au moins 3 mesures dans les sondages affichés." /></div>
@@ -67,6 +78,7 @@ export function ProfilsPage() {
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Paramètre" className="w-80"><Select value={cur.id} onValueChange={setSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent></Select></Field>
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
+        {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
         <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
@@ -80,7 +92,13 @@ export function ProfilsPage() {
             {shown.map((x) => (
               <g key={x.s.id}>
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.5} strokeOpacity={0.85} strokeLinejoin="round" points={x.pts.map((p) => `${X(p.v)},${Y(p.z)}`).join(' ')} />}
-                {x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={3.2} fill={colOf(x)} stroke="hsl(var(--background))" strokeWidth={1}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}`}</title></circle>)}
+                {x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={editing ? 5 : 3.2} fill={p.adj ? '#fff' : colOf(x)} stroke={p.adj ? colOf(x) : 'hsl(var(--background))'} strokeWidth={p.adj ? 2.2 : 1} style={editing && p.eid ? { cursor: 'move', touchAction: 'none' } : undefined}
+                  onPointerDown={editing && p.eid ? (ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const e0 = depOf(project).essais.find((q) => q.id === p.eid)!; dragRef.current = { eid: p.eid!, x0: ev.clientX, y0: ev.clientY, on: false, lock: null, z0: e0.z, c0: p.v } } : undefined}
+                  onPointerMove={editing ? (ev) => { const d = dragRef.current; if (!d || !svgRef.current) return; const dx = Math.abs(ev.clientX - d.x0), dy = Math.abs(ev.clientY - d.y0); if (!d.on && dx + dy < 8) return; d.on = true; if (!d.lock) d.lock = dx > dy * 1.4 ? 'v' : dy > dx * 1.4 ? 'z' : 'both'
+                    const r = svgRef.current.getBoundingClientRect(), px = ((ev.clientX - r.left) * W) / r.width, py = ((ev.clientY - r.top) * H) / r.height
+                    const val = lo + ((px - L) / (W - L - R)) * (hi - lo), z = ((py - T) / (H - T - B)) * zmax
+                    rawActions.patch(d.eid, (e) => { if (d.lock !== 'v') e.z = Math.max(0, Math.round(z * 20) / 20); if (d.lock !== 'z') { const dec = cur.param.d === 'sci' ? 4 : (cur.param.d as number) + 1; e.ovr = { ...(e.ovr ?? {}), [cur.param.id]: Math.max(0, +val.toFixed(dec)) } } }, 'lazy') } : undefined}
+                  onPointerUp={editing ? () => { const d = dragRef.current; dragRef.current = null; if (d?.on) toast.success('Essai ajusté', { description: 'Valeur ajustée à la main : rétablissez le calcul depuis la fiche de l’essai.' }) } : undefined}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}${p.adj ? ' (ajustée)' : ''}`}</title></circle>)}
               </g>
             ))}
           </svg>
