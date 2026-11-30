@@ -4,6 +4,8 @@ import type { Param, Project, Sondage } from '@/core/types'
 
 export interface ParamOpt { id: string; test: string; param: Param; label: string; unit: string; n: number }
 export interface Pt { z: number; v: number }
+/** Filtre des valeurs : une couche (mesures situées dans ses strates) et/ou une tranche horizontale z ± h */
+export interface PtFilter { layer?: string; slice?: { z: number; h: number } }
 
 /** Paramètres disposant de valeurs dans la liste de sondages */
 export function paramOptions(project: Project, list: Sondage[]): ParamOpt[] {
@@ -20,11 +22,14 @@ export function paramOptions(project: Project, list: Sondage[]): ParamOpt[] {
 }
 
 /** Valeurs d'un sondage, moyennées par tranches de `bin` mètres pour les profils continus */
-export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5): Pt[] {
+export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5, f?: PtFilter): Pt[] {
   const raw: Pt[] = []
+  const inL = f?.layer ? sd.strata.filter((t) => t.layerId === f.layer) : null
   for (const r of sd.data[o.test] ?? []) {
+    if (inL && !inL.some((t) => r.z >= t.top - 1e-9 && r.z <= t.base + 1e-9)) continue
+    if (f?.slice && Math.abs(r.z - f.slice.z) > f.slice.h + 1e-9) continue
     const v = pv(o.test, o.param, r, { proj: project, sd })
-    if (ok(v)) raw.push({ z: r.z, v })
+    if (ok(v) && (!o.param.log || v > 0)) raw.push({ z: r.z, v })
   }
   if (raw.length <= 40) return raw
   const m = new Map<number, { z: number; v: number; n: number }>()
@@ -57,12 +62,12 @@ export interface FieldIn {
 export interface Field { w: number; h: number; vals: Float32Array; min: number; max: number }
 
 /** Interpolation (pondération inverse de la distance, anisotropie verticale) sur une grille x–z, restreinte à l'enveloppe des sondages */
-export function buildField(f: FieldIn, o: { x0: number; x1: number; zmax: number; nx: number; nz: number; rz: number; rxFactor: number; log?: boolean }): Field {
+export function buildField(f: FieldIn, o: { x0: number; x1: number; zmax: number; nx: number; nz: number; rz: number; rxFactor: number; log?: boolean; lin?: boolean }): Field {
   const { x0, x1, zmax, nx, nz, rz, rxFactor } = o
   const spacing = f.xs.length > 1 ? (f.xs[f.xs.length - 1] - f.xs[0]) / (f.xs.length - 1) : 1
   const rx = Math.max(1e-6, spacing * rxFactor)
-  const P: { x: number; z: number; v: number }[] = []
-  f.pts.forEach((arr, i) => arr.forEach((p) => P.push({ x: f.xs[i], z: p.z, v: o.log ? Math.log10(Math.max(p.v, 1e-12)) : p.v })))
+  const P: { x: number; z: number; v: number; c: number }[] = []
+  f.pts.forEach((arr, i) => arr.forEach((p) => P.push({ x: f.xs[i], z: p.z, v: o.log ? Math.log10(Math.max(p.v, 1e-12)) : p.v, c: i })))
   const vals = new Float32Array(nx * nz).fill(NaN)
   let mn = Infinity, mx = -Infinity
   P.forEach((p) => { const v = o.log ? Math.pow(10, p.v) : p.v; mn = Math.min(mn, v); mx = Math.max(mx, v) })
@@ -78,11 +83,14 @@ export function buildField(f: FieldIn, o: { x0: number; x1: number; zmax: number
   for (let ix = 0; ix < nx; ix++) {
     const x = x0 + ((ix + 0.5) / nx) * (x1 - x0)
     const dmax = depthAt(x)
+    let lo = -1
+    if (o.lin && f.xs.length > 1) { lo = 0; while (lo < f.xs.length - 2 && x > f.xs[lo + 1]) lo++ }
     for (let iz = 0; iz < nz; iz++) {
       const z = ((iz + 0.5) / nz) * zmax
       if (z > dmax) continue
       let sw = 0, sv = 0, near = Infinity
       for (const p of P) {
+        if (lo >= 0 && p.c !== lo && p.c !== lo + 1) continue
         const d2 = ((p.x - x) / rx) ** 2 + ((p.z - z) / rz) ** 2
         if (d2 < near) near = d2
         const w = 1 / (d2 + 0.02) ** 1.5
@@ -94,4 +102,61 @@ export function buildField(f: FieldIn, o: { x0: number; x1: number; zmax: number
     }
   }
   return { w: nx, h: nz, vals, min: mn, max: mx }
+}
+
+/** Valeur → t ∈ [0 ; 1] sur l'échelle (linéaire ou logarithmique) */
+export const tOf = (v: number, lo: number, hi: number, log: boolean) => {
+  const a = log ? Math.log10(lo) : lo, b = log ? Math.log10(hi) : hi
+  return Math.max(0, Math.min(1, ((log ? Math.log10(Math.max(v, 1e-12)) : v) - a) / (b - a || 1)))
+}
+/** Valeur du niveau k/n de l'échelle */
+export const levelAt = (k: number, n: number, lo: number, hi: number, log: boolean) => (log ? Math.pow(10, Math.log10(lo) + (k / n) * (Math.log10(hi) - Math.log10(lo))) : lo + (k / n) * (hi - lo))
+/** Couleur d'une valeur selon le mode de rendu (dégradé continu ou bandes) */
+export const colorOf = (v: number, lo: number, hi: number, log: boolean, bands: boolean, n: number): [number, number, number] => {
+  let t = tOf(v, lo, hi, log)
+  if (bands) t = (Math.min(n - 1, Math.floor(t * n)) + 0.5) / n
+  return ramp(t)
+}
+
+/** Isolignes (marching squares) sur une grille régulière w×h ; renvoie, par niveau, un tracé SVG en coordonnées de grille × (sx, sy) et un point d'étiquette */
+export function isolines(vals: ArrayLike<number>, w: number, h: number, levels: number[], sx: number, sy: number): { level: number; d: string; lab: [number, number] | null }[] {
+  return levels.map((L) => {
+    let d = '', lab: [number, number] | null = null, cnt = 0
+    for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) {
+      const a = j * w + i, v = [vals[a], vals[a + 1], vals[a + w + 1], vals[a + w]]
+      if (v.some((x) => Number.isNaN(x))) continue
+      const px = [i, i + 1, i + 1, i], py = [j, j, j + 1, j + 1], E: [number, number][] = []
+      for (let e = 0; e < 4; e++) {
+        const u = v[e], q = v[(e + 1) % 4]
+        if ((u < L) === (q < L)) continue
+        const t = (L - u) / (q - u)
+        E.push([(px[e] + (px[(e + 1) % 4] - px[e]) * t + 0.5) * sx, (py[e] + (py[(e + 1) % 4] - py[e]) * t + 0.5) * sy])
+      }
+      const seg = (p: [number, number], q: [number, number]) => { d += `M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}`; if (cnt++ % 60 === 0) lab = lab ?? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }
+      if (E.length === 2) seg(E[0], E[1]); else if (E.length === 4) { seg(E[0], E[1]); seg(E[2], E[3]) }
+    }
+    return { level: L, d, lab }
+  }).filter((x) => x.d)
+}
+
+/** Interpolation plane (IDW 1/d²) de valeurs ponctuelles sur une grille, masquée au-delà d'un seuil de distance */
+export function planGrid(P: { x: number; y: number; v: number }[], o: { log: boolean; cell: number }) {
+  const pts = P.map((p) => ({ ...p, v: o.log ? Math.log10(Math.max(p.v, 1e-12)) : p.v }))
+  if (pts.length < 3) return null
+  let nn = 0
+  pts.forEach((p, i) => { let d = Infinity; pts.forEach((q, j) => { if (i !== j) d = Math.min(d, Math.hypot(p.x - q.x, p.y - q.y)) }); nn = Math.max(nn, d) })
+  const thr = nn * 0.75 + 1, mg = thr * 0.5
+  const x0 = Math.min(...pts.map((p) => p.x)) - mg, x1 = Math.max(...pts.map((p) => p.x)) + mg
+  const y0 = Math.min(...pts.map((p) => p.y)) - mg, y1 = Math.max(...pts.map((p) => p.y)) + mg
+  const nx = Math.min(180, Math.max(8, Math.ceil((x1 - x0) / o.cell))), ny = Math.min(180, Math.max(8, Math.ceil((y1 - y0) / o.cell)))
+  const vals = new Float32Array(nx * ny).fill(NaN)
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const gx = x0 + ((i + 0.5) / nx) * (x1 - x0), gy = y0 + ((j + 0.5) / ny) * (y1 - y0)
+    let sw = 0, sv = 0, dm = Infinity, ex: number | null = null
+    for (const p of pts) { const d2 = (p.x - gx) ** 2 + (p.y - gy) ** 2; if (d2 < dm) dm = d2; if (d2 < 1e-6) { ex = p.v; break } const w = 1 / d2; sw += w; sv += w * p.v }
+    if (Math.sqrt(dm) > thr) continue
+    const v = ex ?? sv / sw
+    vals[j * nx + i] = o.log ? Math.pow(10, v) : v
+  }
+  return { vals, nx, ny, x0, x1, y0, y1 }
 }

@@ -1,139 +1,150 @@
 import * as React from 'react'
-import { Box } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
+import { Box, ChevronDown, Download, Pause, Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { EmptyState, Field, PageHeader } from '@/components/common'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { EmptyState, NumInput } from '@/components/common'
 import { depthMax } from '@/core/calc'
-import { ok } from '@/core/geocore'
-import { buildField, paramOptions, pointsOf, rampCss, ramp } from '@/features/iso/field'
-import { posOf } from '@/features/pages/Plan'
+import { paramOptions } from '@/features/iso/field'
+import { CoupeView } from '@/features/iso/CoupeView'
+import { PlanView } from '@/features/iso/PlanView'
+import { exportSvg } from '@/features/iso/shared'
+import type { SceneApi } from '@/features/iso/Scene3D'
 import { useVisible } from '@/lib/useVisible'
-import { fmtNum } from '@/lib/utils'
-import type { Project, Sondage } from '@/core/types'
+import { download, slug, stamp } from '@/lib/io'
+import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
+import { cn, fmtNum } from '@/lib/utils'
 
 const Scene3D = React.lazy(() => import('@/features/iso/Scene3D'))
 
-export function IsoPage() {
-  const { project, list } = useVisible()
-  const opts = React.useMemo(() => paramOptions(project, list), [project, list])
-  const [sel, setSel] = React.useState('')
-  const cur = opts.find((o) => o.id === sel) ?? opts[0]
-
-  if (!list.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
+function Sec({ id, title, cfg, set, children, hint }: { id: string; title: string; cfg: IsoCfg; set: (p: Partial<IsoCfg>) => void; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
-      <PageHeader title="Iso-valeurs & vue 3D" description="Interpolation d’un paramètre entre les sondages du groupe affiché (coupe) et visualisation 3D des sondages. L’interpolation est indicative : à contrôler avec la coupe géologique." />
-      <div className="flex flex-wrap items-end gap-4">
-        <Field label="Paramètre" className="w-80">
-          <Select value={cur?.id ?? ''} onValueChange={setSel} disabled={!opts.length}>
-            <SelectTrigger className="h-9"><SelectValue placeholder="Aucun paramètre avec assez de valeurs" /></SelectTrigger>
-            <SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} <span className="text-xs text-muted-foreground">· {o.n}</span></SelectItem>)}</SelectContent>
-          </Select>
-        </Field>
-      </div>
-      <Tabs defaultValue="coupe">
-        <TabsList><TabsTrigger value="coupe">Coupe iso-valeurs</TabsTrigger><TabsTrigger value="3d">Vue 3D</TabsTrigger></TabsList>
-        <TabsContent value="coupe">{cur ? <IsoSection project={project} list={list} opt={cur} /> : <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />}</TabsContent>
-        <TabsContent value="3d"><React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={cur} /></React.Suspense></TabsContent>
-      </Tabs>
-    </div>
+    <Collapsible open={cfg.open[id] ?? false} onOpenChange={(o) => set({ open: { ...cfg.open, [id]: o } })} className="rounded-xl border bg-card">
+      <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-semibold [&[data-state=open]>svg]:rotate-180">{title}<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /></CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 border-t px-4 py-3">{hint && <p className="text-xs text-muted-foreground">{hint}</p>}{children}</CollapsibleContent>
+    </Collapsible>
   )
 }
+const Row = ({ label, children, val }: { label: string; children: React.ReactNode; val?: React.ReactNode }) => <label className="grid gap-1.5 text-xs text-muted-foreground"><span className="flex justify-between"><span>{label}</span>{val !== undefined && <b className="num text-foreground">{val}</b>}</span>{children}</label>
+const Sw = ({ label, v, on }: { label: string; v: boolean; on: (b: boolean) => void }) => <label className="flex items-center justify-between gap-3 text-sm">{label}<Switch checked={v} onCheckedChange={on} /></label>
+const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [string, string][] }) => <Select value={v} onValueChange={on}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{opts.map(([k, l]) => <SelectItem key={k || '_'} value={k || '__all'}>{l}</SelectItem>)}</SelectContent></Select>
 
-function IsoSection({ project, list, opt }: { project: Project; list: Sondage[]; opt: NonNullable<ReturnType<typeof paramOptions>[number]> }) {
-  const [spacing, setSpacing] = React.useState<'index' | 'distance'>('index')
-  const [bands, setBands] = React.useState(false)
-  const [rz, setRz] = React.useState(3)
-  const [rxf, setRxf] = React.useState(1)
-  const [pxm, setPxm] = React.useState(14)
-  const [showPts, setShowPts] = React.useState(true)
-  const canvasRef = React.useRef<HTMLCanvasElement>(null)
-  const log = !!opt.param.log
+export function IsoPage() {
+  const { project, list: all } = useVisible()
+  const ui = useUI()
+  const cfg: IsoCfg = { ...ISO_INIT, ...ui.iso }
+  const set = (p: Partial<IsoCfg>) => ui.set({ iso: { ...cfg, ...p } })
+  const [hide, setHide] = React.useState(false)
+  const [play, setPlay] = React.useState(false)
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const scene = React.useRef<SceneApi | null>(null)
 
-  const L = 70, R = 90, T = 40, B = 20
-  const cols = list
-  const COLW = 90
-  const xsM = React.useMemo(() => {
-    if (spacing === 'index') return cols.map((_, i) => i * COLW)
-    let acc = 0
-    const out = [0]
-    for (let i = 1; i < cols.length; i++) { const a = posOf(project, cols[i - 1]), b = posOf(project, cols[i]); acc += Math.hypot(a.x - b.x, a.y - b.y); out.push(acc) }
-    const tot = out[out.length - 1] || 1
-    return out.map((v) => (v / tot) * (cols.length - 1) * COLW)
-  }, [cols, spacing, project])
-  const depths = cols.map((s) => Math.max(2, depthMax(s)))
-  const zmax = Math.ceil(Math.max(...depths) + 0.5)
-  const W = L + (xsM[xsM.length - 1] || 0) + R + 40, H = T + zmax * pxm + B
-  const pts = React.useMemo(() => cols.map((s) => pointsOf(project, s, opt)), [cols, project, opt])
-  const field = React.useMemo(() => {
-    const xmax = xsM[xsM.length - 1] || 1
-    return buildField({ xs: xsM, depth: depths, pts }, { x0: 0, x1: xmax, zmax, nx: Math.max(10, Math.round(xmax / 4)), nz: Math.max(10, Math.round(zmax * pxm / 4)), rz, rxFactor: rxf, log })
-  }, [xsM, pts, zmax, pxm, rz, rxf]) // eslint-disable-line react-hooks/exhaustive-deps
+  // profil : sondages de A à B (ordre de la liste)
+  const ia = Math.max(0, all.findIndex((s) => s.id === cfg.pa)), ib = (() => { const k = all.findIndex((s) => s.id === cfg.pb); return k < 0 ? all.length - 1 : k })()
+  const list = React.useMemo(() => (cfg.view === 'coupe' && all.length ? all.slice(Math.min(ia, ib), Math.max(ia, ib) + 1) : all), [all, cfg.view, ia, ib])
+  const opts = React.useMemo(() => paramOptions(project, list), [project, list])
+  const opt = opts.find((o) => o.id === cfg.param) ?? opts[0]
+  const zmax = Math.ceil(Math.max(5, ...all.map(depthMax)))
 
   React.useEffect(() => {
-    const cv = canvasRef.current
-    if (!cv) return
-    const xmax = xsM[xsM.length - 1] || 1
-    cv.width = field.w; cv.height = field.h
-    const ctx = cv.getContext('2d')!
-    const img = ctx.createImageData(field.w, field.h)
-    const lo = log ? Math.log10(field.min) : field.min, hi = log ? Math.log10(field.max) : field.max
-    const NB = 8
-    for (let i = 0; i < field.vals.length; i++) {
-      const v = field.vals[i]
-      if (Number.isNaN(v)) continue
-      let t = ((log ? Math.log10(v) : v) - lo) / (hi - lo || 1)
-      if (bands) t = (Math.min(NB - 1, Math.floor(t * NB)) + 0.5) / NB
-      const [r, g, b] = ramp(t)
-      img.data.set([r, g, b, 235], i * 4)
-    }
-    ctx.putImageData(img, 0, 0)
-    void xmax
-  }, [field, bands, log, xsM])
+    if (!play) return
+    const t = setInterval(() => { const next = cfg.sz + 0.25 > zmax ? 0 : cfg.sz + 0.25; useUI.getState().set({ iso: { ...{ ...ISO_INIT, ...useUI.getState().iso }, sz: next } }) }, 350)
+    return () => clearInterval(t)
+  }, [play, cfg.sz, zmax])
 
-  const nTicks = 5
-  const legend = Array.from({ length: nTicks + 1 }, (_, i) => { const t = i / nTicks; const v = log ? Math.pow(10, Math.log10(field.min) + t * (Math.log10(field.max) - Math.log10(field.min))) : field.min + t * (field.max - field.min); return { t, v } })
-  const y = (z: number) => T + z * pxm
+  if (!all.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
+  const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
+  const view = cfg.view
+  const exp = (f: 'svg' | 'png') => {
+    if (view === '3d') { const u = scene.current?.png(); if (!u) return; fetch(u).then((r) => r.blob()).then((b) => download(b, `${slug(project.name)}_3d_${stamp()}.png`, 'image/png')); return }
+    exportSvg(svgRef.current, view === 'plan' ? 'iso_plan' : 'iso_coupe', f, project)
+  }
 
   return (
-    <div className="space-y-3">
-      <Card><CardContent className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Espacement des sondages"><ToggleGroup type="single" value={spacing} onValueChange={(v) => v && setSpacing(v as any)}><ToggleGroupItem value="index">Régulier</ToggleGroupItem><ToggleGroupItem value="distance">Distances réelles</ToggleGroupItem></ToggleGroup></Field>
-        <Field label={`Portée verticale : ${rz} m`}><Slider min={0.5} max={10} step={0.5} value={[rz]} onValueChange={(v) => setRz(v[0])} /></Field>
-        <Field label={`Portée horizontale : × ${rxf}`}><Slider min={0.25} max={3} step={0.25} value={[rxf]} onValueChange={(v) => setRxf(v[0])} /></Field>
-        <Field label={`Échelle : ${pxm} px/m`}><Slider min={6} max={30} step={1} value={[pxm]} onValueChange={(v) => setPxm(v[0])} /></Field>
-        <div className="flex flex-col justify-end gap-2 text-sm"><label className="flex items-center gap-2"><Switch checked={bands} onCheckedChange={setBands} /> Classes (8 paliers)</label><label className="flex items-center gap-2"><Switch checked={showPts} onCheckedChange={setShowPts} /> Points de mesure</label></div>
-      </CardContent></Card>
-      <Card className="overflow-auto scroll-thin p-2">
-        <div className="relative" style={{ width: W, height: H }}>
-          <canvas ref={canvasRef} className="absolute" style={{ left: L, top: T, width: xsM[xsM.length - 1] || 1, height: zmax * pxm, imageRendering: 'auto' }} />
-          <svg width={W} height={H} className="absolute inset-0" role="img" aria-label={`Iso-valeurs de ${opt.label}`}>
-            {Array.from({ length: Math.floor(zmax / (pxm >= 14 ? 2 : 5)) + 1 }, (_, i) => i * (pxm >= 14 ? 2 : 5)).map((z) => <g key={z}><line x1={L - 4} x2={W - R + 30} y1={y(z)} y2={y(z)} stroke="hsl(var(--border))" /><text x={L - 8} y={y(z) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
-            <text x={L - 8} y={T - 10} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">m/TN</text>
-            {cols.map((s, i) => {
-              const x = L + xsM[i]
-              return (
-                <g key={s.id}>
-                  <text x={x} y={T - 20} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>
-                  {s.strata.map((t) => <rect key={t.id} x={x - 4} y={y(t.top)} width={8} height={Math.max(1, y(t.base) - y(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.5)" strokeWidth={0.6} />)}
-                  {showPts && pts[i].map((p, k) => <circle key={k} cx={x + 11} cy={y(p.z)} r={2.2} fill={rampCss((((log ? Math.log10(p.v) : p.v) - (log ? Math.log10(field.min) : field.min)) / (((log ? Math.log10(field.max) : field.max) - (log ? Math.log10(field.min) : field.min)) || 1)))} stroke="hsl(var(--background))" strokeWidth={0.8}><title>{`${s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${opt.unit}`}</title></circle>)}
-                  {ok(s.nappe) && <line x1={x - 8} x2={x + 8} y1={y(s.nappe)} y2={y(s.nappe)} stroke="#2563eb" strokeWidth={2} />}
-                </g>
-              )
-            })}
-            <g transform={`translate(${W - R + 44},${T})`}>
-              <defs><linearGradient id="iso-grad" x1="0" x2="0" y1="1" y2="0">{Array.from({ length: 9 }, (_, i) => <stop key={i} offset={`${(i / 8) * 100}%`} stopColor={rampCss(i / 8)} />)}</linearGradient></defs>
-              <rect width={12} height={Math.min(220, zmax * pxm)} fill="url(#iso-grad)" stroke="hsl(var(--border))" />
-              {legend.map(({ t, v }) => <text key={t} x={18} y={Math.min(220, zmax * pxm) * (1 - t) + 3.5} fontSize={10} fill="hsl(var(--foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text>)}
-              <text y={-8} fontSize={10.5} fontWeight={600} fill="hsl(var(--foreground))">{opt.param.l} ({opt.unit})</text>
-            </g>
-          </svg>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
+        <h1 className="mr-2 text-base font-semibold">Iso-valeurs & 3D</h1>
+        <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger></TabsList></Tabs>
+        <div className="w-72"><Sel v={opt?.id ?? ''} on={(v) => set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
+        {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => scene.current?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
+        <div className="ml-auto flex gap-1.5">
+          {view !== '3d' && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
+          <Button size="sm" variant="outline" onClick={() => exp('png')}><Download /> PNG</Button>
+          <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? 'Afficher' : 'Masquer'} les réglages</Button>
         </div>
-      </Card>
+      </div>
+      <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
+        <div className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
+          {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
+            : view === 'coupe' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
+            : view === 'plan' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
+            : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
+          <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>
+        </div>
+        {!hide && (
+          <aside className="min-h-0 space-y-2 overflow-y-auto border-l bg-card/30 p-3 scroll-thin">
+            <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => set({ open: { data: true, champ: true, tranche: true, plan: true, c3: true, vue: true } })}>Déplier</Button><Button size="xs" variant="outline" onClick={() => set({ open: {} })}>Replier</Button><Button size="xs" variant="ghost" className="ml-auto" onClick={() => ui.set({ iso: { ...ISO_INIT, view: cfg.view } })}>Réinitialiser</Button></div>
+
+            <Sec id="data" title="Données" cfg={cfg} set={set}>
+              <Row label="Couche : limite les valeurs à une couche"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Toutes les couches'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>
+              {view === 'coupe' && <>
+                <Row label="Profil de"><Sel v={all[ia].id} on={(v) => set({ pa: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
+                <Row label="à"><Sel v={all[ib].id} on={(v) => set({ pb: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
+                <Sw label="Distances réelles (sinon équidistants)" v={cfg.real} on={(b) => set({ real: b })} />
+              </>}
+            </Sec>
+
+            <Sec id="champ" title="Champ de valeurs" cfg={cfg} set={set}>
+              {view !== 'plan' && <Row label="Mode de rendu"><Sel v={cfg.fmode} on={(v) => set({ fmode: v as IsoCfg['fmode'] })} opts={[['smooth', 'Dégradé'], ['bands', 'Bandes'], ...(view === 'coupe' ? [['layer', 'Par couche (moyenne)'] as [string, string]] : [])]} /></Row>}
+              {view === 'plan' && <Row label="Rendu des contours"><Sel v={cfg.cmode} on={(v) => set({ cmode: v as IsoCfg['cmode'] })} opts={[['bands', 'Bandes'], ['smooth', 'Surface continue'], ['lines', 'Lignes seules']]} /></Row>}
+              {(cfg.fmode === 'bands' || view === 'plan' || view === 'coupe') && <Row label="Niveaux (classes et isolignes)" val={cfg.nlev}><Slider min={3} max={40} step={1} value={[cfg.nlev]} onValueChange={(v) => set({ nlev: v[0] })} /></Row>}
+              <Row label="Opacité" val={`${Math.round(cfg.fop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.fop]} onValueChange={(v) => set({ fop: v[0] })} /></Row>
+              {view !== 'plan' && <>
+                <Row label="Interpolation entre sondages"><Sel v={cfg.fint} on={(v) => set({ fint: v as IsoCfg['fint'] })} opts={[['lin', 'Linéaire (2 voisins)'], ['idw', 'Pondérée 1/d² (tous)']]} /></Row>
+                <Row label="Portée verticale : distance au-delà de laquelle une mesure n'est plus extrapolée" val={`${cfg.fdist} m`}><Slider min={0.25} max={6} step={0.25} value={[cfg.fdist]} onValueChange={(v) => set({ fdist: v[0] })} /></Row>
+              </>}
+              {view === 'coupe' && <>
+                <Row label="Portée horizontale" val={`× ${cfg.rxf}`}><Slider min={0.25} max={3} step={0.25} value={[cfg.rxf]} onValueChange={(v) => set({ rxf: v[0] })} /></Row>
+                <Sw label="Isolignes" v={cfg.lines} on={(b) => set({ lines: b })} />
+                <Sw label="Points de mesure" v={cfg.pts} on={(b) => set({ pts: b })} />
+                <Sw label="Courbes des valeurs" v={cfg.curves} on={(b) => set({ curves: b })} />
+              </>}
+            </Sec>
+
+            <Sec id="tranche" title="Tranche de profondeur" cfg={cfg} set={set} hint="Ne retient que les mesures situées à une profondeur donnée (z ± h). En 3D : plan de coupe horizontal.">
+              <Sw label="Activer la tranche" v={cfg.slice || (view === '3d' && cfg.v3 === 'slab')} on={(b) => set({ slice: b })} />
+              <Row label="Profondeur" val={`${fmtNum(cfg.sz, 2)} m`}>
+                <div className="flex items-center gap-2"><Button size="icon-sm" variant="outline" aria-label={play ? 'Pause' : 'Balayer'} onClick={() => { setPlay((p) => !p); if (!cfg.slice) set({ slice: true }) }}>{play ? <Pause /> : <Play />}</Button><Slider min={0} max={zmax} step={0.1} value={[cfg.sz]} onValueChange={(v) => set({ sz: v[0], slice: true })} /><NumInput className="h-8 w-20 border-input" value={cfg.sz} decimals={2} onCommit={(v) => set({ sz: Math.max(0, v ?? 0), slice: true })} /></div>
+              </Row>
+              <Row label="Demi-épaisseur ±"><Sel v={String(cfg.sh)} on={(v) => set({ sh: +v })} opts={[0.25, 0.5, 1, 2, 3].map((h) => [String(h), `${h} m`] as [string, string])} /></Row>
+            </Sec>
+
+            {view === 'plan' && <Sec id="plan" title="Plan" cfg={cfg} set={set}>
+              <Row label="Étiquettes"><Sel v={cfg.lab} on={(v) => set({ lab: v as IsoCfg['lab'] })} opts={[['none', 'Aucune'], ['name', 'Nom'], ['value', 'Valeur'], ['both', 'Nom + valeur']]} /></Row>
+              <Sw label="Emprises des groupes" v={cfg.hulls} on={(b) => set({ hulls: b })} />
+            </Sec>}
+
+            {view === 'coupe' && <Sec id="vue" title="Vue" cfg={cfg} set={set}><Row label="Échelle verticale" val={`${cfg.pxm} px/m`}><Slider min={6} max={30} step={1} value={[cfg.pxm]} onValueChange={(v) => set({ pxm: v[0] })} /></Row></Sec>}
+
+            {view === '3d' && <Sec id="c3" title="Rendu 3D" cfg={cfg} set={set}>
+              <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['curves', 'Courbes de valeurs']]} /></Row>
+              <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
+              {cfg.v3 === 'vol' && <>
+                <Row label="Opacité des couches" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row>
+                <Sw label="Tubes en transparence" v={cfg.xray} on={(b) => set({ xray: b })} />
+                <div className="space-y-1"><div className="text-xs text-muted-foreground">Couches affichées</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>
+              </>}
+              {cfg.v3 === 'curves' && <Row label="Amplitude des courbes" val={`× ${cfg.cw}`}><Slider min={0.3} max={2.5} step={0.1} value={[cfg.cw]} onValueChange={(v) => set({ cw: v[0] })} /></Row>}
+              <Sw label="Noms des sondages" v={cfg.names} on={(b) => set({ names: b })} />
+              <Sw label="Altitudes NGF (têtes renseignées)" v={cfg.ngf} on={(b) => set({ ngf: b })} />
+            </Sec>}
+          </aside>
+        )}
+      </div>
     </div>
   )
 }
