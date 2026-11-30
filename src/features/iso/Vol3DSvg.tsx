@@ -164,10 +164,12 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
     const w = rw * 1.7, tt_ = R(0, E(0)), bt = R(0, E(dm[i])), ta = R(-w, E(0)), tb = R(w, E(0))
     const wpx = Math.max(3.5, Math.max(7, Math.abs(tb.x - ta.x)) * 0.3), cxp = (tt_.x + bt.x) / 2, yt = Math.min(tt_.y, bt.y), hh = Math.max(wpx * 1.4, Math.abs(bt.y - tt_.y)), xl = cxp - wpx / 2
     let g = `<g><title>${p.sd.name} · prof. ${fmtNum(dm[i], 1)} m${ok(p.sd.nappe) ? ' · nappe ' + fmtNum(p.sd.nappe as number, 2) + ' m/TN' : ''}</title>`
+    if (cfg.tubes) {
     g += `<clipPath id="v3t${i}"><rect x="${xl.toFixed(1)}" y="${yt.toFixed(1)}" width="${wpx.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(wpx / 2).toFixed(1)}"/></clipPath><g clip-path="url(#v3t${i})"><rect x="${xl.toFixed(1)}" y="${yt.toFixed(1)}" width="${wpx.toFixed(1)}" height="${hh.toFixed(1)}" fill="#eef3f8"/>`
-    p.sd.strata.forEach((a) => { const c0 = lc(a.layerId); g += `<polygon points="${[R(-w, E(a.top)), R(w, E(a.top)), R(w, E(a.base)), R(-w, E(a.base))].map(pt).join(' ')}" fill="${c0}" stroke="${c0}" stroke-width=".5"/>` })
-    g += `</g><rect x="${xl.toFixed(1)}" y="${yt.toFixed(1)}" width="${wpx.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(wpx / 2).toFixed(1)}" fill="url(#v3body)" stroke="${act ? '#1d4ed8' : '#64748b'}" stroke-width="${act ? 2 : 0.6}"/>`
-    if (ok(p.sd.nappe)) { const w1 = R(-rw * 2, E(p.sd.nappe as number)), w2 = R(rw * 2, E(p.sd.nappe as number)); g += `<line x1="${w1.x}" y1="${w1.y}" x2="${w2.x}" y2="${w2.y}" stroke="#1d7fd1" stroke-width="3.2"/>` }
+      p.sd.strata.forEach((a) => { const c0 = lc(a.layerId); g += `<polygon points="${[R(-w, E(a.top)), R(w, E(a.top)), R(w, E(a.base)), R(-w, E(a.base))].map(pt).join(' ')}" fill="${c0}" stroke="${c0}" stroke-width=".5"/>` })
+      g += `</g><rect x="${xl.toFixed(1)}" y="${yt.toFixed(1)}" width="${wpx.toFixed(1)}" height="${hh.toFixed(1)}" rx="${(wpx / 2).toFixed(1)}" fill="url(#v3body)" stroke="${act ? '#1d4ed8' : '#64748b'}" stroke-width="${act ? 2 : 0.6}"/>`
+  }
+    if (cfg.tubes && ok(p.sd.nappe)) { const w1 = R(-rw * 2, E(p.sd.nappe as number)), w2 = R(rw * 2, E(p.sd.nappe as number)); g += `<line x1="${w1.x}" y1="${w1.y}" x2="${w2.x}" y2="${w2.y}" stroke="#1d7fd1" stroke-width="3.2"/>` }
     if (cfg.names) g += `<text x="${tt_.x}" y="${tt_.y - 9}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${act ? '#1d4ed8' : '#111827'}" style="paint-order:stroke;stroke:#f7f9fc;stroke-width:3px">${p.sd.name}</text>`
     items.push({ d: pr(p.x, p.y, zm).d, g: g + '</g>' })
   })
