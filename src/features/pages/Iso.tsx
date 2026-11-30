@@ -15,6 +15,7 @@ import { PlanView } from '@/features/iso/PlanView'
 import { StratiView } from '@/features/iso/StratiView'
 import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
+import { Vol3DSvg, type Vol3DApi } from '@/features/iso/Vol3DSvg'
 import { useVisible } from '@/lib/useVisible'
 import { ChevronsDownUp, ChevronsUpDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
@@ -45,6 +46,7 @@ export function IsoPage() {
   const [play, setPlay] = React.useState(false)
   const svgRef = React.useRef<SVGSVGElement>(null)
   const scene = React.useRef<SceneApi | null>(null)
+  const vol3 = React.useRef<Vol3DApi | null>(null)
 
   // profil : sondages de A à B (ordre de la liste)
   const ia = Math.max(0, all.findIndex((s) => s.id === cfg.pa)), ib = (() => { const k = all.findIndex((s) => s.id === cfg.pb); return k < 0 ? all.length - 1 : k })()
@@ -62,7 +64,9 @@ export function IsoPage() {
   if (!all.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
   const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
   const view = cfg.view
+  const vol2d = view === '3d' && cfg.v3 === 'vol'
   const exp = (f: 'svg' | 'png') => {
+    if (vol2d) { exportSvg(vol3.current?.svg() ?? null, 'volume_3d', f, project); return }
     if (view === '3d') { const u = scene.current?.png(); if (!u) return; fetch(u).then((r) => r.blob()).then((b) => download(b, `${slug(project.name)}_3d_${stamp()}.png`, 'image/png')); return }
     exportSvg(svgRef.current, view === 'plan' ? 'iso_plan' : 'iso_coupe', f, project)
   }
@@ -72,9 +76,9 @@ export function IsoPage() {
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
         <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger></TabsList></Tabs>
         <div className="w-72"><Sel v={opt?.id ?? ''} on={(v) => set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
-        {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => scene.current?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
+        {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => (vol2d ? vol3.current : scene.current)?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">
-          {view !== '3d' && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
+          {(view !== '3d' || vol2d) && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
           <Button size="sm" variant="outline" onClick={() => exp('png')}><Download /> PNG</Button>
           <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button>
         </div>
@@ -84,6 +88,7 @@ export function IsoPage() {
           {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
             : view === 'coupe' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2">{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} />}</div>
             : view === 'plan' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
+            : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />
             : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>
         </div>
@@ -155,18 +160,14 @@ export function IsoPage() {
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
                 <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>
-                {cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par couche']]} /></Row>}
-                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{cfg.vfield === 'layer' ? 'Valeur interpolée couche par couche (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
+                {false && cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par couche']]} /></Row>}
+                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{true ? 'Valeur interpolée dans chaque couche selon la position relative (toit → base) : 3 sondages les plus proches (1/d²), ou 4 en IDW ; mode « par couche » = moyenne de la couche. Réglages dans « Champ de valeurs ».' : cfg.vfield === 'layer' ? 'Valeur interpolée couche par couche (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
                 <div className="space-y-2 rounded-lg border border-[#2563eb]/25 bg-[#2563eb]/5 p-2">
                   <div className="text-xs font-medium text-[#1d4ed8]">Nappe</div>
                   <Sw label="Surface de la nappe" v={cfg.wSurf} on={(b) => set({ wSurf: b })} />
-                  <Sw label="Volume d’eau (zone saturée)" v={cfg.wVol} on={(b) => set({ wVol: b })} />
-                  <Sw label="Écoulement (flèches)" v={cfg.wFlow} on={(b) => set({ wFlow: b })} />
-                  {cfg.wFlow && <Sw label="Animer l’écoulement" v={cfg.wAnim} on={(b) => set({ wAnim: b })} />}
-                  {(cfg.wVol || cfg.wSurf || cfg.wFlow) && <Row label="Porosité efficace n" val={fmtNum(cfg.npor, 2)}><Slider min={0.02} max={0.5} step={0.01} value={[cfg.npor]} onValueChange={(v) => set({ npor: v[0] })} /></Row>}
+
                 </div>
                 <Row label="Opacité des couches" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row>
-                <Sw label="Tubes en transparence" v={cfg.xray} on={(b) => set({ xray: b })} />
                 <div className="space-y-1"><div className="text-xs text-muted-foreground">Couches affichées</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>
               </>}
               {cfg.v3 === 'curves' && <Row label="Amplitude des courbes" val={`× ${cfg.cw}`}><Slider min={0.3} max={2.5} step={0.1} value={[cfg.cw]} onValueChange={(v) => set({ cw: v[0] })} /></Row>}

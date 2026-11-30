@@ -83,11 +83,15 @@ export function PrintPage() {
     const out = nodes.map((n, i) => { const c = n.cloneNode(true) as SVGSVGElement; c.querySelectorAll('.cpdrag').forEach((q) => q.remove()); c.setAttribute('x', '0'); c.setAttribute('y', String(i * (h + 5))); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); return new XMLSerializer().serializeToString(c) })
     download(resolveCssVars(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${nodes.length * (h + 5)}" width="${w}mm" height="${nodes.length * (h + 5)}mm">${out.join('')}</svg>`), `${slug(project.name)}_coupes_${stamp()}.svg`, 'image/svg+xml'); toast.success('Coupes exportées (.svg)')
   }
-  const allOpen = ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].every((k) => C.open[k])
+  // sections ouvertes par défaut (1, 2 et 4) : l'état effectif tient compte de ces défauts
+  const SEC = ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'], SEC_DEF: Record<string, boolean> = { print: true, scale: true, trk: true }
+  const isOpen = (k: string) => C.open[k] ?? !!SEC_DEF[k]
+  const allOpen = SEC.every(isOpen)
+  const setAll = (v: boolean) => setC({ open: Object.fromEntries(SEC.map((k) => [k, v])) })
   const zoomPage = () => { const el = wrapRef.current; if (!el) return; const r = cfg.orient === 'l' ? 210 / 297 : 297 / 210; const z = Math.max(0.3, Math.min(1.6, (el.clientHeight - 24) / ((el.clientWidth - 24) * r))); setC({ zoom: +z.toFixed(2) }) }
 
   const section = (key: string, title: string, body: React.ReactNode, dflt = false) => (
-    <Collapsible key={key} open={C.open[key] ?? dflt} onOpenChange={(o) => setC({ open: { ...C.open, [key]: o } })} className="rounded-xl border bg-card">
+    <Collapsible key={key} open={C.open[key] ?? (dflt || !!SEC_DEF[key])} onOpenChange={(o) => setC({ open: { ...C.open, [key]: o } })} className="rounded-xl border bg-card">
       <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm font-semibold [&[data-state=open]>svg]:rotate-180">{title}<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /></CollapsibleTrigger>
       <CollapsibleContent className="space-y-3 border-t px-4 py-3">{body}</CollapsibleContent>
     </Collapsible>
@@ -147,7 +151,7 @@ export function PrintPage() {
           <aside className="min-h-0 space-y-2 overflow-y-auto border-l bg-card/30 p-3 scroll-thin">
             <div className="flex items-center justify-between px-1 pb-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Réglages de la coupe</span>
-              <Button size="xs" variant="ghost" className="text-muted-foreground" title={allOpen ? 'Replier toutes les sections' : 'Déplier toutes les sections'} onClick={() => { if (allOpen) setC({ open: {} }); else { const o: Record<string, boolean> = {}; ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'].forEach((k) => (o[k] = true)); setC({ open: o }) } }}>{allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}{allOpen ? 'Tout replier' : 'Tout déplier'}</Button>
+              <Button size="xs" variant="ghost" className="text-muted-foreground" title={allOpen ? 'Replier toutes les sections' : 'Déplier toutes les sections'} onClick={() => setAll(!allOpen)}>{allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}{allOpen ? 'Tout replier' : 'Tout déplier'}</Button>
             </div>
 
             {section('print', '1 · Coupes à imprimer', <>

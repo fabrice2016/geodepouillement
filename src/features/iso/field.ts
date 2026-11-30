@@ -46,6 +46,7 @@ export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5, 
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
 /** Palettes des iso-valeurs (des faibles aux fortes valeurs) */
 export const PALETTES: Record<string, { l: string; stops: string[] }> = {
+  classique: { l: 'Classique (bleu · jaune · orange)', stops: ['#2c7fb8', '#fae88c', '#d95f0e'] },
   spectral: { l: 'Arc-en-ciel nuancé', stops: ['#3b4cc0', '#3f7fd0', '#3ea6c8', '#5cc0a0', '#9fd37f', '#e4e57a', '#f9cf63', '#f7a04f', '#ec6a43', '#d23c3c', '#a2153e'] },
   turbo: { l: 'Arc-en-ciel vif (Turbo)', stops: ['#30123b', '#4145ab', '#4675ed', '#39a2fc', '#1bcfd4', '#24eca6', '#61fc6c', '#a4fc3b', '#d1e834', '#f3c63a', '#fe9b2d', '#f36315', '#d93806', '#b11901', '#7a0402'] },
   pastel: { l: 'Arc-en-ciel pastel', stops: ['#5b7fc7', '#6fa8dc', '#76c7c0', '#8fd19e', '#c5e17a', '#f6e27a', '#f9c27b', '#f49b7a', '#e57a8a', '#c47bb5'] },
