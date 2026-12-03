@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { ArrowDownUp, FileUp, Info, Plus, Ruler, Search, Trash2 } from 'lucide-react'
+import { ArrowDownUp, FileUp, Info, Plus, Ruler, Search, Table2, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,13 +17,15 @@ import { actions } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
 import { ImportDialog } from './ImportDialog'
+import { InvestigDialog } from './InvestigTable'
 
 
 const ROW_H = 36
 const COLORS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04']
 
 export function MesuresPage() {
-  const { project, active } = useVisible()
+  const { project, active, list } = useVisible()
+  const [invOpen, setInvOpen] = React.useState(false)
   const { mesuresTest, set, setPage } = useUI(useShallow((s) => ({ mesuresTest: s.mesuresTest, set: s.set, setPage: s.setPage })))
   const [q, setQ] = React.useState('')
   const [onlyData, setOnlyData] = React.useState(true)
@@ -40,6 +42,7 @@ export function MesuresPage() {
     <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="flex min-h-0 flex-col border-b bg-card/40 md:border-b-0 md:border-r">
         <div className="space-y-2 p-3">
+          <Button size="sm" variant="outline" className="w-full" onClick={() => setInvOpen(true)}><Table2 /> Tableau des investigations</Button>
           <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Chercher un essai…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher un essai" /></div>
           <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={onlyData} onCheckedChange={setOnlyData} /> Seulement avec données</label>
         </div>
@@ -71,6 +74,7 @@ export function MesuresPage() {
       </aside>
       <TestPanel key={active.id + test.key} sdId={active.id} testKey={test.key} onImport={() => setImportOpen(true)} />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} defaultTest={test.key} />
+      <InvestigDialog open={invOpen} onOpenChange={setInvOpen} list={list} />
     </div>
   )
 }
