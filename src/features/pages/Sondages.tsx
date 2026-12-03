@@ -148,12 +148,12 @@ function Detail({ id }: { id: string }) {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
                 <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Les limites se déplacent aussi à la souris sur la <button className="underline underline-offset-2 hover:text-foreground" onClick={() => setPage('coupe')}>coupe</button>.</CardDescription></div>
-                <Button size="sm" variant="outline" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /> Strate</Button>
+                <Button size="sm" variant="outline" onClick={() => { const lid = project.layers.length ? undefined : actions.addLayer(); actions.addStratum(sd.id, lid) }}><Plus /> Strate</Button>
               </div>
             </CardHeader>
             <CardContent>
               {!project.layers.length ? (
-                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune couche définie. <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setPage('referentiel')}>Créez d’abord le référentiel des couches</button>.</div>
+                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune couche définie. « Strate » crée une première couche (« Couche 1 ») que vous pourrez renommer et décrire dans <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setPage('referentiel')}>Couches &amp; paramètres</button>.</div>
               ) : !sorted.length ? (
                 <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune strate : ajoutez-en une avec « Strate ».</div>
               ) : (

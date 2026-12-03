@@ -18,6 +18,7 @@ import { importRawFiles } from '@/lib/actions'
 import { SEUIL_DEF, seuilCls, seuilGet, type ClsFn, type SeuilPrefs } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
 import type { Sondage } from '@/core/types'
+import { useInk } from '@/lib/ink'
 
 type Row = Record<string, number | null | boolean>
 interface Col { l: string; u: string; f: (r: Row) => number | null; vl?: number[] }
@@ -81,6 +82,7 @@ function stripOf(kind: string, rows: Row[], prefs: SeuilPrefs, layerName: (z: nu
  */
 export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; panel?: 'none' | 'etal' }) {
   const project = useProject((s) => s.project)
+  const { line: ln } = useInk()
   const sd = project.sondages.find((s) => s.id === e.sd)
   const seuils = useUI((s) => s.seuils)
   const [seuilOpen, setSeuilOpen] = React.useState(false)
@@ -205,7 +207,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
                   {tk.map((v) => v >= x0 && v <= xm && <g key={v}><line x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(v)} y={mt - 6} textAnchor="middle" fontSize={10}>{fmtNum(v, st < 1 ? Math.min(3, Math.ceil(-Math.log10(st))) : 0)}</text></g>)}
                   {(t.vl ?? []).map((v) => v >= x0 && v <= xm && <line key={v} x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="#D96B27" strokeDasharray="4 3" />)}
                   {kind === 'forage' && overlay && eKeys.map((ph) => { let R0 = etalRows(etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map((r) => r.z)); R0 = R0.map((r) => ({ ...r, z: r.z + sh })) } const pe = R0.filter((r) => ok((r as Record<string, unknown>)[t.l])); return pe.length > 1 ? <polyline key={ph} fill="none" stroke={FET[ph].c} strokeWidth={1.6} strokeDasharray="5 3" points={pe.map((r) => `${X((r as Record<string, number>)[t.l]).toFixed(1)},${Y(r.z).toFixed(1)}`).join(' ')} /> : null })}
-                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={COL[i % 5]} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
+                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={ln(COL[i % 5])} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
                 </g>
               )
             })}
@@ -240,6 +242,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
                   onPointerDown={(ev) => { ev.stopPropagation(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); setDrag(q.id) }}
                   onPointerMove={(ev) => { if (drag === q.id) moveB(i, toZ(ev.clientY)) }}
                   onPointerUp={(ev) => { try { (ev.currentTarget as Element).releasePointerCapture(ev.pointerId) } catch { /* ignoré */ } setDrag(null) }}
+                  onPointerCancel={() => setDrag(null)} onLostPointerCapture={() => setDrag(null)}
                   onClick={(ev) => ev.stopPropagation()}>
                   <line x1={ml - 20} x2={W - mr} y1={y} y2={y} stroke="transparent" strokeWidth={12} />
                   <line x1={ml - 20} x2={W - mr} y1={y} y2={y} stroke="hsl(var(--primary))" strokeWidth={drag === q.id ? 2 : 1.2} strokeDasharray="6 3" opacity={0.85} />

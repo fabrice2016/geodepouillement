@@ -48,7 +48,7 @@ export function MesuresPage() {
             const groups = [...new Set(CATALOG.filter((t) => t.tab === tab).map((t) => t.group))]
             return (
               <div key={tab} className="mb-3">
-                <div className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">{tab === 'insitu' ? 'En place' : 'Laboratoire'}</div>
+                <div className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{tab === 'insitu' ? 'En place' : 'Laboratoire'}</div>
                 {groups.map((g) => {
                   const ts = CATALOG.filter((t) => t.tab === tab && t.group === g && matches(t))
                   if (!ts.length) return null

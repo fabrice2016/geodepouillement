@@ -110,7 +110,7 @@ export function PrintPage() {
     if (t === 'sel') return <label key={k} className="grid gap-1 text-xs text-muted-foreground">{l}<Select value={String(val)} onValueChange={(x) => set(x)}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{(a as [string, string][]).map((o) => <SelectItem key={o[0]} value={o[0]}>{o[1]}</SelectItem>)}</SelectContent></Select></label>
     return null
   }
-  const group = (groups: [string, Field[]][]) => groups.map(([name, fs]) => <div key={name} className="space-y-2"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">{name}</div>{fs.map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>)
+  const group = (groups: [string, Field[]][]) => groups.map(([name, fs]) => <div key={name} className="space-y-2"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{name}</div>{fs.map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>)
 
   const m = act.meta ?? {}
   const metaIn = (f: string, label: string, extra?: React.ComponentProps<typeof Input>) => <label key={f} className="grid gap-1 text-xs text-muted-foreground">{label}<Input className="h-8" value={m[f] ?? ''} onChange={(e) => actions.setMeta(act.id, f, e.target.value)} {...extra} /></label>
@@ -186,7 +186,7 @@ export function PrintPage() {
               <div className="flex items-center gap-2">{logo ? <img src={logo} alt="Logo" className="h-9 max-w-[110px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
                 <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
                 {logo && <Button size="xs" variant="ghost" onClick={() => ui.set({ printLogo: '' })}>Retirer</Button>}</div>
-              <div className="space-y-2 border-t pt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">Éléments affichés</div>{(A().CP_GF_HEAD as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>
+              <div className="space-y-2 border-t pt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Éléments affichés</div>{(A().CP_GF_HEAD as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}</div>
             </div>)}
 
             {section('trk', '4 · Pistes', <div className="space-y-2">
@@ -200,12 +200,12 @@ export function PrintPage() {
                 </div>
               )}
               <div className="max-h-[420px] space-y-0.5 overflow-y-auto scroll-thin">
-                <div className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">Colonnes</div>
+                <div className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Colonnes</div>
                 {['ax', 'co', 'li', 'ea'].map((k) => <label key={k} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.off[k]} onCheckedChange={() => toggle('off', k)} />{(A().CP_LABEL as Record<string, string>)[k]}</label>)}
                 {Object.entries(grpTracks).map(([g, ts]) => {
                   const shown = ts.filter((t) => !q || t.title.toLowerCase().includes(q.toLowerCase()))
                   if (!shown.length) return null
-                  return <div key={g}><div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/80">{g}</div>
+                  return <div key={g}><div className="px-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{g}</div>
                     {shown.map((t) => <div key={t.id} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-accent"><label className="flex min-w-0 flex-1 items-center gap-2 text-sm"><Checkbox checked={!C.off[t.id]} onCheckedChange={() => toggle('off', t.id)} /><span className="truncate">{t.title}{t.unit && t.kind !== 'multi' && t.kind !== 'ann' ? ' ' + t.unit : ''}</span></label>
                       <Button variant="ghost" size="icon-sm" aria-label={`Personnaliser ${t.title}`} title="Personnaliser la piste" onClick={() => setC({ edit: C.edit === t.id ? null : t.id })}><Settings2 /></Button>
                       <Button variant="ghost" size="icon-sm" aria-label="Monter" onClick={() => move(t.id, -1)}><ArrowUp /></Button><Button variant="ghost" size="icon-sm" aria-label="Descendre" onClick={() => move(t.id, 1)}><ArrowDown /></Button></div>)}
@@ -216,7 +216,7 @@ export function PrintPage() {
 
             {section('lith', '5 · Lithologie et figurés', <div className="space-y-3">
               {(A().CP_GF_LIT as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80">Couches ({lays.length})</div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couches ({lays.length})</div>
               {lays.map((l) => { const lc = C.lit[l.id] ?? {}; return (
                 <div key={l.id} className="space-y-1.5 rounded-lg border p-2">
                   <div className="flex items-center gap-1.5"><input type="color" className="h-8 w-9 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || l.color || '#dddddd'} aria-label={`Couleur de ${l.name}`} onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, col: e.target.value } } })} /><Input className="h-8 flex-1" value={lc.name ?? l.name} aria-label="Nom de la couche" onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: e.target.value } } })} /></div>

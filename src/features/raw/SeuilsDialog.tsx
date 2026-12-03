@@ -78,7 +78,7 @@ export function SeuilsEditor({ kind, onDone, onCancel }: { kind: string; onDone?
                 <div key={i} className="flex items-center gap-2 text-sm">
                   <Input className="h-9 flex-1" value={names[i] ?? ''} aria-label={`Nom de la classe ${i + 1}`} onChange={(e) => setNames((a) => a.map((x, j) => (j === i ? e.target.value : x)))} />
                   <span className="w-16 text-xs text-muted-foreground">{i < 3 ? 'jusqu’à' : 'au-delà'}</span>
-                  {i < 3 ? <><Input className="h-9 w-24 text-right font-mono" inputMode="decimal" placeholder="auto" value={t[i]} aria-label={`Seuil ${i + 1}`} onChange={(e) => setT((a) => a.map((x, j) => (j === i ? e.target.value : x)))} /><span className="w-14 text-xs text-muted-foreground">{P.u}</span></> : <span className="text-xs text-muted-foreground">du dernier seuil</span>}
+                  {i < 3 ? <><Input className="h-9 w-24 text-right tabular-nums" inputMode="decimal" placeholder="auto" value={t[i]} aria-label={`Seuil ${i + 1}`} onChange={(e) => setT((a) => a.map((x, j) => (j === i ? e.target.value : x)))} /><span className="w-14 text-xs text-muted-foreground">{P.u}</span></> : <span className="text-xs text-muted-foreground">du dernier seuil</span>}
                 </div>
               ))}
             </div>

@@ -42,7 +42,7 @@ export function Sidebar() {
                   className={cn('group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', !sidebar && 'justify-center px-0')}>
                   <Icon className="h-4 w-4 shrink-0" />
                   {sidebar && <span className="truncate">{it.label}</span>}
-                  {sidebar && pageKey(it.page) && <kbd className="ml-auto hidden rounded border border-transparent px-1 text-[11px] font-normal text-muted-foreground/70 group-hover:border-border group-hover:inline">{pageKey(it.page)}</kbd>}
+                  {sidebar && pageKey(it.page) && <kbd className="ml-auto hidden rounded border border-transparent px-1 text-[11px] font-normal text-muted-foreground group-hover:border-border group-hover:inline">{pageKey(it.page)}</kbd>}
                   {it.page === 'apercu' && nErr > 0 && (sidebar ? <Badge variant="destructive" className="ml-auto px-1.5 py-0">{nErr}</Badge> : <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-destructive" />)}
                   {active && <span className="absolute -left-2 top-1.5 h-6 w-1 rounded-r bg-primary" />}
                 </button>

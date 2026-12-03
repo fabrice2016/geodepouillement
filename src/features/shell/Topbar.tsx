@@ -34,7 +34,7 @@ export function Topbar() {
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
-      <h2 className="mr-2 hidden items-center gap-1.5 whitespace-nowrap text-sm sm:flex"><span className="text-muted-foreground">{PAGE_GROUP[page]}</span><ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" /><span className="font-semibold">{PAGE_TITLE[page]}</span></h2>
+      <nav aria-label="Fil d’Ariane" className="mr-2 hidden items-center gap-1.5 whitespace-nowrap text-sm sm:flex"><span className="text-muted-foreground">{PAGE_GROUP[page]}</span><ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" /><span aria-current="page" className="font-semibold">{PAGE_TITLE[page]}</span></nav>
 
       {WITH_CONTEXT.has(page) && project.sondages.length > 0 && (
         <div className="flex items-center gap-1.5">

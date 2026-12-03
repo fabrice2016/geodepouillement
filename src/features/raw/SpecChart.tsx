@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ink, useInk } from '@/lib/ink'
 
 /** Spécification de graphique produite par le moteur de dépouillement (vues d'un essai) */
 export interface Handle { id: string; label: string; val?: string; s?: number; idx?: number; cont?: boolean; x?: number; y?: number; color?: string }
@@ -30,6 +31,7 @@ function logTicks(x0: number, x1: number) {
 
 /** Rendu d'un graphique du moteur de dépouillement (même géométrie que l'ancienne application), avec poignées déplaçables */
 export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spec: Spec; width?: number; height?: number; onHandle?: (h: Handle, x: number, spec: Spec) => void; svgRef?: React.Ref<SVGSVGElement> }) {
+  const { ink: inkT, line: ln, tint: tn } = useInk()
   const local = React.useRef<SVGSVGElement>(null)
   const box = React.useRef<HTMLDivElement>(null)
   const [drag, setDrag] = React.useState<string | null>(null)
@@ -79,8 +81,29 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
     return x0 + ((px - m.l) / (W - m.l - m.r)) * (x1 - x0)
   }
   const ref = (n: SVGSVGElement | null) => { (local as React.MutableRefObject<SVGSVGElement | null>).current = n; if (typeof svgRef === 'function') svgRef(n); else if (svgRef) (svgRef as React.MutableRefObject<SVGSVGElement | null>).current = n }
+  const stopDrag = () => { if (raf.current) { cancelAnimationFrame(raf.current); raf.current = 0 } const q = pend.current; pend.current = null; if (q) onHandle?.(q.h, q.x, spec); setDrag(null) }
+  // déplacement au clavier : ← → passent au palier voisin, Maj + ← → déplacent finement
+  const stops = Array.from(new Set(spec.series.flatMap((s) => s.pts.map((p) => p[0])).filter(ok))).sort((a, b) => a - b)
+  const keyMove = (h: Handle, ev: React.KeyboardEvent) => {
+    if (!onHandle || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return
+    ev.preventDefault()
+    const cur = xOf(h), dir = ev.key === 'ArrowRight' ? 1 : -1
+    let nx: number | undefined
+    if (ev.shiftKey || !stops.length) nx = cur + dir * (x1 - x0) / 200
+    else nx = dir > 0 ? stops.find((v) => v > cur + 1e-9) : [...stops].reverse().find((v) => v < cur - 1e-9)
+    if (nx !== undefined && ok(nx)) onHandle(h, nx, spec)
+  }
   const dragProps = (h: Handle) => ({
-    style: { cursor: 'ew-resize', touchAction: 'none' } as React.CSSProperties,
+    style: { cursor: 'ew-resize', touchAction: 'none', outline: 'none' } as React.CSSProperties,
+    tabIndex: onHandle && (h.cont || h.val) ? 0 : -1,
+    role: 'slider',
+    'aria-label': `${h.label}${h.val ? ' = ' + h.val + ' MPa' : ''} : flèches gauche/droite pour déplacer, Maj pour un pas fin`,
+    'aria-valuenow': ok(xOf(h)) ? +xOf(h).toFixed(4) : undefined,
+    'aria-valuetext': h.val,
+    className: 'gd-handle',
+    onKeyDown: (ev: React.KeyboardEvent) => keyMove(h, ev),
+    onPointerCancel: stopDrag,
+    onLostPointerCapture: () => { if (drag === h.id) stopDrag() },
     onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setDrag(h.id) },
     onPointerMove: (e: React.PointerEvent) => {
       if (drag !== h.id) return
@@ -99,33 +122,33 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
         {ty.t.map((v) => <g key={'y' + v}><line x1={m.l} x2={W - m.r} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={m.l - 5} y={Y(v) + 4} textAnchor="end" fill="hsl(var(--muted-foreground))">{f(v, ty.dec)}</text></g>)}
         {(spec.bands ?? []).map((b, i) => <rect key={i} x={X(b.x0)} y={m.t} width={Math.max(0, X(b.x1) - X(b.x0))} height={H - m.t - m.b} fill={b.fill} opacity={0.11} />)}
         <rect x={m.l} y={m.t} width={W - m.l - m.r} height={H - m.t - m.b} fill="none" stroke="hsl(var(--border))" />
-        {has2 && niceTicks(0, z1, 5).t.map((v) => <text key={'y2' + v} x={W - m.r + 5} y={Y2(v) + 4} fill={PAL.c5}>{f(v, 0)}</text>)}
-        {has2 && <text x={W - 8} y={(m.t + H - m.b) / 2} textAnchor="middle" fill={PAL.c5} transform={`rotate(90 ${W - 8} ${(m.t + H - m.b) / 2})`}>{spec.y2l}</text>}
+        {has2 && niceTicks(0, z1, 5).t.map((v) => <text key={'y2' + v} x={W - m.r + 5} y={Y2(v) + 4} fill={inkT(PAL.c5)}>{f(v, 0)}</text>)}
+        {has2 && <text x={W - 8} y={(m.t + H - m.b) / 2} textAnchor="middle" fill={inkT(PAL.c5)} transform={`rotate(90 ${W - 8} ${(m.t + H - m.b) / 2})`}>{spec.y2l}</text>}
         <text x={(m.l + W - m.r) / 2} y={H - 5} textAnchor="middle" fill="hsl(var(--muted-foreground))">{spec.xl}</text>
         <text x={12} y={(m.t + H - m.b) / 2} textAnchor="middle" fill="hsl(var(--muted-foreground))" transform={`rotate(-90 12 ${(m.t + H - m.b) / 2})`}>{spec.yl}</text>
-        {(spec.hlines ?? []).map((h, i) => <g key={'h' + i}><line x1={m.l} x2={W - m.r} y1={Y(h.y)} y2={Y(h.y)} stroke={PAL.c4} strokeDasharray="6 4" opacity={0.7} /><text x={m.l + 5} y={Y(h.y) - 3} fill={PAL.c4}>{h.label}</text></g>)}
-        {(spec.vlines ?? []).map((v, i) => <line key={'v' + i} x1={X(v.x)} x2={X(v.x)} y1={m.t} y2={H - m.b} stroke={PAL.c1} strokeDasharray="3 3" opacity={0.55} />)}
+        {(spec.hlines ?? []).map((h, i) => <g key={'h' + i}><line x1={m.l} x2={W - m.r} y1={Y(h.y)} y2={Y(h.y)} stroke={ln(PAL.c4)} strokeDasharray="6 4" opacity={0.8} /><text x={m.l + 5} y={Y(h.y) - 3} fill={inkT(PAL.c4)}>{h.label}</text></g>)}
+        {(spec.vlines ?? []).map((v, i) => <line key={'v' + i} x1={X(v.x)} x2={X(v.x)} y1={m.t} y2={H - m.b} stroke={ln(PAL.c1)} strokeDasharray="3 3" opacity={0.6} />)}
         {spec.series.map((s, si) => {
           const pp = s.pts.filter((p) => ok(p[0]) && ok(p[1])), YY = s.y2 ? Y2 : Y
           return (
             <g key={si}>
-              {s.line && pp.length > 1 && <polyline fill="none" stroke={s.color} strokeWidth={s.w || 2} strokeDasharray={s.dash} strokeLinejoin="round" points={pp.map((p) => `${X(p[0]).toFixed(1)},${YY(p[1]).toFixed(1)}`).join(' ')} />}
-              {s.dots && pp.map((p, i) => <circle key={i} cx={X(p[0])} cy={YY(p[1])} r={s.r || 3} fill={s.color} />)}
+              {s.line && pp.length > 1 && <polyline fill="none" stroke={ln(s.color)} strokeWidth={s.w || 2} strokeDasharray={s.dash} strokeLinejoin="round" points={pp.map((p) => `${X(p[0]).toFixed(1)},${YY(p[1]).toFixed(1)}`).join(' ')} />}
+              {s.dots && pp.map((p, i) => <circle key={i} cx={X(p[0])} cy={YY(p[1])} r={s.r || 3} fill={ln(s.color)} />)}
             </g>
           )
         })}
-        {(spec.marks ?? []).map((p, i) => <g key={'m' + i}><path d={`M${X(p.x)} ${Y(p.y) - 7}l7 7l-7 7l-7 -7z`} fill={PAL.c2} stroke={PAL.bg} /><text x={X(p.x) > W - 90 ? X(p.x) - 10 : X(p.x) + 9} y={Y(p.y) + 4} textAnchor={X(p.x) > W - 90 ? 'end' : 'start'} fontWeight={700} fill={PAL.c3}>{p.label}</text></g>)}
+        {(spec.marks ?? []).map((p, i) => <g key={'m' + i}><path d={`M${X(p.x)} ${Y(p.y) - 7}l7 7l-7 7l-7 -7z`} fill={ln(PAL.c2)} stroke="hsl(var(--card))" /><text x={X(p.x) > W - 90 ? X(p.x) - 10 : X(p.x) + 9} y={Y(p.y) + 4} textAnchor={X(p.x) > W - 90 ? 'end' : 'start'} fontWeight={700} fill={inkT(PAL.c3)}>{p.label}</text></g>)}
         {hs.map((h, k) => {
           if (h.val) {
-            const px = X(xOf(h)), col = h.color || PAL.c2, w = pw(h), fy = 8 + (rowOf.get(h.id) ?? 0) * 26 + 11, by = H - m.b
+            const px = X(xOf(h)), col = ln(h.color || PAL.c2), pill = ink(h.color || PAL.c2, false, 5.4), w = pw(h), fy = 8 + (rowOf.get(h.id) ?? 0) * 26 + 11, by = H - m.b
             return (
               <g key={'hd' + h.id}>
                 <line x1={px} x2={px} y1={fy + 11} y2={by} stroke={col} strokeWidth={1.6} />
-                {ok(h.y) && <circle cx={px} cy={Y(h.y)} r={6} fill="#fff" stroke={col} strokeWidth={2.4} />}
+                {ok(h.y) && <circle cx={px} cy={Y(h.y)} r={6} fill="hsl(var(--card))" stroke={col} strokeWidth={2.4} />}
                 <g {...dragProps(h)}>
-                  <rect x={px - w / 2} y={fy - 11} width={w} height={22} rx={11} fill={col} />
-                  <text x={px} y={fy + 4} textAnchor="middle" fontWeight={650} fontSize={11.5} style={{ fill: '#fff', fontFamily: 'var(--font-mono, monospace)' }}>{h.label} {h.val}</text>
-                  <circle cx={px} cy={by} r={11} fill="#fff" stroke={col} strokeWidth={2.2} />
+                  <rect x={px - w / 2} y={fy - 11} width={w} height={22} rx={11} fill={pill} />
+                  <text x={px} y={fy + 4} textAnchor="middle" fontWeight={650} fontSize={11.5} style={{ fill: '#fff', fontVariantNumeric: 'tabular-nums' }}>{h.label} {h.val}</text>
+                  <circle cx={px} cy={by} r={11} fill="hsl(var(--card))" stroke={col} strokeWidth={2.2} />
                   <path d={`M${px - 5} ${by}h10M${px - 5} ${by}l2.5 -2.5M${px - 5} ${by}l2.5 2.5M${px + 5} ${by}l-2.5 -2.5M${px + 5} ${by}l-2.5 2.5`} stroke={col} strokeWidth={1.5} fill="none" strokeLinecap="round" />
                 </g>
               </g>
@@ -136,14 +159,14 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
           const px = X(p[0]), py = ok(p[1]) ? Y(p[1]) : H - m.b, fy = m.t + 12 + k * 22
           return (
             <g key={'hd' + h.id}>
-              <line x1={px} x2={px} y1={fy} y2={py} stroke={PAL.c2} strokeWidth={1.5} />
-              {!(h.cont && !ok(h.y)) && <circle cx={px} cy={py} r={6} fill="#fff" stroke={PAL.c2} strokeWidth={2.5} />}
-              <g {...dragProps(h)}><circle cx={px} cy={fy} r={11} fill={PAL.hf} stroke={PAL.c2} strokeWidth={2} /><text x={px} y={fy + 4} textAnchor="middle" fontWeight={700} style={{ fill: PAL.c3 }}>{h.label}</text></g>
+              <line x1={px} x2={px} y1={fy} y2={py} stroke={ln(PAL.c2)} strokeWidth={1.5} />
+              {!(h.cont && !ok(h.y)) && <circle cx={px} cy={py} r={6} fill="hsl(var(--card))" stroke={ln(PAL.c2)} strokeWidth={2.5} />}
+              <g {...dragProps(h)}><circle cx={px} cy={fy} r={11} fill={tn(PAL.hf)} stroke={ln(PAL.c2)} strokeWidth={2} /><text x={px} y={fy + 4} textAnchor="middle" fontWeight={700} style={{ fill: inkT(PAL.c3) }}>{h.label}</text></g>
             </g>
           )
         })}
       </svg>
-      {spec.legend && <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">{spec.legend.map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>)}</div>}
+      {spec.legend && <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">{spec.legend.map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: ln(c) }} />{l}</span>)}</div>}
     </div>
   )
 }

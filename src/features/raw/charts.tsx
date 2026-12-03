@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { fmtNum } from '@/lib/utils'
+import { useInk, ink } from '@/lib/ink'
 
 export interface XY { x: number; y: number }
 const niceTicks = (lo: number, hi: number, n = 5) => {
@@ -20,6 +21,7 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
   handles?: { x: number; label: string; color: string; onDrag: (x: number) => void }[]
   vlines?: { x: number; label: string; color?: string }[]; hlines?: { y: number; label: string; color?: string }[]
 }) {
+  const { ink: inkT, line: ln } = useInk()
   const all = series.flatMap((s) => s.pts).filter((p) => isFinite(p.x) && isFinite(p.y) && (!logX || p.x > 0))
   if (!all.length) return <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">Pas de relevés à tracer.</div>
   const L = 52, R = 14, T = 14, B = 38
@@ -49,25 +51,28 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
       {yt.map((v) => <g key={'y' + v}><line x1={L} x2={width - R} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(v) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(v, v % 1 ? 2 : 0)}</text></g>)}
       {xt.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={height - B} stroke="hsl(var(--border))" /><text x={X(v)} y={height - B + 14} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtX(v)}</text></g>)}
       <rect x={L} y={T} width={width - L - R} height={height - T - B} fill="none" stroke="hsl(var(--border))" />
-      {vlines.map((v, i) => (!logX || v.x > 0) && <g key={'v' + i}><line x1={X(v.x)} x2={X(v.x)} y1={T} y2={height - B} stroke={v.color ?? 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={X(v.x) + 3} y={T + 10 + i * 11} fontSize={9.5} fill={v.color ?? 'hsl(var(--foreground))'}>{v.label}</text></g>)}
-      {hlines.map((h, i) => <g key={'h' + i}><line x1={L} x2={width - R} y1={Y(h.y)} y2={Y(h.y)} stroke={h.color ?? 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={width - R - 3} y={Y(h.y) - 3} textAnchor="end" fontSize={9.5} fill={h.color ?? 'hsl(var(--foreground))'}>{h.label}</text></g>)}
+      {vlines.map((v, i) => (!logX || v.x > 0) && <g key={'v' + i}><line x1={X(v.x)} x2={X(v.x)} y1={T} y2={height - B} stroke={v.color ? ln(v.color) : 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={X(v.x) + 3} y={T + 10 + i * 11} fontSize={9.5} fill={v.color ? inkT(v.color) : 'hsl(var(--foreground))'}>{v.label}</text></g>)}
+      {hlines.map((h, i) => <g key={'h' + i}><line x1={L} x2={width - R} y1={Y(h.y)} y2={Y(h.y)} stroke={h.color ? ln(h.color) : 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={width - R - 3} y={Y(h.y) - 3} textAnchor="end" fontSize={9.5} fill={h.color ? inkT(h.color) : 'hsl(var(--foreground))'}>{h.label}</text></g>)}
       {series.map((s, si) => {
         const pts = s.pts.filter((p) => isFinite(p.x) && isFinite(p.y) && (!logX || p.x > 0))
         return (
           <g key={si}>
-            {s.line !== false && pts.length > 1 && <polyline fill="none" stroke={s.color} strokeWidth={1.8} strokeLinejoin="round" points={pts.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')} />}
-            {s.dots !== false && pts.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={s.hi?.includes(i) ? 4.5 : 3.2} fill={s.hi?.includes(i) ? s.color : 'hsl(var(--background))'} stroke={s.color} strokeWidth={1.6}><title>{`${xLabel} = ${fmtNum(p.x, 3)} · ${yLabel} = ${fmtNum(p.y, 3)}`}</title></circle>)}
+            {s.line !== false && pts.length > 1 && <polyline fill="none" stroke={ln(s.color)} strokeWidth={1.8} strokeLinejoin="round" points={pts.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')} />}
+            {s.dots !== false && pts.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={s.hi?.includes(i) ? 4.5 : 3.2} fill={s.hi?.includes(i) ? ln(s.color) : 'hsl(var(--background))'} stroke={ln(s.color)} strokeWidth={1.6}><title>{`${xLabel} = ${fmtNum(p.x, 3)} · ${yLabel} = ${fmtNum(p.y, 3)}`}</title></circle>)}
           </g>
         )
       })}
       {handles.map((h, i) => (
-        <g key={'hd' + i} style={{ cursor: 'ew-resize' }}
+        <g key={'hd' + i} style={{ cursor: 'ew-resize', touchAction: 'none', outline: 'none' }} className="gd-handle" tabIndex={0} role="slider"
+          aria-label={`${h.label} : flèches gauche/droite pour déplacer`} aria-valuenow={+h.x.toFixed(4)}
+          onKeyDown={(e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const xs = Array.from(new Set(series.flatMap((s) => s.pts.map((p) => p.x)))).sort((a, b) => a - b); const d = e.key === 'ArrowRight' ? 1 : -1; const nx = e.shiftKey ? h.x + d * (Math.max(...xs) - Math.min(...xs)) / 200 : d > 0 ? xs.find((v) => v > h.x + 1e-9) : [...xs].reverse().find((v) => v < h.x - 1e-9); if (nx !== undefined) h.onDrag(nx) }}
+          onPointerCancel={() => setDragI(null)} onLostPointerCapture={() => setDragI(null)}
           onPointerDown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragI(i) }}
           onPointerMove={(e) => { if (dragI === i) h.onDrag(xFromClient(e.clientX)) }}
           onPointerUp={(e) => { try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } setDragI(null) }}>
           <rect x={X(h.x) - 8} y={T} width={16} height={height - T - B} fill="transparent" />
-          <line x1={X(h.x)} x2={X(h.x)} y1={T} y2={height - B} stroke={h.color} strokeWidth={dragI === i ? 3 : 2} />
-          <rect x={X(h.x) - 14} y={height - B - 20} width={28} height={16} rx={4} fill={h.color} />
+          <line x1={X(h.x)} x2={X(h.x)} y1={T} y2={height - B} stroke={ln(h.color)} strokeWidth={dragI === i ? 3 : 2} />
+          <rect x={X(h.x) - 14} y={height - B - 20} width={28} height={16} rx={4} fill={ink(h.color, false, 5.4)} />
           <text x={X(h.x)} y={height - B - 8} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" pointerEvents="none">{h.label}</text>
         </g>
       ))}
@@ -79,6 +84,7 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
 
 /** Profils en profondeur d'une série de lignes {z, …} : un panneau par grandeur */
 export function RowsProfile({ rows, cols, height = 380 }: { rows: Record<string, number | null>[]; cols: { k: string; l: string; u?: string; color: string }[]; height?: number }) {
+  const { ink: inkT, line: ln } = useInk()
   const zs = rows.map((r) => r.z).filter((z): z is number => typeof z === 'number')
   if (!zs.length) return null
   const zmax = Math.max(...zs, 1)
@@ -100,8 +106,8 @@ export function RowsProfile({ rows, cols, height = 380 }: { rows: Record<string,
           return (
             <g key={c.k}>
               <rect x={x0} y={top} width={pw} height={height - top - 10} fill="hsl(var(--muted))" fillOpacity={0.35} rx={4} />
-              <polyline fill="none" stroke={c.color} strokeWidth={1.3} points={pts.map((p) => `${X(p.v)},${y(p.z)}`).join(' ')} />
-              <text x={x0 + 2} y={13} fontSize={11} fontWeight={600} fill={c.color}>{c.l}</text>
+              <polyline fill="none" stroke={ln(c.color)} strokeWidth={1.3} points={pts.map((p) => `${X(p.v)},${y(p.z)}`).join(' ')} />
+              <text x={x0 + 2} y={13} fontSize={11} fontWeight={600} fill={inkT(c.color)}>{c.l}</text>
               <text x={x0 + pw} y={13} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{c.u}</text>
               <text x={x0 + 6} y={27} fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(lo, 0)}</text>
               <text x={x0 + pw - 6} y={27} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(hi, hi % 1 ? 1 : 0)}</text>

@@ -11,10 +11,10 @@ export function BrutsPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-3 border-b bg-background px-4 py-2">
-        <p className="text-xs text-muted-foreground">Les essais <b>retenus</b> alimentent automatiquement les mesures, la coupe et la synthèse.</p>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => ref.current?.click()}><FileUp /> Importer relevés / PV PDF</Button>
-          <Button variant="outline" size="sm" onClick={() => useUI.getState().setPage('print')}><Printer /> Coupes imprimables</Button>
+        <p className="hidden text-xs text-muted-foreground [text-wrap:pretty] sm:block">Les essais <b>retenus</b> alimentent automatiquement les mesures, la coupe et la synthèse.</p>
+        <div className="flex min-w-0 shrink-0 gap-2 max-sm:w-full">
+          <Button variant="outline" size="sm" className="max-sm:flex-1" onClick={() => ref.current?.click()}><FileUp /><span>Importer<span className="hidden sm:inline"> relevés / PV PDF</span></span></Button>
+          <Button variant="outline" size="sm" className="max-sm:flex-1" onClick={() => useUI.getState().setPage('print')}><Printer /><span>Coupes<span className="hidden sm:inline"> imprimables</span></span></Button>
           <input ref={ref} type="file" multiple hidden accept=".pdf,.txt,.lim,.bor,.csv,.tsv,text/plain,application/pdf" onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
         </div>
       </div>

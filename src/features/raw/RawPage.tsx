@@ -21,7 +21,7 @@ import { CAT, STATUTS, computeEssai, depOf, headline, type Essai, type Statut } 
 import { parseNum, splitCells } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
 import { rawActions } from '@/store/raw'
-import { useProject } from '@/store/project'
+import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { RowsProfile, XYChart } from './charts'
@@ -70,8 +70,8 @@ export function RawNative() {
       <aside className="flex min-h-0 flex-col border-b bg-card/40 md:border-b-0 md:border-r">
         <div className="space-y-2 p-3">
           <div className="flex gap-2">
-            <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer les essais…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-            <Button size="icon" variant="outline" onClick={() => setNewOpen(true)} aria-label="Nouvel essai" disabled={!project.sondages.length}><Plus /></Button>
+            <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" aria-label="Filtrer les essais" placeholder="Filtrer les essais…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <Button size="icon" variant="outline" onClick={() => setNewOpen(true)} aria-label="Nouvel essai" title="Nouvel essai"><Plus /></Button>
           </div>
           <ToggleGroup type="single" value={stat} onValueChange={(v) => setStat((v || 'all') as any)} className="w-full">
             <ToggleGroupItem value="all" className="flex-1">Tous {all.length}</ToggleGroupItem>
@@ -111,7 +111,7 @@ export function RawNative() {
                   <div className="ml-3 border-l pl-1.5">
                     {byType.map(([k, rows]) => (
                       <div key={k} className="py-0.5">
-                        <div className="truncate px-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80">{CAT[k].short || CAT[k].label} <span className="font-normal normal-case">· {rows.length}</span></div>
+                        <div className="truncate px-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{CAT[k].short || CAT[k].label} <span className="font-normal normal-case">· {rows.length}</span></div>
                         {rows.map((e) => (
                           <button key={e.id} onClick={() => set({ rawSel: e.id })} title={`${CAT[e.key].label} · ${fmtNum(e.z, 2)} m · ${STATUTS[e.statut]}`} className={cn('flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[13px] transition-colors', e.id === rawSel ? 'bg-primary/10 text-foreground' : 'hover:bg-accent')}>
                             <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', DOT[e.statut])} />
@@ -131,8 +131,8 @@ export function RawNative() {
       </aside>
       <div className="min-h-0 overflow-y-auto scroll-thin">
         {rawSel.startsWith('sd:') && project.sondages.some((x) => 'sd:' + x.id === rawSel) ? <RawCoupe key={rawSel} sdId={rawSel.slice(3)} onOpen={(id) => set({ rawSel: id })} onNew={() => setNewOpen(true)} /> : sel ? <EssaiView key={sel.id} id={sel.id} /> : (
-          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste (relevés, paramètres, résultats), ou cliquez le nom d’un sondage pour voir la coupe de tous ses essais.' : 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés et PV PDF (bouton « Importer relevés / PV PDF ») ; les essais retenus alimentent automatiquement les mesures.'}>
-            <Button onClick={() => setNewOpen(true)} disabled={!project.sondages.length}><Plus /> Nouvel essai</Button></EmptyState></div>
+          <div className="mx-auto max-w-2xl p-6"><EmptyState icon={<FlaskConical />} title={all.length ? 'Choisissez un essai' : 'Aucun essai brut'} description={all.length ? 'Sélectionnez un essai dans la liste (relevés, paramètres, résultats), ou cliquez le nom d’un sondage pour voir la coupe de tous ses essais.' : project.sondages.length ? 'Créez un essai (pressiomètre, SPT, laboratoire…) ou importez vos relevés et PV PDF (bouton « Importer ») ; les essais retenus alimentent automatiquement les mesures.' : 'Le projet n’a pas encore de sondage : « Nouvel essai » le crée en même temps que l’essai. Vous pouvez aussi importer vos relevés et PV PDF (bouton « Importer »), les sondages sont alors créés d’après les fichiers.'}>
+            <Button onClick={() => setNewOpen(true)}><Plus /> Nouvel essai</Button></EmptyState></div>
         )}
       </div>
       <NewDialog open={newOpen} onOpenChange={setNewOpen} defaultSd={active?.id} />
@@ -146,18 +146,30 @@ function NewDialog({ open, onOpenChange, defaultSd }: { open: boolean; onOpenCha
   const [key, setKey] = React.useState('pressio')
   const [sd, setSd] = React.useState(defaultSd ?? '')
   const [z, setZ] = React.useState<number | null>(1)
-  React.useEffect(() => { if (open) setSd(project.activeId ?? defaultSd ?? '') }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const NEW = '__new'
+  const nextName = `SP${String(project.sondages.length + 1).padStart(2, '0')}`
+  const [newName, setNewName] = React.useState(nextName)
+  React.useEffect(() => { if (open) { setSd(project.sondages.length ? (project.activeId ?? defaultSd ?? project.sondages[0].id) : NEW); setNewName(nextName) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const taken = sd === NEW && project.sondages.some((s) => s.name.trim().toLowerCase() === newName.trim().toLowerCase())
+  const create = () => {
+    const sid = sd === NEW ? actions.addSondage(newName.trim() || nextName) : sd
+    const id = rawActions.add(key, sid, z ?? 0)
+    useUI.getState().set({ rawSel: id })
+    if (sd === NEW) toast.success(`Sondage ${newName.trim() || nextName} créé avec l’essai`)
+    onOpenChange(false)
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Nouvel essai</DialogTitle><DialogDescription>Les paramètres et l’étalonnage du dernier essai du même type dans ce sondage sont repris.</DialogDescription></DialogHeader>
         <div className="grid gap-4">
           <Field label="Type d’essai"><Select value={key} onValueChange={setKey}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.values(CAT).map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Sondage"><Select value={sd} onValueChange={setSd}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Sondage"><Select value={sd} onValueChange={setSd}><SelectTrigger aria-label="Sondage"><SelectValue /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}<SelectItem value={NEW}>+ Nouveau sondage…</SelectItem></SelectContent></Select></Field>
+          {sd === NEW && <Field label="Nom du nouveau sondage"><Input value={newName} onChange={(ev) => setNewName(ev.target.value)} aria-label="Nom du nouveau sondage" aria-invalid={taken} autoFocus />{taken && <p className="mt-1 text-xs text-destructive">Ce nom existe déjà : choisissez-le dans la liste ou donnez un autre nom.</p>}</Field>}
           <Field label="Profondeur (m)"><NumInput className="h-9 border-input text-left" value={z} onCommit={setZ} /></Field>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
-          <Button disabled={!sd || z === null} onClick={() => { const id = rawActions.add(key, sd, z ?? 0); useUI.getState().set({ rawSel: id }); onOpenChange(false) }}>Créer</Button></DialogFooter>
+          <Button disabled={!sd || z === null || taken} onClick={create}>{sd === NEW ? 'Créer le sondage et l’essai' : 'Créer'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -303,7 +315,7 @@ export function Releves({ e }: { e: Essai }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => rawActions.patch(e.id, (d) => { d.brut.push(Object.fromEntries(cols.map((c) => [c.k, null])) as any) })}><Plus /> Ligne</Button>
+        <Button size="sm" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { d.brut.push(Object.fromEntries(cols.map((c) => [c.k, null])) as any) })}><Plus /> Ligne</Button>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild><Button size="sm" variant="outline"><ClipboardPaste /> Coller depuis Excel</Button></PopoverTrigger>
           <PopoverContent align="start" className="w-[420px]"><p className="mb-2 text-xs text-muted-foreground">Colonnes attendues, dans l’ordre : <b>{cols.map((c) => c.l).join(' · ')}</b></p>

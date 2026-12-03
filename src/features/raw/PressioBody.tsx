@@ -25,6 +25,7 @@ import { applyBorne, qcItems } from './pressio'
 import { confirm } from '@/components/confirm'
 import { SEUIL_DEF, seuilCls, seuilGet } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
+import { useInk } from '@/lib/ink'
 
 const M = () => engine.METHODES.pressio
 const fx = (v: number | null | undefined, d = 2) => (ok(v) ? (v as number).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—')
@@ -131,7 +132,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {spec ? <SpecChart spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <p className="py-10 text-center text-sm text-muted-foreground">Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume dans l’onglet Relevés.</p>}
+            {spec ? <SpecChart spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume.</p><Button variant="outline" size="sm" onClick={() => setTab('releves')}>Saisir les relevés</Button></div>}
             {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique (valeurs exactes et aimantation : onglet Réglages).</p>}
           </CardContent>
         </Card>
@@ -286,6 +287,7 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
 export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt'; bare?: boolean }) {
   const project = useProject((s) => s.project)
   const setPage = useUI((s) => s.setPage)
+  const { line: ln } = useInk()
   const sd = project.sondages.find((s) => s.id === sdId)
   const spt = kind === 'spt'
   const seuils = useUI((st) => st.seuils)
@@ -304,7 +306,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
     return (
       <g key={key}>
         {P.length > 1 && <polyline fill="none" stroke={col} strokeWidth={1.8} strokeDasharray={dash} points={P.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />}
-        {P.map((q) => { const cur = q.o.e.id === e.id; return <g key={q.o.e.id} style={{ cursor: cur ? 'default' : 'pointer' }} onClick={() => !cur && useUI.getState().set({ rawSel: q.o.e.id })}><title>{`${fmtNum(q.o.e.z)} m${cur ? ' (essai affiché)' : ' · ouvrir cet essai'}`}</title><circle cx={q.x} cy={q.y} r={11} fill="transparent" /><circle cx={q.x} cy={q.y} r={cur ? 5.5 : 4} fill={cur ? '#fff' : col} stroke={col} strokeWidth={cur ? 2.2 : 0} /></g> })}
+        {P.map((q) => { const cur = q.o.e.id === e.id; return <g key={q.o.e.id} style={{ cursor: cur ? 'default' : 'pointer' }} onClick={() => !cur && useUI.getState().set({ rawSel: q.o.e.id })}><title>{`${fmtNum(q.o.e.z)} m${cur ? ' (essai affiché)' : ' · ouvrir cet essai'}`}</title><circle cx={q.x} cy={q.y} r={11} fill="transparent" /><circle cx={q.x} cy={q.y} r={cur ? 5.5 : 4} fill={cur ? 'hsl(var(--card))' : col} stroke={col} strokeWidth={cur ? 2.2 : 0} /></g> })}
       </g>
     )
   }
@@ -338,9 +340,9 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
               </g>
             )
           })()}
-          {line(K1, 1, '#D96B27')}{line(K2, F2, '#2563eb', '2 3')}
+          {line(K1, 1, ln('#D96B27'))}{line(K2, F2, ln('#2563eb'), '2 3')}
         </svg>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#D96B27' }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: '#2563eb' }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#D96B27') }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#2563eb') }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
         {!spt && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}
       </div>
     </Wrap>

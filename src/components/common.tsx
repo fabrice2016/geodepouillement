@@ -38,7 +38,7 @@ export function DateInput({ value, onChange, className, ariaLabel }: { value: st
     setTxt(toFr(iso))
   }
   return <input inputMode="numeric" placeholder="jj/mm/aaaa" aria-label={ariaLabel} value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-    className={cn('h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm tabular-nums shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring', className)} />
+    className={cn('h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm tabular-nums shadow-sm placeholder:text-placeholder focus:outline-none focus:ring-1 focus:ring-ring', className)} />
 }
 
 export function EmptyState({ icon, title, description, children }: { icon?: React.ReactNode; title: string; description?: React.ReactNode; children?: React.ReactNode }) {
@@ -108,11 +108,19 @@ export function Kpi({ label, value, hint, icon, tone }: { label: string; value: 
 }
 
 export function Field({ label, hint, children, className }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const lid = React.useId()
+  const box = React.useRef<HTMLDivElement>(null)
+  // relie l'étiquette au premier champ (input, liste, case…) : nom accessible et clic sur l'étiquette
+  const ctl = () => box.current?.querySelector<HTMLElement>('input:not([type=hidden]), textarea, select, button[role=combobox], [role=switch], [role=checkbox]') ?? null
+  React.useEffect(() => {
+    const c = ctl()
+    if (c && !c.hasAttribute('aria-label') && !c.hasAttribute('aria-labelledby')) c.setAttribute('aria-labelledby', lid)
+  })
   return (
-    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5', className)}>
-      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+    <div ref={box} className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5', className)}>
+      <label id={lid} className="text-xs font-medium text-muted-foreground" onClick={() => ctl()?.focus()}>{label}</label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground/80">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
