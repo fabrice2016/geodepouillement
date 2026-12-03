@@ -2,9 +2,9 @@ import * as React from 'react'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { paramsOf } from '@/core/catalog'
+import { paramsOf, pv } from '@/core/catalog'
 import { stats } from '@/core/calc'
-import { layerAt, ok } from '@/core/geocore'
+import { layerAt, ok, stress } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
 import { paramOptions, pointsOf, type ParamOpt } from '@/features/iso/field'
 import { SvgCard } from '@/features/raw/LabExtra'
@@ -39,11 +39,12 @@ export function SynthGraphsCard({ project, list }: { project: Project; list: Son
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-base font-semibold">Graphiques de synthèse</h2>
-        <Tabs value={tab} onValueChange={setTab}><TabsList className="h-auto flex-wrap"><TabsTrigger value="box">Boîtes et histogramme</TabsTrigger><TabsTrigger value="corr">Corrélation</TabsTrigger><TabsTrigger value="em">EM – p*LM</TabsTrigger><TabsTrigger value="rf">qc – Rf</TabsTrigger><TabsTrigger value="etat">États (w, wL, wP)</TabsTrigger></TabsList></Tabs></div>
+        <Tabs value={tab} onValueChange={setTab}><TabsList className="h-auto flex-wrap"><TabsTrigger value="box">Boîtes et histogramme</TabsTrigger><TabsTrigger value="corr">Corrélation</TabsTrigger><TabsTrigger value="em">EM – p*LM</TabsTrigger><TabsTrigger value="rf">qc – Rf</TabsTrigger><TabsTrigger value="rob">Robertson Qtn–Fr</TabsTrigger><TabsTrigger value="etat">États (w, wL, wP)</TabsTrigger></TabsList></Tabs></div>
       {tab === 'box' && <BoxHist project={project} list={list} opts={opts} />}
       {tab === 'corr' && <Corr project={project} list={list} opts={opts} />}
       {tab === 'em' && <Corr key="em" project={project} list={list} opts={opts} preset={{ x: 'pressio.Pls', y: 'pressio.EM', log: true, ref: 'em' }} />}
       {tab === 'rf' && <Corr key="rf" project={project} list={list} opts={opts} preset={{ x: 'cpt.Rf', y: 'cpt.qc', log: true, ref: 'rf' }} />}
+      {tab === 'rob' && <Robertson project={project} list={list} />}
       {tab === 'etat' && <Etat project={project} list={list} opts={opts} />}
     </div>
   )
@@ -190,5 +191,83 @@ function Etat({ project, list, opts }: { project: Project; list: Sondage[]; opts
       {data.map((d, k) => d.pts.map((p, i) => { const x = X(p.v), y = Y(p.z); return <g key={d.l + i}>{k === 0 ? <circle cx={x} cy={y} r={4.3} fill={d.c} stroke="#fff" strokeWidth={0.8} /> : k === 1 ? <path d={`M${x} ${y - 5}l5 9h-10z`} fill={d.c} stroke="#fff" strokeWidth={0.8} /> : <rect x={x - 4} y={y - 4} width={8} height={8} fill={d.c} stroke="#fff" strokeWidth={0.8} />}<title>{`${d.l} = ${fmtNum(p.v, 1)} % · ${p.sd} · ${fmtNum(p.z, 2)} m · ${p.layer}`}</title></g> }))}
       {data.map((d, i) => <g key={d.l}><circle cx={L + 12 + i * 70} cy={Tp - 14} r={4.5} fill={d.c} /><text x={L + 22 + i * 70} y={Tp - 10} fontSize={12} fontWeight={600}>{d.l}</text></g>)}
     </SvgCard>
+  )
+}
+
+/* ---- Robertson (2009) : Qtn – Fr et indice de comportement Ic ---- */
+const ZONES: { to: number; l: string; c: string }[] = [
+  { to: 1.31, l: 'Sables graveleux à sables denses', c: '#f59e0b' }, { to: 2.05, l: 'Sables : propres à limoneux', c: '#facc15' }, { to: 2.6, l: 'Mélanges sableux : sables limoneux à limons sableux', c: '#a3e635' },
+  { to: 2.95, l: 'Mélanges limoneux : limons argileux à argiles limoneuses', c: '#34d399' }, { to: 3.6, l: 'Argiles : argiles limoneuses à argiles', c: '#60a5fa' }, { to: 99, l: 'Sols organiques : tourbes', c: '#a78bfa' },
+]
+const zoneOf = (ic: number) => ZONES.findIndex((z) => ic < z.to)
+function Robertson({ project, list }: { project: Project; list: Sondage[] }) {
+  const data = React.useMemo(() => {
+    const out: { sd: string; z: number; Q: number; F: number; ic: number; layer: string; col: string }[] = []
+    const Pq = paramsOf('cpt').find((q) => q.id === 'qt')
+    for (const sd of list) for (const r of sd.data.cpt ?? []) {
+      if (!ok(r.qc) || !ok(r.fs) || r.z <= 0.2) continue
+      const st = stress(project, sd, r.z); if (!st || st.eff <= 0) continue
+      const qtv = (Pq ? pv('cpt', Pq, r, { proj: project, sd }) : null) ?? r.qc
+      const qn = (qtv as number) * 1000 - st.sv
+      if (qn <= 0 || (r.fs as number) <= 0) continue
+      const F = ((r.fs as number) * 1000 / qn) * 100
+      let n = 1, Q = 0, ic = 0
+      for (let i = 0; i < 20; i++) {
+        Q = (qn / 100) * Math.pow(100 / st.eff, n)
+        ic = Math.sqrt((3.47 - Math.log10(Q)) ** 2 + (Math.log10(F) + 1.22) ** 2)
+        const nn = Math.min(1, 0.381 * ic + 0.05 * (st.eff / 100) - 0.15)
+        if (Math.abs(nn - n) < 0.005) { n = nn; break }
+        n = nn
+      }
+      Q = (qn / 100) * Math.pow(100 / st.eff, n)
+      if (!(Q > 0) || !(F > 0)) continue
+      const l = layerAt(project, sd, r.z)
+      out.push({ sd: sd.name, z: r.z, Q, F, ic, layer: l?.name ?? '—', col: l?.color ?? GREY })
+    }
+    return out
+  }, [project, list])
+  const [by, setBy] = React.useState<'zone' | 'layer'>('zone')
+  if (data.length < 5) return <Empty t="Il faut des mesures CPT (qc et fs) avec des couches pour calculer σ'v0 : renseignez les poids volumiques et la nappe." />
+  const step = Math.ceil(data.length / 3000), pts = data.filter((_, i) => i % step === 0)
+  const W = 1000, H = 640, L = 72, R = 24, Tp = 20, B = 56
+  const fx0 = 0.1, fx1 = 10, qy0 = 1, qy1 = 1000
+  const X = (v: number) => L + ((Math.log10(v) - Math.log10(fx0)) / (Math.log10(fx1) - Math.log10(fx0))) * (W - L - R)
+  const Y = (v: number) => H - B - ((Math.log10(v) - Math.log10(qy0)) / (Math.log10(qy1) - Math.log10(qy0))) * (H - Tp - B)
+  // courbes Ic = constante : (3,47 − log Q)² + (log F + 1,22)² = Ic²
+  const arc = (ic: number) => { const pp: string[] = []; for (let a = -Math.PI / 2; a <= Math.PI / 2 + 1e-9; a += Math.PI / 120) { const lf = -1.22 + ic * Math.sin(a), lq = 3.47 - ic * Math.cos(a), F = Math.pow(10, lf), Q = Math.pow(10, lq); if (F >= fx0 && F <= fx1 && Q >= qy0 && Q <= qy1) pp.push(`${X(F)},${Y(Q)}`) } return pp.join(' ') }
+  const cnt = ZONES.map(() => 0); data.forEach((p) => cnt[zoneOf(p.ic)]++)
+  const layers = [...new Map(pts.map((p) => [p.layer, p.col])).entries()]
+  const zc = (ic: number) => ZONES[zoneOf(ic)].c
+  const lab: [number, number, number][] = [[1.1, 0, 0], [1.7, 0, 0], [2.3, 0, 0], [2.78, 0, 0], [3.3, 0, 0], [3.8, 0, 0]]
+  void lab
+  const legX = W - R - 330
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3 text-sm"><span>Couleur des points :</span>
+        <Select value={by} onValueChange={(v) => setBy(v as 'zone' | 'layer')}><SelectTrigger className="h-8 w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="zone">Zone de comportement (Ic)</SelectItem><SelectItem value="layer">Couche</SelectItem></SelectContent></Select>
+        <span className="text-xs text-muted-foreground">{data.length} points CPT · σv0 et u0 du modèle (poids volumiques des couches, nappe du sondage)</span></div>
+      <SvgCard title="Classification de Robertson (2009) : Qtn – Fr" sub={`Qtn = [(qt − σv0)/Pa]·(Pa/σ'v0)ⁿ avec n ajusté par itération sur Ic ; Fr = fs/(qt − σv0). ${ZONES.map((z, i) => ({ p: Math.round((cnt[i] / data.length) * 100), t: z.l.split(':')[0].toLowerCase() })).filter((x) => x.p > 0).map((x) => `${x.p} % ${x.t}`).join(' · ')}`} w={W} h={H} name="robertson_Qtn_Fr.svg">
+        <defs><clipPath id="robclip"><rect x={L} y={Tp} width={W - L - R} height={H - Tp - B} /></clipPath></defs>
+        <rect x={L} y={Tp} width={W - L - R} height={H - Tp - B} fill="#fff" />
+        <g clipPath="url(#robclip)">
+          {ZONES.map((z, i) => { const outer = i === 0 ? null : arc(ZONES[i - 1].to); const inner = i === ZONES.length - 1 ? null : arc(z.to); void outer; void inner
+            // zone = disque Ic<to moins disque Ic<to précédent, tracée par remplissage évenodd de deux secteurs
+            const disk = (ic: number) => { const pp: string[] = []; for (let a = 0; a <= 2 * Math.PI + 1e-9; a += Math.PI / 90) pp.push(`${X(Math.pow(10, -1.22 + ic * Math.sin(a)))},${Y(Math.pow(10, 3.47 - ic * Math.cos(a)))}`); return 'M' + pp.join('L') + 'Z' }
+            const d = (i === ZONES.length - 1 ? `M${L},${Tp}H${W - R}V${H - B}H${L}Z` : disk(z.to)) + (i === 0 ? '' : disk(ZONES[i - 1].to))
+            return <path key={i} d={d} fill={z.c} fillOpacity={0.35} fillRule="evenodd" />
+          })}
+          {ZONES.slice(0, -1).map((z) => <polyline key={z.to} points={arc(z.to)} fill="none" stroke="#555" strokeWidth={1.2} />)}
+        </g>
+        <rect x={L} y={Tp} width={W - L - R} height={H - Tp - B} fill="none" stroke="#444" />
+        {[0.1, 0.2, 0.5, 1, 2, 5, 10].map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={Tp} y2={H - B} stroke="#888" strokeDasharray="3 4" opacity={0.3} /><text x={X(v)} y={H - B + 16} textAnchor="middle" fontSize={11}>{v}</text></g>)}
+        {[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((v) => <g key={'y' + v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="#888" strokeDasharray="3 4" opacity={0.3} /><text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize={11}>{v}</text></g>)}
+        <text x={(L + W - R) / 2} y={H - 12} textAnchor="middle" fontSize={12} fontWeight={600}>Rapport de frottement normalisé Fr (%)</text>
+        <text transform={`translate(18 ${(Tp + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12} fontWeight={600}>Résistance de pointe normalisée Qtn</text>
+        {pts.map((p, i) => <circle key={i} cx={X(Math.min(fx1, Math.max(fx0, p.F)))} cy={Y(Math.min(qy1, Math.max(qy0, p.Q)))} r={2.6} fill={by === 'zone' ? zc(p.ic) : p.col} fillOpacity={0.8} stroke="#222" strokeWidth={0.4}><title>{`${p.sd} · ${fmtNum(p.z, 2)} m · ${p.layer} · Qtn ${fmtNum(p.Q, 1)} · Fr ${fmtNum(p.F, 2)} % · Ic ${fmtNum(p.ic, 2)}`}</title></circle>)}
+        <rect x={legX} y={Tp + 6} width={316} height={by === 'zone' ? 118 : 12 + 16 * layers.length} fill="#fff" fillOpacity={0.9} stroke="#999" />
+        {by === 'zone' ? ZONES.map((z, i) => <g key={i}><rect x={legX + 8} y={Tp + 14 + i * 18} width={14} height={11} fill={z.c} stroke="#555" strokeWidth={0.5} /><text x={legX + 28} y={Tp + 24 + i * 18} fontSize={10.5} fill="#111">{`Ic ${i === 0 ? '< 1,31' : i === ZONES.length - 1 ? '> 3,60' : `${ZONES[i - 1].to.toLocaleString('fr-FR')} à ${z.to.toLocaleString('fr-FR')}`} : ${z.l.length > 44 ? z.l.slice(0, 43) + '…' : z.l}`}</text></g>)
+          : layers.map(([l, c], i) => <g key={l}><circle cx={legX + 14} cy={Tp + 20 + i * 16} r={4.5} fill={c} stroke="#333" strokeWidth={0.8} /><text x={legX + 26} y={Tp + 24 + i * 16} fontSize={11} fill="#111">{l.length > 36 ? l.slice(0, 35) + '…' : l}</text></g>)}
+      </SvgCard>
+    </div>
   )
 }
