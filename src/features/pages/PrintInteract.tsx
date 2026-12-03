@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { NumInput } from '@/components/common'
+import { NumInput, DateInput } from '@/components/common'
 import { CAT, STATUTS, computeEssai, depOf, engine, type Essai, type RawResult, type Statut } from '@/core/raw/api'
 import { SpecChart, type Handle, type Spec } from '@/features/raw/SpecChart'
 import { applyBorne } from '@/features/raw/pressio'
@@ -144,7 +144,7 @@ function NappePop({ sdId, close }: { sdId: string; close: () => void }) {
       <DialogHeader><DialogTitle>Nappe · {sd.name}</DialogTitle><DialogDescription>Niveau d’eau mesuré dans le sondage (sert aussi au calcul de u₀ et σ′v₀).</DialogDescription></DialogHeader>
       <div className="grid grid-cols-2 gap-3">
         <label className="grid gap-1 text-xs text-muted-foreground">Profondeur (m/TN)<NumInput className="h-9 border-input text-left text-sm text-foreground" value={sd.nappe ?? null} decimals={2} placeholder="aucune" onCommit={(v) => actions.updateSondage(sd.id, { nappe: v ?? undefined })} /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Date du relevé<input type="date" className="h-9 rounded-md border border-input bg-transparent px-2 text-sm text-foreground" value={sd.nappeDate ?? ''} onChange={(e) => actions.updateSondage(sd.id, { nappeDate: e.target.value || undefined })} /></label>
+        <label className="grid gap-1 text-xs text-muted-foreground">Date du relevé<DateInput className="text-foreground" value={sd.nappeDate} onChange={(v) => actions.updateSondage(sd.id, { nappeDate: v })} ariaLabel="Date du relevé" /></label>
       </div>
       {ok(sd.nappe) && ok(sd.zt) && <p className="text-xs text-muted-foreground">≈ {fmtNum((sd.zt as number) - (sd.nappe as number), 2)} m NGF</p>}
       <DialogFooter className="gap-2 sm:justify-between"><Button size="sm" variant="outline" className="text-destructive" onClick={() => { actions.updateSondage(sd.id, { nappe: undefined }); close() }}><Trash2 /> Pas de nappe</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>

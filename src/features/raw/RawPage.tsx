@@ -1,7 +1,8 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { AlertTriangle, ChevronRight, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, ChevronRight, MoreHorizontal, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -70,7 +71,7 @@ export function RawNative() {
         <div className="space-y-2 p-3">
           <div className="flex gap-2">
             <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer les essais…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-            <Button size="icon" onClick={() => setNewOpen(true)} aria-label="Nouvel essai" disabled={!project.sondages.length}><Plus /></Button>
+            <Button size="icon" variant="outline" onClick={() => setNewOpen(true)} aria-label="Nouvel essai" disabled={!project.sondages.length}><Plus /></Button>
           </div>
           <ToggleGroup type="single" value={stat} onValueChange={(v) => setStat((v || 'all') as any)} className="w-full">
             <ToggleGroupItem value="all" className="flex-1">Tous {all.length}</ToggleGroupItem>
@@ -99,7 +100,7 @@ export function RawNative() {
                     <span className="text-sm font-semibold">{sd.name}</span>
                     <span className="truncate text-xs text-muted-foreground">{sd.grp}</span>
                     <span className="ml-auto flex shrink-0 items-center gap-1">
-                      {nRev > 0 && <span className="rounded bg-warning/15 px-1.5 text-[10px] font-medium text-warning" title="Essais à revoir">{nRev}</span>}
+                      {nRev > 0 && <span className="rounded bg-warning/15 px-1.5 text-[11px] font-medium text-warning" title="Essais à revoir">{nRev}</span>}
                       <span className="text-[11px] tabular-nums text-muted-foreground">{es.length}</span>
                     </span>
                   </button>
@@ -186,8 +187,14 @@ function EssaiView({ id }: { id: string }) {
           </ToggleGroup>
           <Button size="sm" onClick={() => { rawActions.patch(e.id, (d) => { d.statut = 'retenu' }); const all = depOf(project).essais.filter((x) => x.sd === e.sd).sort((a, b) => a.key.localeCompare(b.key) || a.z - b.z); const nx = all.slice(all.findIndex((x) => x.id === e.id) + 1).find((x) => x.statut === 'revoir'); if (nx) useUI.getState().set({ rawSel: nx.id }); else toast.success('Plus d’essai à revoir dans ce sondage') }}><CheckCircle2 /> Retenir et suivant</Button>
           <OverridePopover e={e} R={R} />
-          <Button variant="outline" size="icon" aria-label="Dupliquer" title="Dupliquer" onClick={() => { const n = rawActions.duplicate(e.id); if (n) useUI.getState().set({ rawSel: n }) }}><Copy /></Button>
-          <Button variant="outline" size="icon" className="text-destructive" aria-label="Supprimer" title="Supprimer" onClick={async () => { if (await confirm('Supprimer cet essai ?', 'Ses relevés et les mesures qui en découlent seront supprimés (annulable avec Ctrl+Z).', { action: 'Supprimer', danger: true })) { rawActions.remove(e.id); useUI.getState().set({ rawSel: '' }) } }}><Trash2 /></Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Autres actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => { const n = rawActions.duplicate(e.id); if (n) useUI.getState().set({ rawSel: n }) }}><Copy /> Dupliquer l’essai</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={async () => { if (await confirm('Supprimer cet essai ?', 'Ses relevés et les mesures qui en découlent seront supprimés (annulable avec Ctrl+Z).', { action: 'Supprimer', danger: true })) { rawActions.remove(e.id); useUI.getState().set({ rawSel: '' }) } }}><Trash2 /> Supprimer l’essai</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">

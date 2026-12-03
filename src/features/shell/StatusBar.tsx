@@ -38,13 +38,13 @@ export function StatusBar() {
       <div className="ml-auto flex items-center gap-1">
         {project.sondages.length > 0 && (
           <Tip label="Contrôles qualité : ouvrir l’aperçu"><button className={item} onClick={() => setPage('apercu')}>
-            {nErr + nWarn === 0 ? <><ShieldCheck className="h-3 w-3 text-success" /> Contrôles OK</> : <>
+            {nErr + nWarn === 0 ? <><ShieldCheck className="h-3 w-3 text-success" /> Contrôles OK{qc.length ? ` · ${qc.length} info(s)` : ''}</> : <>
               {nErr > 0 && <span className="flex items-center gap-1 text-destructive"><CircleAlert className="h-3 w-3" />{nErr}</span>}
               {nWarn > 0 && <span className="flex items-center gap-1 text-warning"><AlertTriangle className="h-3 w-3" />{nWarn}</span>}
             </>}
           </button></Tip>
         )}
-        <button className={item} onClick={() => setHelp(true)}><Keyboard className="h-3 w-3" /> Raccourcis <kbd className="rounded border bg-muted px-1 text-[10px]">?</kbd></button>
+        <button className={item} onClick={() => setHelp(true)}><Keyboard className="h-3 w-3" /> Raccourcis <kbd className="rounded border bg-muted px-1 text-[11px]">?</kbd></button>
       </div>
     </footer>
   )

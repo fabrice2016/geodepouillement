@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
-import { EmptyState, Field, NumInput, PageHeader, Swatch, TextInput } from '@/components/common'
+import { EmptyState, Field, NumInput, PageHeader, Swatch, TextInput, DateInput } from '@/components/common'
 import { MiniLog } from '@/components/MiniLog'
 import { EquipCard } from './EquipCard'
 import { confirm } from '@/components/confirm'
@@ -94,7 +94,7 @@ function Detail({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
-      <PageHeader title={sd.name} description={`${fmtNum(total, 1)} m de strates · ${countRows(sd)} mesures · ${Object.keys(sd.data).length} type(s) d’essai`}
+      <PageHeader title={sd.name} sub={`${fmtNum(total, 1)} m de strates · ${countRows(sd)} mesures · ${Object.keys(sd.data).length} type(s) d’essai`}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => setPage('mesures')}>Mesures</Button>
           <Button variant="outline" size="sm" onClick={() => setPage('coupe')}>Coupe</Button>
@@ -140,7 +140,7 @@ function Detail({ id }: { id: string }) {
                 <NumInput className="h-9 border-input text-left" value={nappeShown} decimals={2} disabled={project.ngf && !lev} placeholder="aucune"
                   onCommit={(v) => actions.updateSondage(sd.id, { nappe: v === null ? undefined : project.ngf && lev ? sd.zt! - v : v })} />
               </Field>
-              <Field label="Date du relevé"><Input type="date" className="h-9" value={sd.nappeDate ?? ''} onChange={(e) => actions.updateSondage(sd.id, { nappeDate: e.target.value || undefined })} /></Field>
+              <Field label="Date du relevé"><DateInput value={sd.nappeDate} onChange={(v) => actions.updateSondage(sd.id, { nappeDate: v })} ariaLabel="Date du relevé" /></Field>
             </CardContent>
           </Card>
 
@@ -148,7 +148,7 @@ function Detail({ id }: { id: string }) {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
                 <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Les limites se déplacent aussi à la souris sur la <button className="underline underline-offset-2 hover:text-foreground" onClick={() => setPage('coupe')}>coupe</button>.</CardDescription></div>
-                <Button size="sm" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /> Strate</Button>
+                <Button size="sm" variant="outline" onClick={() => actions.addStratum(sd.id)} disabled={!project.layers.length}><Plus /> Strate</Button>
               </div>
             </CardHeader>
             <CardContent>

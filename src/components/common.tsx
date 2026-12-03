@@ -1,19 +1,44 @@
 import * as React from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Info } from 'lucide-react'
+import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { parseNum } from '@/lib/io'
 import { Button } from '@/components/ui/button'
 
-export function PageHeader({ title, description, actions, className }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
+/**
+ * En-tête de page compact, identique sur toutes les pages : titre court, aide en bulle (ⓘ), actions à droite.
+ * Le nom de la page figure déjà dans le fil d'Ariane ; la description longue passe dans la bulle.
+ */
+export function PageHeader({ title, description, sub, actions, className }: { title: string; description?: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
-      <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground max-w-3xl">{description}</p>}
+    <div className={cn('flex min-h-9 flex-wrap items-center justify-between gap-3', className)}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
+        {sub && <span className="truncate text-sm text-muted-foreground">· {sub}</span>}
+        {description && <Tip label={<span className="block max-w-sm text-xs leading-relaxed">{description}</span>}><button type="button" aria-label="À propos de cette page" className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"><Info className="h-4 w-4" /></button></Tip>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 [&_button]:h-8">{actions}</div>}
     </div>
   )
+}
+
+/** Date au format français jj/mm/aaaa (stockée en ISO aaaa-mm-jj), quelle que soit la langue du navigateur */
+export function DateInput({ value, onChange, className, ariaLabel }: { value: string | null | undefined; onChange: (iso: string | undefined) => void; className?: string; ariaLabel?: string }) {
+  const toFr = (v?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
+  const [txt, setTxt] = React.useState(toFr(value))
+  React.useEffect(() => setTxt(toFr(value)), [value])
+  const commit = () => {
+    const t = txt.trim()
+    if (!t) { if (value) onChange(undefined); return }
+    const m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$/.exec(t)
+    if (!m) { setTxt(toFr(value)); return }
+    const y = m[3].length === 2 ? '20' + m[3] : m[3], iso = `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+    if (isNaN(Date.parse(iso))) { setTxt(toFr(value)); return }
+    if (iso !== value) onChange(iso)
+    setTxt(toFr(iso))
+  }
+  return <input inputMode="numeric" placeholder="jj/mm/aaaa" aria-label={ariaLabel} value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+    className={cn('h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm tabular-nums shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring', className)} />
 }
 
 export function EmptyState({ icon, title, description, children }: { icon?: React.ReactNode; title: string; description?: React.ReactNode; children?: React.ReactNode }) {
@@ -48,7 +73,7 @@ export const NumInput = React.forwardRef<
       onBlur={() => { setFocus(false); commit() }}
       onChange={(e) => setTxt(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(fmt(value)); (e.currentTarget as HTMLInputElement).blur() } }}
-      className={cn('num h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-right transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50', className)} />
+      className={cn('h-8 w-full rounded-md text-[0.8125rem] tabular-nums border border-transparent bg-transparent px-2 text-right transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50', className)} />
   )
 })
 NumInput.displayName = 'NumInput'

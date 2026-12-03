@@ -108,7 +108,8 @@ export function ProfilsPage() {
             {shown.map((x) => (
               <g key={x.s.id}>
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.5} strokeOpacity={0.85} strokeLinejoin="round" points={x.pts.map((p) => `${X(p.v)},${Y(p.z)}`).join(' ')} />}
-                {x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={editing ? 5 : 3.2} fill={p.adj ? '#fff' : colOf(x)} stroke={p.adj ? colOf(x) : 'hsl(var(--background))'} strokeWidth={p.adj ? 2.2 : 1} style={editing && p.eid ? { cursor: 'move', touchAction: 'none' } : undefined}
+                {!editing && x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0).map((p, k) => <Mark key={'m' + k} k={x.i} x={X(p.v)} y={Y(p.z)} col={colOf(x)} />)}
+                {editing && x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={editing ? 5 : 3.2} fill={p.adj ? '#fff' : colOf(x)} stroke={p.adj ? colOf(x) : 'hsl(var(--background))'} strokeWidth={p.adj ? 2.2 : 1} style={editing && p.eid ? { cursor: 'move', touchAction: 'none' } : undefined}
                   onPointerDown={editing && p.eid ? (ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const e0 = depOf(project).essais.find((q) => q.id === p.eid)!; dragRef.current = { eid: p.eid!, x0: ev.clientX, y0: ev.clientY, on: false, lock: null, z0: e0.z, c0: p.v } } : undefined}
                   onPointerMove={editing ? (ev) => { const d = dragRef.current; if (!d || !svgRef.current) return; const dx = Math.abs(ev.clientX - d.x0), dy = Math.abs(ev.clientY - d.y0); if (!d.on && dx + dy < 8) return; d.on = true; if (!d.lock) d.lock = dx > dy * 1.4 ? 'v' : dy > dx * 1.4 ? 'z' : 'both'
                     const r = svgRef.current.getBoundingClientRect(), px = ((ev.clientX - r.left) * W) / r.width, py = ((ev.clientY - r.top) * H) / r.height
@@ -136,9 +137,9 @@ export function ProfilsPage() {
         </Card>
         <Card className="p-3">
           <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
-            <span className="flex gap-1"><Button variant="ghost" size="xs" onClick={() => setPick(null)}>Tous</Button><Button variant="ghost" size="xs" onClick={() => setPick([])}>Aucun</Button></span></div>
+            <span className="flex gap-1"><Button variant="ghost" size="xs" onClick={() => setPick(null)}>Tout cocher</Button><Button variant="ghost" size="xs" onClick={() => setPick([])}>Aucun</Button></span></div>
           <div className="max-h-[540px] space-y-0.5 overflow-y-auto scroll-thin">
-            {series.map((x) => <label key={x.s.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={on(x.s.id)} onCheckedChange={(c) => setPick((p) => { const base = p ?? series.map((q) => q.s.id); return c ? [...new Set([...base, x.s.id])] : base.filter((id) => id !== x.s.id) })} /><span className="h-2.5 w-2.5 rounded-full" style={{ background: colOf(x) }} />{x.s.name}<span className="ml-auto text-xs text-muted-foreground">{x.pts.length}</span></label>)}
+            {series.map((x) => <label key={x.s.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={on(x.s.id)} onCheckedChange={(c) => setPick((p) => { const base = p ?? series.map((q) => q.s.id); return c ? [...new Set([...base, x.s.id])] : base.filter((id) => id !== x.s.id) })} /><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><Mark k={x.i} x={0} y={0} col={colOf(x)} /></svg>{x.s.name}<span className="ml-auto text-xs text-muted-foreground">{x.pts.length}</span></label>)}
           </div>
         </Card>
       </div>
@@ -175,7 +176,7 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file }: { ro
   return (
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="mr-auto"><div className="text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}</div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par couche (tous les points affichés)' : ''}.</div></div>
+        <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par couche (tous les points affichés)' : ''}.</div></div>
         <label className="flex items-center gap-2 text-xs"><Switch checked={byLayer} onCheckedChange={setByLayer} /> Synthèse par couche</label>
         {clear && <Button size="sm" variant="ghost" onClick={clear}><Trash2 /> Effacer les sélections</Button>}
         <Button size="sm" variant="outline" onClick={copy} disabled={!data.length}><Copy /> Copier le tableau</Button>
@@ -201,4 +202,16 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file }: { ro
       <p className="mt-2 text-xs text-muted-foreground">Dispersion = σ / moyenne. Usage courant au pressiomètre : E<sub>M</sub> en moyenne harmonique, p<sub>LM</sub>* en moyenne géométrique, valeur caractéristique prudente ≈ moyenne − σ/2.</p>
     </Card>
   )
+}
+
+/** Symbole d'une série (cercle, carré, triangle, losange…) : les sondages se distinguent aussi sans la couleur */
+function Mark({ k, x, y, col }: { k: number; x: number; y: number; col: string }) {
+  const r = 3.6, f = { fill: col, stroke: 'hsl(var(--background))', strokeWidth: 0.8 }
+  switch (k % 5) {
+    case 1: return <rect x={x - r} y={y - r} width={2 * r} height={2 * r} {...f} />
+    case 2: return <path d={`M${x} ${y - r - 0.6}L${x + r + 0.4} ${y + r}L${x - r - 0.4} ${y + r}Z`} {...f} />
+    case 3: return <path d={`M${x} ${y - r - 0.8}L${x + r + 0.8} ${y}L${x} ${y + r + 0.8}L${x - r - 0.8} ${y}Z`} {...f} />
+    case 4: return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}`} stroke={col} strokeWidth={2} />
+    default: return <circle cx={x} cy={y} r={r} {...f} />
+  }
 }

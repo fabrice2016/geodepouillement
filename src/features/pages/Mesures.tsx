@@ -26,7 +26,7 @@ export function MesuresPage() {
   const { project, active } = useVisible()
   const { mesuresTest, set, setPage } = useUI(useShallow((s) => ({ mesuresTest: s.mesuresTest, set: s.set, setPage: s.setPage })))
   const [q, setQ] = React.useState('')
-  const [onlyData, setOnlyData] = React.useState(false)
+  const [onlyData, setOnlyData] = React.useState(true)
   const [importOpen, setImportOpen] = React.useState(false)
   const test = TEST[mesuresTest] ?? CATALOG[0]
 

@@ -17,7 +17,7 @@ import { toast } from 'sonner'
 /** Pages filtrées par groupe (useVisible) : le filtre doit y être visible, sinon il agit en silence */
 const WITH_CONTEXT = new Set(['sondages', 'mesures', 'coupe', 'plan', 'synthese', 'profils', 'iso'])
 /** Pages centrées sur un sondage : navigation précédent / suivant */
-const WITH_SONDAGE = new Set(['sondages', 'mesures', 'coupe'])
+const WITH_SONDAGE = new Set(['mesures', 'coupe']) // les pages avec leur propre liste de sondages (Sondages, Essais bruts) n'ont pas de sélecteur en double
 
 export function Topbar() {
   const { page, theme, set, setCmd } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, set: s.set, setCmd: s.setCmd })))
@@ -63,7 +63,7 @@ export function Topbar() {
 
       <div className="ml-auto flex items-center gap-1">
         <Button variant="outline" size="sm" className="mr-1 hidden h-8 w-48 justify-start gap-2 text-muted-foreground lg:flex" onClick={() => setCmd(true)}>
-          <CmdIcon className="!size-3.5" /> Rechercher… <kbd className="ml-auto rounded border bg-muted px-1.5 text-[10px] font-medium">Ctrl K</kbd>
+          <CmdIcon className="!size-3.5" /> Rechercher… <kbd className="ml-auto rounded border bg-muted px-1.5 text-[11px] font-medium">Ctrl K</kbd>
         </Button>
         <Tip label="Annuler (Ctrl+Z)"><Button variant="ghost" size="icon" disabled={!past} onClick={undo} aria-label="Annuler"><Undo2 /></Button></Tip>
         <Tip label="Rétablir (Ctrl+Maj+Z)"><Button variant="ghost" size="icon" disabled={!future} onClick={redo} aria-label="Rétablir"><Redo2 /></Button></Tip>

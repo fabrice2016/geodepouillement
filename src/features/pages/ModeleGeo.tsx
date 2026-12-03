@@ -85,10 +85,10 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
   }
   if (!rows.length) return null
   return (
-    <Collapsible defaultOpen>
+    <Collapsible defaultOpen={false}>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="block text-sm font-semibold">Modèle géotechnique</span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*.</span></span></CollapsibleTrigger>
+          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*.</span></span></CollapsibleTrigger>
           <Button size="sm" variant="outline" onClick={copy}><Copy /> Copier pour Word</Button>
         </div>
         <CollapsibleContent>
@@ -99,14 +99,14 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
                 {rows.map((r, i) => (
                   <tr key={r.id} className={cn('align-middle', i % 2 ? 'bg-card' : 'bg-muted/70')}>
                     <td className="border px-3 py-2"><div className="flex items-start gap-2"><span className="mt-1 h-3 w-3 shrink-0 rounded-sm border" style={{ background: r.color }} /><div><div className="font-semibold underline">Couche {i}</div><div>{r.name}</div></div></div></td>
-                    <td className="border px-2 py-2 text-center"><textarea className="w-full resize-none rounded border border-transparent bg-transparent p-1 text-center text-sm underline hover:border-input focus:border-input focus:outline-none" rows={3} defaultValue={r.desc} placeholder="Faciès, couleur, classe GTR…" onBlur={(ev) => ev.target.value !== r.desc && actions.updateLayer(r.id, { desc: ev.target.value })} /></td>
+                    <td className="border px-2 py-2 text-center"><textarea className="w-full resize-none rounded border border-transparent bg-transparent p-1 text-center text-sm underline placeholder:italic placeholder:no-underline placeholder:text-muted-foreground/70 hover:border-input focus:border-input focus:outline-none" rows={3} defaultValue={r.desc} placeholder="+ décrire le faciès" onBlur={(ev) => ev.target.value !== r.desc && actions.updateLayer(r.id, { desc: ev.target.value })} /></td>
                     <td className="num border px-3 py-2 text-center">{r.baseOpen ? '> ' : ''}{range(r.zb)}</td>
                     <td className="num border px-3 py-2 text-center">{r.nb.length ? `${r.baseOpen ? '< ' : ''}${range(r.nb)}` : '—'}</td>
                     <td className="border px-3 py-2 text-center"><div className="space-y-0.5 whitespace-nowrap">{pressio(r).slice(0, 3).map((t) => <div key={t}>{t}</div>)}
                       <label className="inline-flex items-center gap-1" title={r.alpha.why}>α =<input className="num w-14 rounded border border-transparent bg-transparent text-center hover:border-input focus:border-input focus:outline-none" defaultValue={ok(r.alpha.a) ? fmtNum(r.alpha.a as number, 2) : ''} placeholder="—" key={String(r.alpha.a)} onBlur={(ev) => { const v = ev.target.value.trim().replace(',', '.'); actions.updateLayer(r.id, { alpha: v === '' ? undefined : Number(v) }) }} /></label>
-                      <div className="text-[10px] text-muted-foreground">{r.alpha.forced ? 'imposé' : `suggéré : ${r.alpha.why}`}</div>
+                      <div className="text-[11px] text-muted-foreground">{r.alpha.forced ? 'imposé' : `suggéré : ${r.alpha.why}`}</div>
                       {!r.em && <div className="text-xs text-muted-foreground">pas d’essai pressiométrique</div>}</div></td>
-                    <td className="border px-2 py-2"><textarea className="w-full resize-y rounded border border-transparent bg-transparent p-1 text-sm hover:border-input focus:border-input focus:outline-none" rows={4} defaultValue={r.com} placeholder="• Épaisseur variable…  • Classe GTR…  • Agressivité…" onBlur={(ev) => ev.target.value !== r.com && actions.updateLayer(r.id, { com: ev.target.value })} />
+                    <td className="border px-2 py-2"><textarea className="w-full resize-y rounded border border-transparent bg-transparent p-1 text-sm placeholder:italic placeholder:text-muted-foreground/70 hover:border-input focus:border-input focus:outline-none" rows={4} defaultValue={r.com} placeholder="+ ajouter un commentaire" onBlur={(ev) => ev.target.value !== r.com && actions.updateLayer(r.id, { com: ev.target.value })} />
                       {agrOf(r.name) && <div className="px-1 text-xs text-muted-foreground">• {agrOf(r.name)}</div>}
                       {r.baseOpen && <div className="px-1 text-xs text-muted-foreground">• Base de la couche non atteinte dans au moins un sondage</div>}</td>
                   </tr>

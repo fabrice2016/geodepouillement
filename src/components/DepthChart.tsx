@@ -15,8 +15,12 @@ const niceMax = (v: number) => {
 
 /** Profils en profondeur : un panneau par série, axe vertical commun, strates en fond */
 export function DepthChart({ project, sd, rows, series, height = 420, onPickRow }: { project: Project; sd: Sondage; rows: Row[]; series: Series[]; height?: number; onPickRow?: (i: number) => void }) {
+  // les panneaux se partagent la largeur disponible (150 px au minimum)
+  const box = React.useRef<HTMLDivElement>(null)
+  const [avail, setAvail] = React.useState(0)
+  React.useEffect(() => { const el = box.current; if (!el) return; const on = () => setAvail(el.clientWidth); on(); const ro = new ResizeObserver(on); ro.observe(el); return () => ro.disconnect() }, [])
   const dm = Math.max(1, depthMax(sd), ...rows.map((r) => r.z))
-  const padT = 34, padB = 12, left = 40, pw = 150
+  const padT = 34, padB = 12, left = 40, pw = Math.max(150, series.length && avail ? Math.floor((avail - left - 4) / series.length - 10) : 150)
   const y = (z: number) => padT + (z / dm) * (height - padT - padB)
   const ticks: number[] = []
   const step = dm > 40 ? 10 : dm > 15 ? 5 : dm > 6 ? 2 : 1
@@ -25,7 +29,7 @@ export function DepthChart({ project, sd, rows, series, height = 420, onPickRow 
   const layer = (id: string): Layer | undefined => project.layers.find((l) => l.id === id)
 
   return (
-    <div className="overflow-x-auto scroll-thin">
+    <div ref={box} className="overflow-x-auto scroll-thin">
       <svg width={Math.max(W, 200)} height={height} className="block" role="img" aria-label="Profils des mesures en profondeur">
         {ticks.map((t) => (<g key={t}><text x={left - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{t}</text><line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" strokeDasharray="2 3" /></g>))}
         <text x={4} y={14} fontSize={10} fill="hsl(var(--muted-foreground))">z (m)</text>

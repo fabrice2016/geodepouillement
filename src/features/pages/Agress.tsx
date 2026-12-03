@@ -24,7 +24,7 @@ const fx = (v: number | null | undefined, d = 0) => (ok(v) ? fmtNum(v as number,
 
 export function XaBadge({ k, small }: { k: number | null | undefined; small?: boolean }) {
   if (k === null || k === undefined) return <span className="text-muted-foreground">—</span>
-  return <span className={cn('inline-block whitespace-nowrap rounded px-1.5 font-semibold text-[#1f2937]', small ? 'py-0 text-[10px]' : 'py-0.5 text-xs')} style={{ background: XA_COL[k] }}>{XA_LABEL[k]}</span>
+  return <span className={cn('inline-block whitespace-nowrap rounded px-1.5 font-semibold text-[#1f2937]', small ? 'py-0 text-[11px]' : 'py-0.5 text-xs')} style={{ background: XA_COL[k] }}>{XA_LABEL[k]}</span>
 }
 
 const layerAt = (p: Project, sd: Sondage, z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const t = st.find((q) => z >= q.top - 1e-9 && z < q.base) ?? st.filter((q) => z >= q.top).pop(); return p.layers.find((l) => l.id === t?.layerId) }
@@ -99,7 +99,7 @@ export function AgressPage() {
         actions={<>
           {(nSol > 0 || nEau > 0) && <Button variant="outline" onClick={() => copyReport(project, list)}><Copy /> Copier pour Word</Button>}
           <Button variant="outline" onClick={() => { useUI.getState().set({ mesuresTest: 'agsol' }); useUI.getState().setPage('mesures') }}><Table2 /> Saisie manuelle</Button>
-          <Button onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
+          <Button variant={nSol || nEau ? 'default' : 'outline'} onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
         </>} />
       <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) read(f); e.target.value = '' }} />
 
@@ -157,7 +157,7 @@ function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: 
   const del = (sdId: string, i: number) => useProject.getState().edit((d) => { const s = d.sondages.find((q) => q.id === sdId); s?.data[key]?.splice(i, 1) })
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center gap-2 border-b px-4 py-3">{m === 'sol' ? <Mountain className="h-4 w-4 text-[#92400e]" /> : <Droplets className="h-4 w-4 text-[#1d4ed8]" />}<span className="text-sm font-semibold">{m === 'sol' ? 'Agressivité des sols' : 'Agressivité des eaux'}</span><span className="text-xs text-muted-foreground">· {rows.length} échantillon(s)</span></div>
+      <div className="flex items-center gap-2 border-b px-4 py-3">{m === 'sol' ? <Mountain className="h-4 w-4 text-[#92400e]" /> : <Droplets className="h-4 w-4 text-[#1d4ed8]" />}<span className="text-sm font-semibold">{m === 'sol' ? 'Agressivité des sols' : 'Agressivité des eaux'}</span><span className="text-xs text-muted-foreground">· {rows.length} échantillon(s)</span><span className="ml-auto rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div>
       <div className="overflow-x-auto scroll-thin">
         <table className="w-full text-sm">
           <thead className="bg-[#3398a8] text-xs text-white"><tr>
@@ -176,8 +176,8 @@ function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: 
                   <td className="px-3 py-1.5">{L ? <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border" style={{ background: L.color }} />{L.name}</span> : '—'}</td>
                   {q.per.map((p) => <td key={p.c.k} className="num px-3 py-1.5 text-center"><div>{p.lt ? '< ' : ''}{fx(p.v, p.c.d)}</div>{p.k !== null && p.k > 0 && <XaBadge k={p.k} small />}</td>)}
                   {m === 'sol' && <td className="num px-3 py-1.5 text-center text-muted-foreground">{fx(r.MS, 1)}</td>}
-                  <td className="px-3 py-1.5 text-center"><XaBadge k={q.n ? q.cls : null} />{q.bumped && <div className="text-[10px] text-muted-foreground">2 critères en {XA_LABEL[q.cls - 1]} : classe supérieure</div>}</td>
-                  <td className="px-3 py-1.5 text-center">{ok(r.xaLab) ? <XaBadge k={r.xaLab as number} small /> : '—'}{ok(r.xaLab) && q.n && r.xaLab !== q.cls ? <div className="text-[10px] text-warning">écart</div> : null}</td>
+                  <td className="px-3 py-1.5 text-center"><XaBadge k={q.n ? q.cls : null} />{q.bumped && <div className="text-[11px] text-muted-foreground">2 critères en {XA_LABEL[q.cls - 1]} : classe supérieure</div>}</td>
+                  <td className="px-3 py-1.5 text-center">{ok(r.xaLab) ? <XaBadge k={r.xaLab as number} small /> : '—'}{ok(r.xaLab) && q.n && r.xaLab !== q.cls ? <div className="text-[11px] text-warning">écart</div> : null}</td>
                   <td className="px-1"><Button variant="ghost" size="icon-sm" aria-label="Supprimer l’échantillon" onClick={() => del(sd.id, i)}><Trash2 /></Button></td>
                 </tr>
               )
@@ -217,7 +217,7 @@ function Thresholds() {
                 <thead><tr className="bg-muted text-xs"><th className="px-2 py-1.5 text-left">{m === 'eau' ? 'Eaux de surface et souterraines' : 'Sol'}</th>{[1, 2, 3].map((k) => <th key={k} className="px-2 py-1.5" style={{ background: XA_COL[k] }}>{XA_LABEL[k]}</th>)}</tr></thead>
                 <tbody>{CRIT[m].map((c) => (
                   <tr key={c.k} className="border-t">
-                    <td className="px-2 py-1.5">{c.l}{c.u ? ` (${c.u})` : ''}{c.note ? <span className="block text-[10px] text-muted-foreground">{c.note}</span> : null}</td>
+                    <td className="px-2 py-1.5">{c.l}{c.u ? ` (${c.u})` : ''}{c.note ? <span className="block text-[11px] text-muted-foreground">{c.note}</span> : null}</td>
                     {[0, 1, 2].map((i) => { const lo = c.t[i], hi = i < 2 ? c.t[i + 1] : c.max; return <td key={i} className="num px-2 py-1.5 text-center text-xs">{!isFinite(lo) ? 'non rencontré' : c.dir === 'up' ? `${i ? '>' : '≥'} ${fmtNum(lo, c.d)}${hi && isFinite(hi) ? ` et ≤ ${fmtNum(hi, c.d)}` : ''}` : `${i ? '<' : '≤'} ${fmtNum(lo, 1)} et ≥ ${fmtNum(hi as number, 1)}`}</td> })}
                   </tr>))}</tbody>
               </table>

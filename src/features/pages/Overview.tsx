@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { TRACKS, TEST } from '@/core/catalog'
 import { countRows, groupsOf, depthMax } from '@/core/calc'
 import { loadDemo, newProject, openProjectFile } from '@/lib/actions'
-import { useQc } from '@/lib/useQc'
+import { qcOf, useQc } from '@/lib/useQc'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
@@ -77,7 +77,7 @@ function Dashboard() {
   const project = useProject((s) => s.project)
   const setPage = useUI((s) => s.setPage)
   const qc = useQc()
-  const [sev, setSev] = React.useState<'all' | 'err' | 'warn' | 'info'>('all')
+  const [sev, setSev] = React.useState<'all' | 'err' | 'warn' | 'info'>(() => (qcOf(useProject.getState().project).some((q) => q.sev !== 'info') ? 'all' : 'info'))
   const nb = { err: qc.filter((q) => q.sev === 'err').length, warn: qc.filter((q) => q.sev === 'warn').length, info: qc.filter((q) => q.sev === 'info').length }
   const nRows = project.sondages.reduce((n, s) => n + countRows(s), 0)
   const nTests = new Set(project.sondages.flatMap((s) => Object.keys(s.data))).size
@@ -99,7 +99,7 @@ function Dashboard() {
         <Kpi label="Couches" value={project.layers.length} hint={`${project.sondages.reduce((n, s) => n + s.strata.length, 0)} strates`} icon={<Layers />} />
         <Kpi label="Mesures" value={nRows.toLocaleString('fr-FR')} hint={`${nTests} types d’essais`} icon={<Table2 />} />
         <Kpi label="Profondeur max." value={`${Math.max(0, ...project.sondages.map(depthMax)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m`} icon={<Database />} />
-        <Kpi label="Contrôles" value={nb.err + nb.warn === 0 ? 'OK' : nb.err + nb.warn} tone={nb.err ? 'err' : nb.warn ? 'warn' : 'ok'} hint={`${nb.err} erreur(s) · ${nb.warn} avertissement(s)`} icon={<ShieldCheck />} />
+        <Kpi label="Contrôles" value={nb.err + nb.warn === 0 ? 'OK' : nb.err + nb.warn} tone={nb.err ? 'err' : nb.warn ? 'warn' : 'ok'} hint={`${nb.err} erreur(s) · ${nb.warn} avertissement(s) · ${nb.info} info(s)`} icon={<ShieldCheck />} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5">

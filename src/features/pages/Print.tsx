@@ -160,7 +160,7 @@ export function PrintPage() {
                 {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{nTracks[s.id] ?? ''} pistes</span></div>)}
               </div>
               <p className="text-xs text-muted-foreground">Coupes imprimées : <b>{nPick}</b> sur {sds.length} · {built?.pages ?? 0} page(s). Cliquer un nom pour régler son en-tête.</p>
-              <Button className="w-full" onClick={() => window.print()}><Printer /> Imprimer / PDF ({nPick} coupe{nPick > 1 ? 's' : ''})</Button>
+              <Button variant="outline" className="w-full" onClick={() => window.print()}><Printer /> Imprimer / PDF ({nPick} coupe{nPick > 1 ? 's' : ''})</Button>
             </>, true)}
 
             {section('scale', '2 · Échelle et page', <div className="grid gap-3">
@@ -177,7 +177,7 @@ export function PrintPage() {
             {section('head', `3 · En-tête (${act.name})`, <div className="grid gap-3">
               {metaIn('machine', 'Machine')}
               <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Outil de forage</span>
-                <div className="grid grid-cols-3 gap-1.5">{Object.entries(A().FTOOLS as Record<string, { l: string; d: string }>).map(([k, t]) => { const on = act.outil?.k === k; return <button key={k} type="button" aria-pressed={on} title={t.l} onClick={() => useProject.getState().edit((d) => { const s = d.sondages.find((x) => x.id === act.id); if (!s) return; if (on) delete s.outil; else s.outil = { k, d: s.outil?.d ?? '' } })} className={cn('flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[10px] leading-tight transition', on ? 'border-primary bg-primary/10' : 'hover:bg-accent')}><svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: t.d }} /><span className="text-center">{t.l}</span></button> })}</div>
+                <div className="grid grid-cols-3 gap-1.5">{Object.entries(A().FTOOLS as Record<string, { l: string; d: string }>).map(([k, t]) => { const on = act.outil?.k === k; return <button key={k} type="button" aria-pressed={on} title={t.l} onClick={() => useProject.getState().edit((d) => { const s = d.sondages.find((x) => x.id === act.id); if (!s) return; if (on) delete s.outil; else s.outil = { k, d: s.outil?.d ?? '' } })} className={cn('flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] leading-tight transition', on ? 'border-primary bg-primary/10' : 'hover:bg-accent')}><svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: t.d }} /><span className="text-center">{t.l}</span></button> })}</div>
                 <Input className="h-8" placeholder="ou saisir un autre outil" aria-label="Outil de forage" value={m.outil ?? ''} onChange={(e) => actions.setMeta(act.id, 'outil', e.target.value)} /></div>
               {metaIn('diam', 'Diamètre de l’outil', { placeholder: '64 mm' })}
               {metaIn('debut', 'Date de début', { type: 'datetime-local', step: 1 })}

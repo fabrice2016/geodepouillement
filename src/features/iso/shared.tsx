@@ -41,7 +41,7 @@ export function Legend({ opt, lo, hi, log, bands, n, className }: { opt: ParamOp
     <div className={className}>
       <div className="mb-1 text-xs font-medium">{opt.param.l}{opt.unit ? ` (${opt.unit})` : ''}</div>
       <div className="flex h-2.5 w-44 overflow-hidden rounded" style={bands ? undefined : { background: `linear-gradient(90deg,${g.map(rampCss).join(',')})` }}>{bands && g.map((t, i) => <span key={i} className="flex-1" style={{ background: rampCss(t) }} />)}</div>
-      <div className="mt-0.5 flex w-44 justify-between text-[10px] text-muted-foreground"><span>{fmtV(lo)}</span><span>{fmtV(lv(0.5))}</span><span>{fmtV(hi)}</span></div>
+      <div className="mt-0.5 flex w-44 justify-between text-[11px] text-muted-foreground"><span>{fmtV(lo)}</span><span>{fmtV(lv(0.5))}</span><span>{fmtV(hi)}</span></div>
     </div>
   )
 }

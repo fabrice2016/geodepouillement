@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { EmptyState, Field, NumInput, PageHeader } from '@/components/common'
+import { EmptyState, Field, NumInput, PageHeader, DateInput } from '@/components/common'
 import { confirm } from '@/components/confirm'
 import { PE_METHODES, SONDE_CAT, depOf, sondeCalc, type Sonde } from '@/core/raw/api'
 import { ok } from '@/core/geocore'
@@ -73,7 +73,7 @@ function Editor({ s, used, onDeleted }: { s: Sonde; used: number; onDeleted: () 
           <Field label="Modèle (catalogue)"><Select value={s.modele || '__none'} onValueChange={(v) => patch((x) => { x.modele = v === '__none' ? '' : v; if (v !== '__none' && !ok(x.lc)) x.lc = SONDE_CAT[v].lc })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">—</SelectItem>{Object.entries(SONDE_CAT).map(([k, q]) => <SelectItem key={k} value={k}>{q.l}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Unité de pression lue"><Select value={s.unitP} onValueChange={(v) => patch((x) => { x.unitP = v })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{Object.keys(UNITS).map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}</SelectContent></Select></Field>
           {geo.map(([k, l, u, h]) => <Field key={k} label={<>{l} <span className="font-normal opacity-70">({u})</span></>} hint={h}><NumInput className="h-9 border-input text-left" value={s[k]} decimals={3} placeholder="—" onCommit={(v) => patch((x) => { x[k] = v })} /></Field>)}
-          <Field label="Date du calibrage"><Input type="date" className="h-9" value={s.calDate ?? ''} onChange={(e) => patch((x) => { x.calDate = e.target.value || null })} /></Field>
+          <Field label="Date du calibrage"><DateInput value={s.calDate} onChange={(v) => patch((x) => { x.calDate = v || null })} ariaLabel="Date du calibrage" /></Field>
         </CardContent>
       </Card>
 

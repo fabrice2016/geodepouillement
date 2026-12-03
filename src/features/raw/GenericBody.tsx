@@ -51,7 +51,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
         {e.key === 'spt' && <TabsTrigger value="profil">Profil du sondage</TabsTrigger>}
         {e.key === 'granulo' && <TabsTrigger value="gtr">Classification GTR</TabsTrigger>}
         {isV && sd && <TabsTrigger value="couches">Couches</TabsTrigger>}
-        <TabsTrigger value="controles">Contrôles{flagN ? <span className="ml-1.5 rounded bg-warning/15 px-1.5 text-[10px] font-medium text-warning">{flagN}</span> : null}</TabsTrigger>
+        <TabsTrigger value="controles">Contrôles{flagN ? <span className="ml-1.5 rounded bg-warning/15 px-1.5 text-[11px] font-medium text-warning">{flagN}</span> : null}</TabsTrigger>
         <TabsTrigger value="calcul">Calcul</TabsTrigger>
       </TabsList>
 

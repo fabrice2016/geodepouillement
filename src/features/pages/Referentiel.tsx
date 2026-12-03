@@ -60,8 +60,8 @@ function Layers() {
               <TableRow key={l.id}>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
                 <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
-                <TableCell><NumInput value={l.gam} decimals={1} min={5} max={30} placeholder={String(project.par.gam ?? PARD.gam)} onCommit={(v) => actions.updateLayer(l.id, { gam: v ?? undefined })} /></TableCell>
-                <TableCell><NumInput value={l.k0} decimals={2} min={0.1} max={3} placeholder={String(project.par.k0 ?? PARD.k0)} onCommit={(v) => actions.updateLayer(l.id, { k0: v ?? undefined })} /></TableCell>
+                <TableCell><NumInput value={l.gam} decimals={1} min={5} max={30} placeholder={String(project.par.gam ?? PARD.gam).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { gam: v ?? undefined })} /></TableCell>
+                <TableCell><NumInput value={l.k0} decimals={2} min={0.1} max={3} placeholder={String(project.par.k0 ?? PARD.k0).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { k0: v ?? undefined })} /></TableCell>
                 <TableCell className="num text-right text-muted-foreground">{used(l.id)}</TableCell>
                 <TableCell><Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={async () => { const n = used(l.id); if (!n || await confirm(`Supprimer « ${l.name} » ?`, `${n} strate(s) utilisant cette couche seront supprimées.`, { action: 'Supprimer', danger: true })) actions.deleteLayer(l.id) }}><Trash2 /></Button></TableCell>
               </TableRow>
@@ -97,7 +97,7 @@ function Calc() {
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {PAR_FIELDS.map((f) => (
             <Field key={f.k} label={<>{f.label} <span className="font-normal opacity-70">({f.unit})</span></>} hint={f.hint}>
-              <NumInput className="h-9 border-input" value={par[f.k]} decimals={3} placeholder={String(PARD[f.k])} onCommit={(v) => actions.setPar({ [f.k]: v === null || v <= 0 ? undefined : v })} />
+              <NumInput className="h-9 border-input" value={par[f.k]} decimals={3} placeholder={String(PARD[f.k]).replace('.', ',')} onCommit={(v) => actions.setPar({ [f.k]: v === null || v <= 0 ? undefined : v })} />
             </Field>
           ))}
         </CardContent>
@@ -108,7 +108,7 @@ function Calc() {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             {PD_FIELDS.map((f) => (
               <Field key={f.k} label={<>{f.label} <span className="font-normal opacity-70">({f.unit})</span></>}>
-                <NumInput className="h-9 border-input" value={par[f.k]} decimals={2} placeholder={String(PARD[f.k])} onCommit={(v) => actions.setPar({ [f.k]: v === null || v <= 0 ? undefined : v })} />
+                <NumInput className="h-9 border-input" value={par[f.k]} decimals={2} placeholder={String(PARD[f.k]).replace('.', ',')} onCommit={(v) => actions.setPar({ [f.k]: v === null || v <= 0 ? undefined : v })} />
               </Field>
             ))}
           </CardContent>

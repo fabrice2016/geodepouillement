@@ -336,7 +336,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
           <div>Volume saturé du modèle ≈ <b className="num">{fmtNum(info.Vsat, 0)} m³</b></div>
           <div>Volume d’eau ≈ <b className="num">{fmtNum(info.Vsat * cfg.npor, 0)} m³</b> <span className="text-muted-foreground">(porosité n = {fmtNum(cfg.npor, 2)})</span></div>
           {!info.allZt && <div className="mt-1 text-warning">Cotes de tête incomplètes : charges estimées d’après les profondeurs.</div>}
-          <div className="mt-1 text-[10px] text-muted-foreground">Estimation sur le bloc interpolé, à confirmer par une étude hydrogéologique.</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Estimation sur le bloc interpolé, à confirmer par une étude hydrogéologique.</div>
         </div>
       )}
     </div>

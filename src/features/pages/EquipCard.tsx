@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Field, NumInput } from '@/components/common'
+import { Field, NumInput, DateInput } from '@/components/common'
 import { EquipDraw } from '@/components/EquipDraw'
 import { EQ_CAPOT, EQ_MAT, EQ_TUB, OUTILS, blankEquip, hasEquip, piezoType } from '@/core/equip'
 import { depthMax } from '@/core/calc'
@@ -68,7 +68,7 @@ export function EquipCard({ sd }: { sd: Sondage }) {
             {E.eau.map((v, i) => (
               <Row key={i} onDel={() => patch((e) => { e.eau.splice(i, 1) })}>
                 <span className="flex items-center gap-1.5"><NumInput className="h-8 w-20 border-input" value={v.z} onCommit={(z) => z !== null && patch((e) => { e.eau[i].z = z })} /><span className="text-xs text-muted-foreground">m</span></span>
-                <Input type="date" className="h-8 w-40" value={v.date ?? ''} onChange={(ev) => patch((e) => { e.eau[i].date = ev.target.value || undefined })} aria-label="Date de mesure" />
+                <DateInput className="h-8 w-36" value={v.date} onChange={(d) => patch((e) => { e.eau[i].date = d })} ariaLabel="Date de mesure" />
               </Row>
             ))}
             {!E.eau.length && <Empty>Aucun niveau mesuré (la nappe de la fiche est tracée à part).</Empty>}

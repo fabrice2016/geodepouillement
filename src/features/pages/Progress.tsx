@@ -59,7 +59,7 @@ export function ProgressCard({ project, qc }: { project: Project; qc: QcItem[] }
               <li key={s.n}>
                 <button onClick={() => setPage(s.page)} className={cn('group flex h-full w-full flex-col gap-1 rounded-lg border p-3 text-left transition hover:border-primary/40 hover:bg-accent/50', next?.n === s.n && 'border-primary/40 ring-1 ring-primary/20')}>
                   <span className="flex items-center gap-2">
-                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold', s.state === 'done' ? 'bg-success text-success-foreground' : s.state === 'partial' ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground')}>
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold', s.state === 'done' ? 'bg-success text-success-foreground' : s.state === 'partial' ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground')}>
                       {s.state === 'done' ? <Check className="h-3 w-3" /> : s.n}
                     </span>
                     <span className="truncate text-sm font-medium">{s.title}</span>
