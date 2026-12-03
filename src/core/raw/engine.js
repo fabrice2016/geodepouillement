@@ -1111,8 +1111,18 @@ function mwdAnnot(e, rows){
   const pmax = Math.max(0, ...rows.map(r => r.POn).filter(ok)), cmax = Math.max(0, ...rows.map(r => r.CRn).filter(ok)), vides = [];
   rows.forEach(r => { r.vide = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax && (!ok(r.POn) || r.POn <= MWD_VIDE.f * pmax) && (!ok(r.CRn) || r.CRn <= MWD_VIDE.f * cmax); });
   let a = null; rows.forEach((r, i) => { if (r.vide && a === null) a = r.z; if ((!r.vide || i === rows.length - 1) && a !== null) { const b = r.vide ? r.z : rows[i - 1].z; if (b - a >= 0.05) vides.push([a, b]); a = null; } });
+  /* terrains décomprimés ou bourrages (diagraphies instantanées, guide LCPC) : VIA nettement supérieure à la médiane sans effondrement de PO ; une Pi en hausse oriente vers un bourrage argileux */
+  const med = a => { const v = a.filter(ok).slice().sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+  const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mP = med(rows.map(r => r.PI)), decomp = [];
+  if (ok(mV) && mV > 0) {
+    const f = r => !r.vide && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO);
+    let a0 = null, last = null;
+    const close = () => { if (a0 !== null && last - a0 >= 0.15) { const zr = rows.filter(r => r.z >= a0 && r.z <= last && ok(r.PI)), pm = zr.length ? mean(zr.map(r => r.PI)) : null; decomp.push([a0, last, ok(pm) && ok(mP) && mP > 0 && pm > 1.1 * mP]); } a0 = null; };
+    rows.forEach(r => { if (f(r)) { if (a0 === null) a0 = r.z; else if (r.z - last > 0.1) { close(); a0 = r.z; } last = r.z; } });
+    close();
+  }
   const nv = rows.filter(r => ok(r.VIA)).length, over = nv && ok(C.VIAmax) ? rows.filter(r => ok(r.VIA) && r.VIA > 1.05 * C.VIAmax).length / nv : 0; if (over > 0.5) rows.forEach(r => { r.Ir = null; });   // VIA mesurée au-dessus de la VIA à vide : étalonnage incohérent, Ir inutilisable
-  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
+  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, decomp, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
 }
 function newEssai(key, sdId, z){
   const C = CATALOGUE[key];

@@ -213,6 +213,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
               )
             })}
             {kind === 'forage' && M && (M.vides as number[][]).map(([a, b], i) => <rect key={'v' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(1, Y(b) - Y(a))} fill="#dc2626" opacity={0.08} pointerEvents="none"><title>{`Vide franc ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
+            {kind === 'forage' && M && ((M.decomp ?? []) as [number, number, boolean][]).map(([a, b, up], i) => <rect key={'d' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(1, Y(b) - Y(a))} fill="#d97706" opacity={0.1} pointerEvents="none"><title>{`${up ? 'Bourrage probable' : 'Terrain décomprimé'} ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
             {strip && (
               <g>
                 <text x={W - 104 + 50} y={mt - 24} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>{strip.title}</text>
@@ -322,8 +323,10 @@ function MwdCard({ M }: { M: Record<string, any> }) {
               <TableRow><TableCell className="py-1 text-muted-foreground">CR0 début → fin</TableCell><TableCell className="num py-1 text-right">{v(M.CR.d, 1)} → {v(M.CR.f, 1)} bar{dr(M.CR.d, M.CR.f, 1)}</TableCell></TableRow>
               <TableRow><TableCell className="py-1 text-muted-foreground">Énergie spécifique Es</TableCell><TableCell className="num py-1 text-right">{M.esN ? `${v(M.esMoy, 1)} MJ/m³` : 'renseigner Sv, km, Dt, Nrot'}</TableCell></TableRow>
               <TableRow><TableCell className="py-1 text-muted-foreground">Vides francs</TableCell><TableCell className="num py-1 text-right">{M.vides.length ? M.vides.map((q: number[]) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m`).join(' · ') : 'aucun'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Décomprimé / bourrage</TableCell><TableCell className="num py-1 text-right">{(M.decomp ?? []).length ? (M.decomp as [number, number, boolean][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m${q[2] ? ' (Pi en hausse)' : ''}`).join(' · ') : 'aucun'}</TableCell></TableRow>
             </TableBody></Table>
             {M.over > 0.5 && <Badge variant="warning" className="whitespace-normal"><AlertTriangle className="mr-1 h-3 w-3 shrink-0" />VIA mesurée supérieure à VIAmax sur {fmtNum(M.over * 100, 0)} % du profil : étalonnage incohérent, Ir non utilisé</Badge>}
+            <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-snug"><b>Lecture des diagraphies instantanées (guide LCPC) :</b> vide franc ⇒ VIA augmente fortement, PO et PI chutent brutalement. Terrain décomprimé ou bourrage ⇒ VIA augmente sensiblement, PO constante ou en légère baisse, PI tend à croître (surtout en terrain argileux). Marno-argileux : le bourrage fausse le lien VIA–PO ; on n’interprète qu’en croisant plusieurs paramètres. La VIA maximale d’un vide dépend de sa hauteur : étalonner par des tests de chute libre du train de tiges à plusieurs profondeurs.</div>
             <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
           </>
         )}
