@@ -64,11 +64,12 @@ interface Prefs {
   labHideCols: string[]; labOffTests: string[] // synthèse labo : colonnes masquées, essais exclus
   mgHideCols: string[]; mgOffTests: string[] // modèle géotechnique
   planPrint: Record<string, unknown> // réglages de l'impression du plan (feuille, échelles, cartouche)
+  chaussee: { voie: string; trafic: string; mat: string; zone: boolean; over: Record<string, { cls?: string; etat?: string }> } // plate-forme et corps de chaussée
   pfHideCols: string[] // synthèse des profils : colonnes masquées
   syHideCols: string[]; syOffTests: string[] // synthèse par couche
 }
 const defaults: Prefs = {
-  labHideCols: [], labOffTests: [], mgHideCols: [], mgOffTests: [], planPrint: {}, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
+  labHideCols: [], labOffTests: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
   coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
