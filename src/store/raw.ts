@@ -102,6 +102,12 @@ export const rawActions = {
       if (!left) useProject.getState().edit((d) => { const s = d.sondages.find((q) => q.id === e.sd); if (s) delete s.data[e.key] }, { merge: 'raw-del-' + id })
     }
   },
+  /** Rattache des essais (ex. orphelins d'un sondage supprimé) à un sondage */
+  reattach(ids: string[], sdId: string) {
+    const set = new Set(ids)
+    useProject.getState().edit((d) => { ensureDep(d).essais.forEach((e) => { if (set.has(e.id)) e.sd = sdId }) }, { merge: 'raw-reattach' })
+    syncMeasures('raw-reattach')
+  },
   duplicate(id: string) {
     const st = useProject.getState()
     const e = depOf(st.project).essais.find((x) => x.id === id)

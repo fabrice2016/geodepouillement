@@ -36,7 +36,7 @@ export const DOT: Record<Statut, string> = { retenu: 'bg-success', ecarte: 'bg-m
 export const PCOL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
 
 export function RawNative() {
-  const { project, list, active } = useVisible()
+  const { project, list, active, filter } = useVisible()
   const { rawSel, set } = useUI(useShallow((s) => ({ rawSel: s.rawSel, set: s.set })))
   const [q, setQ] = React.useState('')
   const [stat, setStat] = React.useState<'all' | Statut>('all')
@@ -63,6 +63,9 @@ export function RawNative() {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   })
+  const known = new Set(project.sondages.map((x) => x.id))
+  const orphanIds = all.filter((e) => !known.has(e.sd)).map((e) => e.id)
+  const hidden = { grp: all.filter((e) => known.has(e.sd) && !ids.has(e.sd)).length, orphan: orphanIds.length, orphanIds }
   const counts = { retenu: all.filter((e) => e.statut === 'retenu').length, revoir: all.filter((e) => e.statut === 'revoir').length, ecarte: all.filter((e) => e.statut === 'ecarte').length }
 
   return (
@@ -85,6 +88,8 @@ export function RawNative() {
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-2 pb-3 max-h-60 md:max-h-none">
+          {hidden.grp > 0 && <div className="mx-1 mb-2 flex items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-foreground"><span>{hidden.grp} essai(s) masqué(s) par le filtre de groupe « {filter === '__none' ? 'Sans groupe' : filter} »</span><Button size="xs" variant="outline" onClick={() => useUI.getState().set({ groupFilter: '' })}>Tout afficher</Button></div>}
+          {hidden.orphan > 0 && <div className="mx-1 mb-2 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-foreground"><span>{hidden.orphan} essai(s) rattaché(s) à un sondage supprimé</span><Button size="xs" variant="outline" onClick={() => { const sid = actions.addSondage('Récupérés'); rawActions.reattach(hidden.orphanIds, sid) }}>Rattacher à un sondage</Button></div>}
           {list.map((sd) => {
             const es = all.filter((e) => e.sd === sd.id && match(e)).sort((a, b) => CAT[a.key].label.localeCompare(CAT[b.key].label) || a.z - b.z)
             if (!es.length && filtering) return null

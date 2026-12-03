@@ -16,7 +16,7 @@ import { EquipCard } from './EquipCard'
 import { confirm } from '@/components/confirm'
 import { countRows, depthMax, groupColor, groupsOf } from '@/core/calc'
 import { ok } from '@/core/geocore'
-import { visibleSondages } from '@/lib/useVisible'
+import { visibleSondages, validFilter } from '@/lib/useVisible'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
@@ -24,7 +24,8 @@ import { toast } from 'sonner'
 
 export function SondagesPage() {
   const project = useProject((s) => s.project)
-  const filter = useUI((s) => s.groupFilter)
+  const rawFilter = useUI((s) => s.groupFilter)
+  const filter = validFilter(project, rawFilter) ? rawFilter : ''
   const [q, setQ] = React.useState('')
   const [groupsOpen, setGroupsOpen] = React.useState(false)
   const list = visibleSondages(project, filter).filter((s) => !q || (s.name + (s.grp ?? '')).toLowerCase().includes(q.toLowerCase()))
