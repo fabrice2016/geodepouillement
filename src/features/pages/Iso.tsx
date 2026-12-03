@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Box, ChevronDown, Download, Pause, Play } from 'lucide-react'
+import { Box, ChevronDown, Download, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, NumInput } from '@/components/common'
 import { depthMax } from '@/core/calc'
 import { PALETTES, paramOptions, setPalette } from '@/features/iso/field'
+import { FitSvg } from '@/components/FitSvg'
 import { CoupeView } from '@/features/iso/CoupeView'
 import { PlanView } from '@/features/iso/PlanView'
 import { StratiView } from '@/features/iso/StratiView'
@@ -44,6 +45,7 @@ export function IsoPage() {
   setPalette(cfg.pal, cfg.palRev) // palette des iso-valeurs, lue par ramp() pendant le rendu des vues
   const [hide, setHide] = React.useState(false)
   const [play, setPlay] = React.useState(false)
+  const [fit, setFit] = React.useState(true)
   const svgRef = React.useRef<SVGSVGElement>(null)
   const scene = React.useRef<SceneApi | null>(null)
   const vol3 = React.useRef<Vol3DApi | null>(null)
@@ -78,6 +80,7 @@ export function IsoPage() {
         <div className="w-72"><Sel v={opt?.id ?? ''} on={(v) => set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
         {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => (vol2d ? vol3.current : scene.current)?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">
+          {view !== '3d' && <Button size="sm" variant="ghost" aria-pressed={fit} onClick={() => setFit((v) => !v)} title={fit ? 'Afficher à la taille réelle (défilement)' : 'Ajuster à la fenêtre'}>{fit ? <Minimize2 /> : <Maximize2 />}{fit ? 'Taille réelle' : 'Ajuster à la fenêtre'}</Button>}
           {(view !== '3d' || vol2d) && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
           <Button size="sm" variant="outline" onClick={() => exp('png')}><Download /> PNG</Button>
           <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button>
@@ -86,8 +89,8 @@ export function IsoPage() {
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
           {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
-            : view === 'coupe' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2">{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} />}</div>
-            : view === 'plan' ? <div className="inline-block min-w-full rounded-xl border bg-card p-2"><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></div>
+            : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} />}</FitSvg>
+            : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></FitSvg>
             : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />
             : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>

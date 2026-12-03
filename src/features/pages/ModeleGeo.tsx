@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { paramsOf, pv } from '@/core/catalog'
-import { stats, stratumRows } from '@/core/calc'
+import { globalSummary, stats, stratumRows } from '@/core/calc'
+import { labInterp } from '@/core/labInterp'
 import { ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
 import { gdFam } from '@/features/guide/guide'
@@ -68,13 +69,15 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
   const rows = React.useMemo(() => modelRows(project, list), [project, list])
   const agr = React.useMemo(() => agressByLayer(project, list, 'sol'), [project, list])
   const agrEau = React.useMemo(() => { const m = agressByLayer(project, list, 'eau'); return m.size ? Math.max(...[...m.values()].map((q) => q.cls)) : null }, [project, list])
+  const interp = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups)])), [project, list])
+  const autoOf = (r: Row) => [...(interp.get(r.name.trim().toLowerCase()) ?? []), agrOf(r.name), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean)
   const agrOf = (name: string) => { const g = agr.get(name.trim().toLowerCase()); return g ? agressPhrase('sol', g.cls) : '' }
   const naps = list.filter((s) => ok(s.nappe)).map((s) => s.nappe as number)
   const napNgf = list.filter((s) => ok(s.nappe) && ok(s.zt)).map((s) => (s.zt as number) - (s.nappe as number))
   const nappe = naps.length ? `Le niveau moyen de la nappe est obtenu à ${fmtNum(naps.reduce((a, b) => a + b, 0) / naps.length, 1)} m/TN${napNgf.length ? ` (${range(napNgf, 2)} m NGF)` : ''}, sur ${naps.length} sondage(s). Ce niveau peut subir des fluctuations saisonnières.${agrEau !== null ? ` ${agressPhrase('eau', agrEau)}.` : ''}` : ''
   const charac = (s: ReturnType<typeof stats>) => (s ? (s.std !== null ? s.mean - s.std / 2 : s.mean) : null)
   const pressio = (r: Row) => [r.em ? `Em ≈ ${f(r.em.harm ?? r.em.mean, 1)} MPa` : '', r.pl ? `Pl*−σ/2 = ${f(charac(r.pl))} MPa` : '', r.pf ? `Pf*−σ/2 ≈ ${f(charac(r.pf))} MPa` : '', ok(r.alpha.a) ? `α = ${fmtNum(r.alpha.a as number, 2)}` : ''].filter(Boolean)
-  const comment = (r: Row) => [r.com, agrOf(r.name), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean).join('\n')
+  const comment = (r: Row) => [r.com, ...autoOf(r)].filter(Boolean).join('\n')
   const copy = async () => {
     const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:6px;border:1px solid #888;font-weight:bold">${t}</th>`
     const td = (t: string, al = 'center') => `<td style="padding:6px;border:1px solid #888;text-align:${al};vertical-align:middle">${t}</td>`
@@ -88,7 +91,7 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
     <Collapsible defaultOpen={false}>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*.</span></span></CollapsibleTrigger>
+          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*, interprétation automatique des essais de laboratoire et in situ.</span></span></CollapsibleTrigger>
           <Button size="sm" variant="outline" onClick={copy}><Copy /> Copier pour Word</Button>
         </div>
         <CollapsibleContent>
@@ -107,15 +110,14 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
                       <div className="text-[11px] text-muted-foreground">{r.alpha.forced ? 'imposé' : `suggéré : ${r.alpha.why}`}</div>
                       {!r.em && <div className="text-xs text-muted-foreground">pas d’essai pressiométrique</div>}</div></td>
                     <td className="border px-2 py-2"><textarea className="w-full resize-y rounded border border-transparent bg-transparent p-1 text-sm placeholder:italic placeholder:text-placeholder hover:border-input focus:border-input focus:outline-none" rows={4} defaultValue={r.com} placeholder="+ ajouter un commentaire" onBlur={(ev) => ev.target.value !== r.com && actions.updateLayer(r.id, { com: ev.target.value })} />
-                      {agrOf(r.name) && <div className="px-1 text-xs text-muted-foreground">• {agrOf(r.name)}</div>}
-                      {r.baseOpen && <div className="px-1 text-xs text-muted-foreground">• Base de la couche non atteinte dans au moins un sondage</div>}</td>
+                      {autoOf(r).map((t) => <div key={t} className="px-1 text-xs text-muted-foreground">• {t}</div>)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {nappe && <p className="border-t px-4 py-2.5 text-sm">{nappe}</p>}
-          <p className="border-t px-4 py-2 text-xs text-muted-foreground">Em : moyenne harmonique. Pl*−σ/2 et Pf*−σ/2 : moyenne arithmétique moins une demi-écart-type. α : tableau usuel de Ménard (NF P 94-261) selon la famille de sol et E<sub>M</sub>/p<sub>l</sub>* ; saisissez une valeur pour l’imposer, videz le champ pour revenir à la suggestion.</p>
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">Em : moyenne harmonique. Pl*−σ/2 et Pf*−σ/2 : moyenne arithmétique moins une demi-écart-type. α : tableau usuel de Ménard (NF P 94-261) selon la famille de sol et E<sub>M</sub>/p<sub>l</sub>* ; saisissez une valeur pour l’imposer, videz le champ pour revenir à la suggestion. Commentaires automatiques (en gris) : moyennes de la couche interprétées selon les classifications usuelles (GTR NF P 11-300, LPC, Terzaghi, ISRM), à valider par l’ingénieur.</p>
         </CollapsibleContent>
       </Card>
     </Collapsible>

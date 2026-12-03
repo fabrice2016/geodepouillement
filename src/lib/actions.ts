@@ -53,7 +53,7 @@ export function saveProject() {
   toast.success('Projet exporté (.json)')
 }
 
-/** Fichiers d'agressivité en attente pour la page « Agressivité béton » (rapports d'analyses chimiques) */
+/** Fichiers d'agressivité en attente pour la page « Essais au laboratoire » (rapports d'analyses chimiques) */
 export const agressQueue: File[] = []
 /**
  * Importe des relevés d'appareil (.txt, .lim, .bor, .csv) ou des PDF : les rapports d'analyses chimiques (agressivité vis-à-vis

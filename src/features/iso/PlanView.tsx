@@ -33,7 +33,7 @@ export const PlanView = React.forwardRef<SVGSVGElement, ViewProps>(function Plan
   const iso = React.useMemo(() => (grid ? isolines(grid.vals, grid.nx, grid.ny, Array.from({ length: n - 1 }, (_, k) => levelAt(k + 1, n, lo, hi, log)), gw / grid.nx, gh / grid.ny) : []), [grid, n, lo, hi, log, gw, gh])
   const groups = [...new Set(list.map((s) => s.grp).filter(Boolean))] as string[]
   const hulls = cfg.hulls ? groups.map((g) => ({ g, hull: convexHull(P.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3) : []
-  if (have.length < 3) return <div className="flex h-72 items-center justify-center rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Il faut au moins 3 sondages avec une valeur pour ce paramètre{cfg.layer ? ' dans cette couche' : ''}{cfg.slice ? ' à cette profondeur (élargissez la tranche ±)' : ''}.</div>
+  if (have.length < 3) return <div className="flex h-48 w-full items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Il faut au moins 3 sondages avec une valeur pour ce paramètre{cfg.layer ? ' dans cette couche' : ''}{cfg.slice ? ' à cette profondeur (élargissez la tranche ±)' : ''}.</div>
   return (
     <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Plan d'iso-valeurs de ${opt.label}`} className="max-w-none bg-card">
       {img && grid && <image href={img} x={X(grid.x0)} y={Y(grid.y1)} width={gw} height={gh} preserveAspectRatio="none" />}

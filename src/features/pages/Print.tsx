@@ -201,7 +201,7 @@ export function PrintPage() {
               )}
               <div className="max-h-[420px] space-y-0.5 overflow-y-auto scroll-thin">
                 <div className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Colonnes</div>
-                {['ax', 'co', 'li', 'ea'].map((k) => <label key={k} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.off[k]} onCheckedChange={() => toggle('off', k)} />{(A().CP_LABEL as Record<string, string>)[k]}</label>)}
+                {['ax', 'co', 'li', 'nm', 'ea'].map((k) => <label key={k} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.off[k]} onCheckedChange={() => toggle('off', k)} />{(A().CP_LABEL as Record<string, string>)[k]}</label>)}
                 {Object.entries(grpTracks).map(([g, ts]) => {
                   const shown = ts.filter((t) => !q || t.title.toLowerCase().includes(q.toLowerCase()))
                   if (!shown.length) return null

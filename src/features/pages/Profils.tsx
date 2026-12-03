@@ -35,6 +35,8 @@ export function ProfilsPage() {
   const [draw, setDraw] = React.useState<{ a: [number, number]; b: [number, number] } | null>(null)
   const drawRef = React.useRef<{ a: [number, number]; b: [number, number] } | null>(null)
   const [byLayer, setByLayer] = React.useState(true)
+  const [lab, setLab] = React.useState<'none' | 'val' | 'sd' | 'both' | 'z'>('none')
+  const [extra, setExtra] = React.useState<string[]>([])
   React.useEffect(() => { setSels([]) }, [cur?.id])
 
   const C = cur ? CAT[cur.test] : null
@@ -66,11 +68,13 @@ export function ProfilsPage() {
   const Zinv = (py: number) => ((py - T) / (H - T - B)) * zmax
   const layerAt = (sd: (typeof list)[number], z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const q = st.find((t) => z >= t.top - 1e-9 && z < t.base) ?? st.filter((t) => z >= t.top).pop(); return project.layers.find((l) => l.id === q?.layerId)?.name ?? '(hors couche)' }
   const ptsIn = (q: { z0: number; z1: number; v0: number; v1: number }) => shown.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1 && p.v >= q.v0 && p.v <= q.v1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
-  const layerRows = () => {
-    const all = shown.flatMap((x) => x.pts.map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
+  const layerRows = (src: { s: (typeof list)[number]; pts: { z: number; v: number }[] }[] = shown) => {
+    const all = src.flatMap((x) => x.pts.map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
     const order = project.layers.map((l) => l.name)
     return [...new Set(all.map((p) => p.layer))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((nm) => ({ key: 'L:' + nm, name: nm, col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: all.filter((p) => p.layer === nm), layer: true }))
   }
+  const fmtV = (v: number) => fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)
+  const extraOpts = extra.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== cur.id)
   const xt = Array.from({ length: 6 }, (_, i) => (useLog ? Math.pow(10, Math.log10(lo) + (i / 5) * (Math.log10(hi) - Math.log10(lo))) : lo + (i / 5) * (hi - lo)))
   const zt = Array.from({ length: Math.floor(zmax / (zmax > 30 ? 5 : 2)) + 1 }, (_, i) => i * (zmax > 30 ? 5 : 2))
 
@@ -96,6 +100,7 @@ export function ProfilsPage() {
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
         {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
         <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
+        <Field label="Étiquettes des points" className="w-48"><Select value={lab} onValueChange={(v) => setLab(v as typeof lab)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem><SelectItem value="val">Valeur</SelectItem><SelectItem value="sd">Nom du sondage</SelectItem><SelectItem value="both">Sondage et valeur</SelectItem><SelectItem value="z">Profondeur</SelectItem></SelectContent></Select></Field>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
         <Card className="overflow-auto p-2 scroll-thin">
@@ -109,6 +114,8 @@ export function ProfilsPage() {
               <g key={x.s.id}>
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.5} strokeOpacity={0.85} strokeLinejoin="round" points={x.pts.map((p) => `${X(p.v)},${Y(p.z)}`).join(' ')} />}
                 {!editing && x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0).map((p, k) => <Mark key={'m' + k} k={x.i} x={X(p.v)} y={Y(p.z)} col={colOf(x)} />)}
+                {lab !== 'none' && x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0).map((p, k) => { const t = lab === 'val' ? fmtV(p.v) : lab === 'sd' ? x.s.name : lab === 'z' ? `${fmtNum(p.z, 1)} m` : `${x.s.name} · ${fmtV(p.v)}`; const right = X(p.v) > W - R - 90
+                  return <text key={'t' + k} x={X(p.v) + (right ? -7 : 7)} y={Y(p.z) - 5} textAnchor={right ? 'end' : 'start'} fontSize={10.5} fontWeight={600} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{t}</text> })}
                 {editing && x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={editing ? 5 : 3.2} fill={p.adj ? '#fff' : colOf(x)} stroke={p.adj ? colOf(x) : 'hsl(var(--background))'} strokeWidth={p.adj ? 2.2 : 1} style={editing && p.eid ? { cursor: 'move', touchAction: 'none' } : undefined}
                   onPointerDown={editing && p.eid ? (ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const e0 = depOf(project).essais.find((q) => q.id === p.eid)!; dragRef.current = { eid: p.eid!, x0: ev.clientX, y0: ev.clientY, on: false, lock: null, z0: e0.z, c0: p.v } } : undefined}
                   onPointerMove={editing ? (ev) => { const d = dragRef.current; if (!d || !svgRef.current) return; const dx = Math.abs(ev.clientX - d.x0), dy = Math.abs(ev.clientY - d.y0); if (!d.on && dx + dy < 8) return; d.on = true; if (!d.lock) d.lock = dx > dy * 1.4 ? 'v' : dy > dx * 1.4 ? 'z' : 'both'
@@ -147,6 +154,23 @@ export function ProfilsPage() {
         ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
         ...(byLayer ? layerRows() : []),
       ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Superposer la synthèse d’autres paramètres</span>
+        <Select value="" onValueChange={(v) => v && setExtra((E) => [...E.filter((q) => q !== v), v])}>
+          <SelectTrigger className="h-8 w-72" aria-label="Ajouter un paramètre à la synthèse"><SelectValue placeholder="+ Ajouter un paramètre…" /></SelectTrigger>
+          <SelectContent>{opts.filter((o) => o.id !== cur.id && !extra.includes(o.id)).map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent>
+        </Select>
+        {extraOpts.length > 0 && <Button size="xs" variant="ghost" onClick={() => setExtra([])}>Tout retirer</Button>}
+        {!extraOpts.length && <span className="text-xs text-muted-foreground">Les sélections tracées s’appliquent aux autres paramètres sur la même tranche de profondeur.</span>}
+      </div>
+      {extraOpts.map((o) => {
+        const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
+        const inZ = (q: Selection) => src.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
+        return <SynthCard key={o.id} unit={o.unit} label={o.param.l} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
+          ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: inZ(q) })),
+          ...(byLayer ? layerRows(src) : []),
+        ]} byLayer={byLayer} setByLayer={setByLayer} file={`${slug(project.name)}_synthese_${slug(o.param.l)}_${stamp()}`} />
+      })}
     </div>
   )
 }
@@ -156,7 +180,7 @@ interface Selection { id: string; name: string; z0: number; z1: number; v0: numb
 const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
 interface SynthRow { key: string; name: string; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
 
-function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file }: { rows: SynthRow[]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string }) {
+function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
   const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—' : fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d))
   const data = rows.map((r) => {
     const s = stats(r.pts.map((p) => p.v))
@@ -181,6 +205,7 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file }: { ro
         {clear && <Button size="sm" variant="ghost" onClick={clear}><Trash2 /> Effacer les sélections</Button>}
         <Button size="sm" variant="outline" onClick={copy} disabled={!data.length}><Copy /> Copier le tableau</Button>
         <Button size="sm" variant="outline" onClick={csv} disabled={!data.length}><FileDown /> CSV</Button>
+        {onRemove && <Button size="icon-sm" variant="ghost" aria-label={`Retirer la synthèse ${label}`} title="Retirer cette synthèse" onClick={onRemove}><X /></Button>}
       </div>
       {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
         <div className="overflow-x-auto scroll-thin rounded-lg border">

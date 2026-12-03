@@ -23,7 +23,9 @@ import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
 
-const AXW = 56, LW = 96, TW = 176, GAP = 10, SNAP = 0.05
+/** Découpe un libellé en lignes d'au plus n caractères (coupure aux espaces) */
+const wrapTxt = (t: string, n: number) => t.split(/\s+/).reduce<string[]>((a, w) => { const last = a[a.length - 1]; if (last !== undefined && (last + ' ' + w).length <= n) a[a.length - 1] = last + ' ' + w; else a.push(w); return a }, [])
+const AXW = 56, LW = 96, NW = 124, TW = 176, GAP = 10, SNAP = 0.05
 
 export function CoupePage() {
   const { project, list, active } = useVisible()
@@ -185,7 +187,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const H = yTop + zmax * pxm + 36
   const eqW = hasEquip(sd.equip) ? 84 : 0
   // les pistes se partagent la largeur disponible (176 px au minimum)
-  const fixedW = AXW + LW + 24 + eqW + 20
+  const fixedW = AXW + LW + NW + 24 + eqW + 20
   const TW = Math.max(176, avail && tracks.length ? Math.floor((avail - fixedW) / tracks.length - GAP) : 176)
   const W = fixedW + tracks.length * (TW + GAP)
   const y = (z: number) => yTop + z * pxm
@@ -205,7 +207,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const lab = (z: number) => fmtNum(elevOf(project, sd, z, ui.coupeAxis), Number.isInteger(step) ? 0 : 1)
 
   const onMove = (e: React.PointerEvent) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }
-  const xTrack = (i: number) => AXW + LW + 24 + eqW + i * (TW + GAP)
+  const xTrack = (i: number) => AXW + LW + NW + 24 + eqW + i * (TW + GAP)
   const tipV = ok(hoverZ) ? hoverZ : null
 
   return (
@@ -218,6 +220,8 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
       {/* grille + axe */}
       {ticks.map((t) => (<g key={t}><line x1={AXW - 4} x2={W - 10} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" strokeDasharray={Number.isInteger(t) ? undefined : '1 4'} opacity={Number.isInteger(t) ? 0.9 : 0.6} /><text x={AXW - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{lab(t)}</text></g>))}
 
+      <text x={AXW + LW / 2} y={yTop - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--muted-foreground))">Lithologie</text>
+      <text x={AXW + LW + NW / 2} y={yTop - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--muted-foreground))">Nom de la couche</text>
       {/* lithologie */}
       <g>
         {strata.map((t) => {
@@ -227,7 +231,8 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
             <g key={t.id}>
               <rect x={AXW} y={y(t.top)} width={LW} height={Math.max(1, y(t.base) - y(t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={isSel ? 2 : 0.8}
                 onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY), false)) }} style={{ cursor: 'pointer' }} />
-              {(y(t.base) - y(t.top)) > 15 && <text x={AXW + LW / 2} y={(y(t.top) + y(t.base)) / 2 + 4} textAnchor="middle" fontSize={11} fill="hsl(0 0% 12%)" pointerEvents="none" style={{ paintOrder: 'stroke' }} stroke="rgba(255,255,255,.55)" strokeWidth={3}>{l?.name}</text>}
+              <rect x={AXW + LW} y={y(t.top)} width={NW} height={Math.max(1, y(t.base) - y(t.top))} fill="hsl(var(--card))" stroke="hsl(var(--foreground) / 0.45)" strokeWidth={0.8} onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} style={{ cursor: 'pointer' }} />
+              {(() => { const hh = y(t.base) - y(t.top), L = wrapTxt(l?.name ?? '', 19).slice(0, Math.max(1, Math.floor((hh - 2) / 13))); return hh > 11 ? <text x={AXW + LW + NW / 2} y={(y(t.top) + y(t.base)) / 2 + 4 - (L.length - 1) * 6.5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))" pointerEvents="none">{L.map((q, i) => <tspan key={i} x={AXW + LW + NW / 2} dy={i ? 13 : 0}>{q}</tspan>)}</text> : null })()}
             </g>
           )
         })}
@@ -249,9 +254,9 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
       {/* équipement du forage */}
       {sd.equip && eqW > 0 && (
         <g>
-          <text x={AXW + LW + 14} y={36} fontSize={12} fontWeight={600} fill="#2e9e3e">Équipement</text>
-          <rect x={AXW + LW + 10} y={yTop} width={eqW - 4} height={zmax * pxm} fill="hsl(var(--muted))" fillOpacity={0.25} stroke="hsl(var(--border))" />
-          <EquipDraw equip={sd.equip} x={AXW + LW + 10} w={eqW - 4} Y={y} z0={0} z1={zmax} u={3.4} id={`c-${sd.id}`} labels={pxm >= 14} />
+          <text x={AXW + LW + NW + 14} y={36} fontSize={12} fontWeight={600} fill="#2e9e3e">Équipement</text>
+          <rect x={AXW + LW + NW + 10} y={yTop} width={eqW - 4} height={zmax * pxm} fill="hsl(var(--muted))" fillOpacity={0.25} stroke="hsl(var(--border))" />
+          <EquipDraw equip={sd.equip} x={AXW + LW + NW + 10} w={eqW - 4} Y={y} z0={0} z1={zmax} u={3.4} id={`c-${sd.id}`} labels={pxm >= 14} />
         </g>
       )}
 

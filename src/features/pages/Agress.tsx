@@ -16,6 +16,7 @@ import { pdfLines } from '@/lib/pdfText'
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { LabSynth } from './LabSynth'
 import { agressQueue } from '@/lib/actions'
 import { cn, fmtNum } from '@/lib/utils'
 
@@ -95,7 +96,7 @@ export function AgressPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-      <PageHeader title="Agressivité vis-à-vis du béton" description="Sols et eaux souterraines : classes d’exposition XA1 à XA3 selon la NF EN 206 (tableau 2), calculées à partir des analyses de laboratoire. Importez directement les rapports d’essai PDF (ALS et formats voisins)."
+      <PageHeader title="Essais au laboratoire" description="Synthèse par couche des essais de laboratoire, et agressivité des sols et eaux souterraines vis-à-vis du béton : classes d’exposition XA1 à XA3 selon la NF EN 206 (tableau 2), calculées à partir des analyses de laboratoire. Importez directement les rapports d’essai PDF (ALS et formats voisins)."
         actions={<>
           {(nSol > 0 || nEau > 0) && <Button variant="outline" onClick={() => copyReport(project, list)}><Copy /> Copier pour Word</Button>}
           <Button variant="outline" onClick={() => { useUI.getState().set({ mesuresTest: 'agsol' }); useUI.getState().setPage('mesures') }}><Table2 /> Saisie manuelle</Button>
@@ -103,6 +104,8 @@ export function AgressPage() {
         </>} />
       <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) read(f); e.target.value = '' }} />
 
+      <LabSynth project={project} list={list} />
+      <h2 className="pt-1 text-base font-semibold">Agressivité vis-à-vis du béton <span className="font-normal text-muted-foreground">· NF EN 206</span></h2>
       {!nSol && !nEau ? (
         <EmptyState icon={<Droplets />} title="Aucune analyse d’agressivité" description="Importez un rapport de laboratoire (PDF) : les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
           <Button onClick={() => fileRef.current?.click()}><FileUp /> Importer des rapports PDF</Button>
