@@ -1,11 +1,12 @@
 import * as React from 'react'
-import { ImagePlus, Layers, Trash2 } from 'lucide-react'
+import { ChevronDown, ImagePlus, Layers, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Field, NumInput } from '@/components/common'
@@ -18,6 +19,11 @@ import { BASES, OVERLAYS } from './sources'
 import { creditsOf } from './Basemap'
 
 const MAXPX = 2400
+
+/** Choix du fond de carte, regroupé (actuel / archives historiques) */
+export function BaseItems() {
+  return <><SelectItem value="none">Aucun</SelectItem>{[...new Set(BASES.map((b) => b.group))].map((g) => <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>{BASES.filter((b) => b.group === g).map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}</SelectGroup>)}</>
+}
 
 /** Image (PNG, JPG ou première page d'un PDF) réduite et convertie en data-URL JPEG */
 async function readPlan(file: File): Promise<{ src: string; w: number; h: number }> {
@@ -81,14 +87,23 @@ export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p
       <div className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4" /> Fond de plan</div>
       {!geo && <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Les cartes en ligne demandent un repère géoréférencé : choisissez Lambert-93, CC ou WGS84 dans <b>Couches & paramètres › Projet</b>. Le plan de masse importé fonctionne dans tous les repères.</p>}
       <Field label="Fond de carte">
-        <Select value={bg.base} onValueChange={(v) => setBg({ base: v as PlanBg['base'] })} disabled={!geo}>
+        <Select value={bg.base} onValueChange={(v) => setBg({ base: v })} disabled={!geo}>
           <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="none">Aucun</SelectItem>{BASES.map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}</SelectContent>
+          <SelectContent><BaseItems /></SelectContent>
         </Select>
       </Field>
       {geo && <div className="space-y-2">
-        {groups.map((g) => <div key={g}><div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{g}</div>
-          {OVERLAYS.filter((o) => o.group === g).map((o) => <label key={o.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm"><Checkbox checked={bg.over.includes(o.id)} onCheckedChange={(c) => toggle(o.id, !!c)} />{o.label}</label>)}</div>)}
+        {groups.map((g) => {
+          const items = OVERLAYS.filter((o) => o.group === g), n = items.filter((o) => bg.over.includes(o.id)).length
+          return (
+            <Collapsible key={g} defaultOpen={n > 0} className="rounded-md border">
+              <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <span>{g}</span><span className="flex items-center gap-1.5">{n > 0 && <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">{n}</span>}<ChevronDown className="h-3.5 w-3.5 transition-transform group-data-[state=open]:rotate-180" /></span>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="px-2.5 pb-1.5">{items.map((o) => <label key={o.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm"><Checkbox checked={bg.over.includes(o.id)} onCheckedChange={(c) => toggle(o.id, !!c)} />{o.label}</label>)}</CollapsibleContent>
+            </Collapsible>
+          )
+        })}
         <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité du fond</span><span>{Math.round(bg.op * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.op]} onValueChange={(v) => setBg({ op: v[0] })} /></div>
         <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité des couches</span><span>{Math.round(bg.opOver * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.opOver]} onValueChange={(v) => setBg({ opOver: v[0] })} /></div>
       </div>}

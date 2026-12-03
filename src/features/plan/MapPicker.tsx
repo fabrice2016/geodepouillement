@@ -11,7 +11,7 @@ import { fromLonLat, fromPlanXY, isGeoref, planCrs, toPlanXY } from '@/lib/geo'
 import { actions, useProject } from '@/store/project'
 import { PLAN_BG, useUI, type PlanBg } from '@/store/ui'
 import type { Sondage } from '@/core/types'
-import { BASES } from './sources'
+import { BaseItems } from './PlanBgPanel'
 import { Basemap, PlanImage, creditsOf, type Frame } from './Basemap'
 
 const W = 900, H = 520, MAXSC = 60 // px par mètre au zoom maximal
@@ -23,7 +23,7 @@ export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void })
   const crs = project.crs, pc = planCrs(crs), geo = isGeoref(crs)
   const others = project.sondages.filter((s) => s.id !== sd.id).map((s) => ({ s, ...posOf(project, s) })).filter((p) => !p.auto)
   const mine = (() => { const p = posOf(project, sd); return p.auto ? null : { x: p.x, y: p.y } })()
-  const [base, setBase] = React.useState<PlanBg['base']>(prefs?.base && prefs.base !== 'none' ? prefs.base : 'ign-plan')
+  const [base, setBase] = React.useState<string>(prefs?.base && prefs.base !== 'none' ? prefs.base : 'ign-plan')
   const [cad, setCad] = React.useState(!!prefs?.over?.includes('cadastre'))
   const [mark, setMark] = React.useState<{ x: number; y: number } | null>(mine)
   const [cur, setCur] = React.useState<{ x: number; y: number } | null>(null)
@@ -78,7 +78,7 @@ export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void })
               <Input className="h-9 min-w-48 flex-1" placeholder="Rechercher une adresse ou une commune…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher une adresse" />
               <Button type="submit" size="sm" variant="outline"><Search /> Chercher</Button>
             </form>
-            <div className="w-56"><Select value={base} onValueChange={(v) => setBase(v as PlanBg['base'])}><SelectTrigger className="h-9" aria-label="Fond de carte"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Sans fond</SelectItem>{BASES.map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}</SelectContent></Select></div>
+            <div className="w-56"><Select value={base} onValueChange={(v) => setBase(v)}><SelectTrigger className="h-9" aria-label="Fond de carte"><SelectValue /></SelectTrigger><SelectContent><BaseItems /></SelectContent></Select></div>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={cad} onCheckedChange={(c) => setCad(!!c)} /> Cadastre</label>
           </>}
         </div>

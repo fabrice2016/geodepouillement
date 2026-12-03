@@ -24,7 +24,7 @@ export interface IsoCfg {
   open: Record<string, boolean>
 }
 /** Fond de plan du plan d'implantation */
-export interface PlanBg { base: 'none' | 'ign-plan' | 'ign-ortho' | 'osm'; over: string[]; img: boolean; op: number; opOver: number }
+export interface PlanBg { base: string; /* 'none' ou l'identifiant d'un fond de features/plan/sources */ over: string[]; img: boolean; op: number; opOver: number }
 export const PLAN_BG: PlanBg = { base: 'none', over: [], img: true, op: 1, opOver: 0.7 }
 export const ISO_INIT: IsoCfg = { view: 'coupe', rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true } }
 interface Prefs {

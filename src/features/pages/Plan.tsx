@@ -32,6 +32,7 @@ export const posOf = (p: Project, sd: Sondage) => {
 }
 
 const MAXK = 80 // zoom maximal (× l'ajustement initial)
+const MINK = 0.01 // dézoom maximal : de quoi replacer le projet dans son contexte (commune, agglomération)
 
 export function PlanPage() {
   const { project, list, active } = useVisible()
@@ -69,7 +70,7 @@ export function PlanPage() {
   const onWheel = (e: React.WheelEvent) => {
     const { px, py } = toSvg(e)
     const f = e.deltaY < 0 ? 1.15 : 1 / 1.15
-    setView((v) => { const k = Math.max(0.3, Math.min(MAXK, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
+    setView((v) => { const k = Math.max(MINK, Math.min(MAXK, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
   }
   const onDown = (e: React.PointerEvent, id?: string) => {
     e.stopPropagation()
@@ -122,7 +123,7 @@ export function PlanPage() {
         <Card id="print-area" className="relative min-h-[320px] overflow-hidden" ref={wrap}>
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
             <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(MAXK, v.k * 1.3) }))}><ZoomIn /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.3) }))}><ZoomOut /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(MINK, v.k / 1.3) }))}><ZoomOut /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Ajuster" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
           </div>
