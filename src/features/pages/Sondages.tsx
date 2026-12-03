@@ -21,6 +21,8 @@ import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { toast } from 'sonner'
+import { MapPicker } from '@/features/plan/MapPicker'
+import { isGeoref } from '@/lib/geo'
 
 export function SondagesPage() {
   const project = useProject((s) => s.project)
@@ -88,6 +90,7 @@ function Detail({ id }: { id: string }) {
   const sd = project.sondages.find((s) => s.id === id)!
   const groups = groupsOf(project)
   const [newGrp, setNewGrp] = React.useState('')
+  const [pick, setPick] = React.useState(false)
   const lev = ok(sd.zt)
   const sorted = [...sd.strata].sort((a, b) => a.top - b.top)
   const nappeShown = ok(sd.nappe) ? (project.ngf && lev ? sd.zt! - sd.nappe : sd.nappe) : null
@@ -126,8 +129,13 @@ function Detail({ id }: { id: string }) {
               <Field label={project.crs === 'wgs84' ? 'Longitude (°)' : 'X (m)'}><NumInput className="h-9 border-input bg-transparent text-left" value={sd.x} decimals={project.crs === 'wgs84' ? 7 : 2} onCommit={(v) => actions.updateSondage(sd.id, { x: v ?? undefined })} placeholder="auto" /></Field>
               <Field label={project.crs === 'wgs84' ? 'Latitude (°)' : 'Y (m)'}><NumInput className="h-9 border-input bg-transparent text-left" value={sd.y} decimals={project.crs === 'wgs84' ? 7 : 2} onCommit={(v) => actions.updateSondage(sd.id, { y: v ?? undefined })} placeholder="auto" /></Field>
               <Field label="Cote de tête (m NGF)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.zt} decimals={2} onCommit={(v) => actions.updateSondage(sd.id, { zt: v ?? undefined })} placeholder="non nivelé" /></Field>
+              <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
+                <Button size="sm" variant="outline" disabled={!isGeoref(project.crs) && !project.planImg} onClick={() => setPick(true)}><MapPin /> Pointer sur la carte</Button>
+                <span className="text-xs text-muted-foreground">{isGeoref(project.crs) || project.planImg ? 'Cliquez l’emplacement sur un fond IGN, OpenStreetMap ou sur votre plan de masse : X et Y sont renseignés.' : 'Choisissez un repère géoréférencé (Couches & paramètres › Projet) ou importez un plan de masse (Plan d’implantation).'}</span>
+              </div>
             </CardContent>
           </Card>
+          {pick && <MapPicker sd={sd} onClose={() => setPick(false)} />}
 
           <Card>
             <CardHeader className="pb-3">
