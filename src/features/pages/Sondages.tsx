@@ -123,8 +123,8 @@ function Detail({ id }: { id: string }) {
                 </Select>
               </Field>
               <Field label="Nouveau groupe"><div className="flex gap-1.5"><Input className="h-9" placeholder="ex. Ouvrage F" value={newGrp} onChange={(e) => setNewGrp(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newGrp.trim()) { actions.updateSondage(sd.id, { grp: newGrp.trim() }); setNewGrp('') } }} /><Button variant="outline" size="icon" className="shrink-0" disabled={!newGrp.trim()} onClick={() => { actions.updateSondage(sd.id, { grp: newGrp.trim() }); setNewGrp('') }} aria-label="Affecter"><Plus /></Button></div></Field>
-              <Field label="X (m)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.x} decimals={2} onCommit={(v) => actions.updateSondage(sd.id, { x: v ?? undefined })} placeholder="auto" /></Field>
-              <Field label="Y (m)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.y} decimals={2} onCommit={(v) => actions.updateSondage(sd.id, { y: v ?? undefined })} placeholder="auto" /></Field>
+              <Field label={project.crs === 'wgs84' ? 'Longitude (°)' : 'X (m)'}><NumInput className="h-9 border-input bg-transparent text-left" value={sd.x} decimals={project.crs === 'wgs84' ? 7 : 2} onCommit={(v) => actions.updateSondage(sd.id, { x: v ?? undefined })} placeholder="auto" /></Field>
+              <Field label={project.crs === 'wgs84' ? 'Latitude (°)' : 'Y (m)'}><NumInput className="h-9 border-input bg-transparent text-left" value={sd.y} decimals={project.crs === 'wgs84' ? 7 : 2} onCommit={(v) => actions.updateSondage(sd.id, { y: v ?? undefined })} placeholder="auto" /></Field>
               <Field label="Cote de tête (m NGF)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.zt} decimals={2} onCommit={(v) => actions.updateSondage(sd.id, { zt: v ?? undefined })} placeholder="non nivelé" /></Field>
             </CardContent>
           </Card>

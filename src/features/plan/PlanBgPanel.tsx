@@ -1,0 +1,109 @@
+import * as React from 'react'
+import { ImagePlus, Layers, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { Field, NumInput } from '@/components/common'
+import { pdfjs } from '@/lib/pdfText'
+import { crsLabel, isGeoref } from '@/lib/geo'
+import { actions } from '@/store/project'
+import type { PlanBg } from '@/store/ui'
+import type { PlanImg, PlanImgPt } from '@/core/types'
+import { BASES, OVERLAYS } from './sources'
+import { creditsOf } from './Basemap'
+
+const MAXPX = 2400
+
+/** Image (PNG, JPG ou première page d'un PDF) réduite et convertie en data-URL JPEG */
+async function readPlan(file: File): Promise<{ src: string; w: number; h: number }> {
+  let bmp: CanvasImageSource, w: number, h: number
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    const doc = await (await pdfjs()).getDocument({ data: await file.arrayBuffer() }).promise
+    const pg = await doc.getPage(1), v0 = pg.getViewport({ scale: 1 }), s = MAXPX / Math.max(v0.width, v0.height)
+    const v = pg.getViewport({ scale: s }), cv = document.createElement('canvas'); cv.width = Math.round(v.width); cv.height = Math.round(v.height)
+    await pg.render({ canvasContext: cv.getContext("2d")!, viewport: v } as never).promise
+    bmp = cv; w = cv.width; h = cv.height
+  } else {
+    const im = await createImageBitmap(file); bmp = im; w = im.width; h = im.height
+  }
+  const k = Math.min(1, MAXPX / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k)
+  const c = cv.getContext('2d')!; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(bmp, 0, 0, cv.width, cv.height)
+  return { src: cv.toDataURL('image/jpeg', 0.86), w: cv.width, h: cv.height }
+}
+
+function Calib({ img, crs, onClose }: { img: Omit<PlanImg, 'a' | 'b'> & Partial<Pick<PlanImg, 'a' | 'b'>>; crs: string; onClose: () => void }) {
+  const [pts, setPts] = React.useState<[Partial<PlanImgPt>, Partial<PlanImgPt>]>([img.a ?? {}, img.b ?? {}])
+  const [next, setNext] = React.useState<0 | 1>(img.a && img.b ? 0 : 0)
+  const unit = crs === 'wgs84' ? '°' : 'm'
+  const set = (i: 0 | 1, p: Partial<PlanImgPt>) => setPts((q) => (i === 0 ? [{ ...q[0], ...p }, q[1]] : [q[0], { ...q[1], ...p }]))
+  const done = pts.every((p) => ['px', 'py', 'x', 'y'].every((k) => Number.isFinite((p as Record<string, number>)[k]))) && (pts[0].px !== pts[1].px || pts[0].py !== pts[1].py)
+  const lab = crs === 'wgs84' ? ['Longitude', 'Latitude'] : ['X', 'Y']
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader><DialogTitle>Caler le plan de masse</DialogTitle><DialogDescription>Cliquez deux points de l’image dont vous connaissez les coordonnées (angles de bâtiment, bornes…), puis saisissez-les. Plus les points sont éloignés, plus le calage est précis.</DialogDescription></DialogHeader>
+        <div className="relative max-h-[50vh] overflow-auto rounded-lg border bg-muted/30">
+          <div className="relative cursor-crosshair" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); set(next, { px: ((e.clientX - r.left) / r.width) * img.w, py: ((e.clientY - r.top) / r.height) * img.h }); setNext(next === 0 ? 1 : 0) }}>
+            <img src={img.src} alt="Plan à caler" className="block w-full select-none" draggable={false} />
+            {pts.map((p, i) => Number.isFinite(p.px) && Number.isFinite(p.py) ? <span key={i} className="pointer-events-none absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-primary text-[11px] font-bold text-primary-foreground shadow" style={{ left: `${(p.px! / img.w) * 100}%`, top: `${(p.py! / img.h) * 100}%` }}>{i === 0 ? 'A' : 'B'}</span> : null)}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">Prochain clic : point {next === 0 ? 'A' : 'B'} (le clic remplace la position du point). Repère du projet : {crsLabel(crs)}.</p>
+        <div className="grid grid-cols-2 gap-4">
+          {([0, 1] as const).map((i) => (
+            <div key={i} className="space-y-2 rounded-lg border p-3"><div className="text-sm font-semibold">Point {i === 0 ? 'A' : 'B'}</div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label={`${lab[0]} (${unit})`}><NumInput className="h-9" decimals={crs === 'wgs84' ? 7 : 2} value={pts[i].x} onCommit={(v) => set(i, { x: v ?? undefined })} /></Field>
+                <Field label={`${lab[1]} (${unit})`}><NumInput className="h-9" decimals={crs === 'wgs84' ? 7 : 2} value={pts[i].y} onCommit={(v) => set(i, { y: v ?? undefined })} /></Field>
+              </div></div>
+          ))}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={!done} onClick={() => { actions.setPlanImg({ ...img, a: pts[0] as PlanImgPt, b: pts[1] as PlanImgPt }); toast.success('Plan de masse calé'); onClose() }}>Enregistrer le calage</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Panneau « Fond de plan » : fonds IGN / OpenStreetMap, couches Géorisques et BRGM, plan de masse importé */
+export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p: Partial<PlanBg>) => void; crs: string; planImg?: PlanImg }) {
+  const geo = isGeoref(crs)
+  const [draft, setDraft] = React.useState<(Omit<PlanImg, 'a' | 'b'> & Partial<Pick<PlanImg, 'a' | 'b'>>) | null>(null)
+  const file = React.useRef<HTMLInputElement>(null)
+  const groups = [...new Set(OVERLAYS.map((o) => o.group))]
+  const toggle = (id: string, on: boolean) => setBg({ over: on ? [...bg.over, id] : bg.over.filter((x) => x !== id) })
+  return (
+    <Card><CardContent className="space-y-3 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4" /> Fond de plan</div>
+      {!geo && <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Les cartes en ligne demandent un repère géoréférencé : choisissez Lambert-93, CC ou WGS84 dans <b>Couches & paramètres › Projet</b>. Le plan de masse importé fonctionne dans tous les repères.</p>}
+      <Field label="Fond de carte">
+        <Select value={bg.base} onValueChange={(v) => setBg({ base: v as PlanBg['base'] })} disabled={!geo}>
+          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="none">Aucun</SelectItem>{BASES.map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}</SelectContent>
+        </Select>
+      </Field>
+      {geo && <div className="space-y-2">
+        {groups.map((g) => <div key={g}><div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{g}</div>
+          {OVERLAYS.filter((o) => o.group === g).map((o) => <label key={o.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm"><Checkbox checked={bg.over.includes(o.id)} onCheckedChange={(c) => toggle(o.id, !!c)} />{o.label}</label>)}</div>)}
+        <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité du fond</span><span>{Math.round(bg.op * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.op]} onValueChange={(v) => setBg({ op: v[0] })} /></div>
+        <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité des couches</span><span>{Math.round(bg.opOver * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.opOver]} onValueChange={(v) => setBg({ opOver: v[0] })} /></div>
+      </div>}
+      <div className="space-y-2 border-t pt-3">
+        <div className="text-xs font-medium text-muted-foreground">Plan de masse (image ou PDF)</div>
+        <input ref={file} type="file" accept="image/*,application/pdf" className="hidden" onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return
+          try { const r = await readPlan(f); setDraft({ name: f.name, ...r }) } catch { toast.error('Fichier illisible', { description: 'Utilisez un PNG, un JPG ou un PDF.' }) }
+        }} />
+        {planImg ? <>
+          <div className="flex items-center gap-2 text-sm"><Switch checked={bg.img} onCheckedChange={(v) => setBg({ img: v })} /><span className="min-w-0 flex-1 truncate" title={planImg.name}>{planImg.name}</span></div>
+          <div className="flex flex-wrap gap-1.5"><Button size="xs" variant="outline" onClick={() => setDraft(planImg)}>Recaler</Button><Button size="xs" variant="outline" onClick={() => file.current?.click()}>Remplacer</Button><Button size="xs" variant="ghost" onClick={() => actions.setPlanImg(undefined)}><Trash2 /> Retirer</Button></div>
+        </> : <Button size="sm" variant="outline" onClick={() => file.current?.click()}><ImagePlus /> Importer un plan de masse</Button>}
+      </div>
+      {geo && bg.base !== 'none' || bg.over.length ? <p className="text-[11px] leading-snug text-muted-foreground">{creditsOf(bg)}. Fonds chargés depuis internet (services publics), repris dans l’export SVG.</p> : null}
+    </CardContent>{draft && <Calib img={draft} crs={crs} onClose={() => setDraft(null)} />}</Card>
+  )
+}

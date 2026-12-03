@@ -46,6 +46,9 @@ export interface Sondage {
 
 export interface CalcPar { gw: number; gam: number; k0: number; a: number; er: number; nkt: number; M: number; H: number; A: number; Mp: number }
 
+export interface PlanImgPt { px: number; py: number; x: number; y: number }
+export interface PlanImg { name: string; src: string; w: number; h: number; a: PlanImgPt; b: PlanImgPt }
+
 export interface Project {
   name: string
   profiles: Profile[]
@@ -58,6 +61,8 @@ export interface Project {
   par: Partial<CalcPar> & { p0auto?: boolean }
   gprof: Record<string, string>
   gniv: Record<string, number>
+  /** Plan de masse importé (image calée sur deux points de coordonnées connues) */
+  planImg?: PlanImg
   /** Données du module « Essais bruts » conservées telles quelles */
   depouillement?: unknown
 }

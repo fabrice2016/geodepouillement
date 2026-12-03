@@ -3,7 +3,10 @@ import { Plus, Trash2, Copy, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from 'sonner'
+import { ok } from '@/core/geocore'
+import { CRS_LIST, crsLabel, isGeoref } from '@/lib/geo'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -127,12 +130,23 @@ function Calc() {
 
 function Site() {
   const project = useProject((s) => s.project)
+  const [convert, setConvert] = React.useState(true)
   return (
     <Card className="max-w-xl">
       <CardHeader><CardTitle className="text-base">Projet</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <Field label="Nom du projet"><TextInput className="h-9 border-input" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} /></Field>
-        <Field label="Repère des coordonnées"><Input className="h-9" value={project.crs === 'local' ? 'Repère local (m)' : project.crs} disabled /></Field>
+        <Field label="Repère des coordonnées" hint={isGeoref(project.crs) ? 'Les fonds de carte du plan d’implantation (IGN, OpenStreetMap, Géorisques, BRGM) sont disponibles.' : 'Choisissez un repère géoréférencé pour afficher un fond de carte sous le plan d’implantation.'}>
+          <Select value={CRS_LIST.some((c) => c.id === project.crs) ? project.crs : 'local'} onValueChange={(v) => {
+            const has = project.sondages.some((s) => ok(s.x) && ok(s.y)), can = has && isGeoref(project.crs) && isGeoref(v)
+            actions.setCrs(v, can && convert)
+            if (can && convert) toast.success('Coordonnées converties', { description: `${crsLabel(project.crs)} → ${crsLabel(v)}` })
+          }}>
+            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>{[...new Set(CRS_LIST.map((c) => c.group))].map((g) => <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>{CRS_LIST.filter((c) => c.group === g).map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectGroup>)}</SelectContent>
+          </Select>
+        </Field>
+        <label className="flex items-start gap-3"><Switch checked={convert} onCheckedChange={setConvert} className="mt-0.5" /><span><span className="text-sm font-medium">Convertir les coordonnées existantes</span><span className="block text-xs text-muted-foreground">Au changement de repère géoréférencé, les X / Y des sondages sont recalculés. Désactivé : seules l’interprétation et l’unité changent (utile pour corriger un repère mal choisi). Depuis le repère local, rien n’est converti.</span></span></label>
         <label className="flex items-start gap-3"><Switch checked={project.ngf} onCheckedChange={(v) => actions.setNgf(v)} className="mt-0.5" /><span><span className="text-sm font-medium">Saisir les niveaux d’eau en m NGF</span><span className="block text-xs text-muted-foreground">Nécessite la cote de tête du sondage. Le stockage reste en profondeur (m/TN).</span></span></label>
       </CardContent>
     </Card>

@@ -87,6 +87,8 @@ export function normalizeProject(s: any): Project | null {
     name: String(s.name || 'Projet'), profiles: pf, layers, sondages, activeId, ngf: !!s.ngf,
     crs: typeof s.crs === 'string' ? s.crs : 'local', geo, par, gprof, gniv,
   }
+  const pi = s.planImg, pt = (q: any) => q && ['px', 'py', 'x', 'y'].every((k) => Number.isFinite(+q[k]))
+  if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y } }
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
   return proj
 }
@@ -97,6 +99,7 @@ export function toLegacyJson(p: Project) {
     app: 'GéoDépouillement', version: 2, name: p.name, profiles: p.profiles, layers: p.layers,
     sondages: p.sondages.map(({ data, ...sd }) => ({ ...sd, ...data })),
     activeId: p.activeId, ngf: p.ngf, crs: p.crs, geo: p.geo, par: p.par, gprof: p.gprof, gniv: p.gniv, fv: 2,
+    ...(p.planImg ? { planImg: p.planImg } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }
 }

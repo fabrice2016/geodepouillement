@@ -3,6 +3,7 @@ import { produce, type Draft } from 'immer'
 import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
+import { convertCrs } from '@/lib/geo'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
 
 const KEY = 'geodep-v2'
@@ -298,6 +299,15 @@ export const actions = {
     }, { merge: 'par' })
   },
   setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
+  /** Change le repère ; `convert` recalcule les coordonnées des sondages (repères géoréférencés seulement) */
+  setCrs(crs: string, convert: boolean) {
+    useProject.getState().edit((d) => {
+      if (convert) d.sondages.forEach((s) => { if (ok(s.x) && ok(s.y)) { const c = convertCrs(d.crs, crs, s.x as number, s.y as number); if (c) { const dec = crs === 'wgs84' ? 7 : 2; s.x = +c[0].toFixed(dec); s.y = +c[1].toFixed(dec) } } })
+      if (convert && d.planImg) for (const q of [d.planImg.a, d.planImg.b]) { const c = convertCrs(d.crs, crs, q.x, q.y); if (c) { const dec = crs === 'wgs84' ? 7 : 2; q.x = +c[0].toFixed(dec); q.y = +c[1].toFixed(dec) } } // le calage du plan de masse suit le repère
+      d.crs = crs
+    })
+  },
+  setPlanImg(img: Project['planImg']) { useProject.getState().edit((d) => { if (img) d.planImg = img; else delete d.planImg }) },
   setNgf(v: boolean) { useProject.getState().edit((d) => { d.ngf = v }) },
   /* ----- mesures ----- */
   addRow(sdId: string, test: string, row?: Partial<Row>) {

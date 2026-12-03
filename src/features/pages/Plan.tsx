@@ -16,6 +16,10 @@ import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { fmtNum } from '@/lib/utils'
 import type { Project, Sondage } from '@/core/types'
+import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
+import { PLAN_BG } from '@/store/ui'
+import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
+import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 
 /** Position d'un sondage (m) ; implantation automatique en grille si non renseignée */
 export const posOf = (p: Project, sd: Sondage) => {
@@ -23,20 +27,26 @@ export const posOf = (p: Project, sd: Sondage) => {
   const grps = groupsOf(p)
   const gi = sd.grp ? grps.indexOf(sd.grp) : grps.length
   const k = p.sondages.filter((s) => (s.grp ? grps.indexOf(s.grp) : grps.length) === gi).indexOf(sd)
-  return { x: ok(sd.x) ? sd.x : (k % 6) * 25, y: ok(sd.y) ? sd.y : gi * 30 + Math.floor(k / 6) * 20, auto: !(ok(sd.x) && ok(sd.y)) }
+  const given = ok(sd.x) && ok(sd.y), m = given && p.crs === 'wgs84' ? toPlanXY(p.crs, sd.x as number, sd.y as number) : null // WGS84 : tracé en mètres (Lambert-93)
+  return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : (k % 6) * 25, y: m ? m[1] : ok(sd.y) ? (sd.y as number) : gi * 30 + Math.floor(k / 6) * 20, auto: !given }
 }
 
 export function PlanPage() {
   const { project, list, active } = useVisible()
-  const { planLabels, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, set: s.set, setPage: s.setPage })))
+  const { planLabels, planBg, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planBg: s.planBg, set: s.set, setPage: s.setPage })))
+  const bg = { ...PLAN_BG, ...planBg }
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
   const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean } | null>(null)
   const W = 900, H = 560, PAD = 60
 
   const pts = list.map((s) => ({ s, ...posOf(project, s) }))
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y)
-  const x0 = Math.min(...xs, 0), x1 = Math.max(...xs, 1), y0 = Math.min(...ys, 0), y1 = Math.max(...ys, 1)
+  // repère géoréférencé : cadrage sur les sondages positionnés (pas sur l'origine du repère), au moins 60 m de large
+  const geoRef = project.crs !== 'local' && pts.some((p) => !p.auto)
+  const fitPts = geoRef ? pts.filter((p) => !p.auto) : pts
+  const xs = fitPts.map((p) => p.x), ys = fitPts.map((p) => p.y)
+  let x0 = Math.min(...xs, ...(geoRef ? [] : [0])), x1 = Math.max(...xs, ...(geoRef ? [] : [1])), y0 = Math.min(...ys, ...(geoRef ? [] : [0])), y1 = Math.max(...ys, ...(geoRef ? [] : [1]))
+  if (geoRef) { for (const [lo, hi, set] of [[x0, x1, (a: number, b: number) => { x0 = a; x1 = b }], [y0, y1, (a: number, b: number) => { y0 = a; y1 = b }]] as const) { if (hi - lo < 60) { const c = (hi + lo) / 2; set(c - 30, c + 30) } } }
   const sc = Math.min((W - PAD * 2) / Math.max(1, x1 - x0), (H - PAD * 2) / Math.max(1, y1 - y0))
   const base = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PAD * 2 - (y1 - y0) * sc) / 2 }
   const X = (x: number) => (base.ox + x * base.sc) * view.k + view.x
@@ -64,11 +74,17 @@ export function PlanPage() {
     else if (d.id && Math.hypot(px - d.sx, py - d.sy) > 3) {
       const g = inv(px, py)
       const st = e.shiftKey ? 0.1 : 1
-      actions.updateSondage(d.id, { x: Math.round(g.x / st) * st, y: Math.round(g.y / st) * st }, 'plan-' + d.id)
+      const gx = Math.round(g.x / st) * st, gy = Math.round(g.y / st) * st
+      const w = project.crs === 'wgs84' ? fromPlanXY(project.crs, gx, gy) : null // retour en longitude / latitude
+      actions.updateSondage(d.id, w ? { x: +w[0].toFixed(7), y: +w[1].toFixed(7) } : { x: gx, y: gy }, 'plan-' + d.id)
     }
   }
   const onUp = () => { drag.current = null }
 
+  const pc = planCrs(project.crs)
+  const frame: Frame = { crs: pc, W, H, X, Y, inv, sc: base.sc * view.k, cssScale: (svgRef.current?.getBoundingClientRect().width ?? W) / W }
+  const geoBg = pc !== 'local' && (bg.base !== 'none' || bg.over.length > 0)
+  const credits = geoBg ? creditsOf(bg) : ''
   const exportSvg = () => {
     if (!svgRef.current) return
     const c = svgRef.current.cloneNode(true) as SVGSVGElement
@@ -99,6 +115,8 @@ export function PlanPage() {
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
           </div>
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
+            {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
+            {geoBg && <Basemap bg={bg} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
             {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
             {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
@@ -117,10 +135,12 @@ export function PlanPage() {
               )
             })}
             <g transform={`translate(${W - 40},${H - 50})`}><circle r={18} fill="hsl(var(--card))" stroke="hsl(var(--border))" /><path d="M0 -13 L5 4 L0 0 L-5 4 Z" fill="hsl(var(--foreground))" /><text y={14} textAnchor="middle" fontSize={9} fontWeight={700} fill="hsl(var(--foreground))">N</text></g>
+            {credits && <text x={W - 6} y={H - 5} textAnchor="end" fontSize={8} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={2.5} paintOrder="stroke">{credits}</text>}
             <g transform={`translate(16,${H - 22})`}><line x2={gridStep * base.sc * view.k} stroke="hsl(var(--foreground))" strokeWidth={2} /><text y={-5} fontSize={10} fill="hsl(var(--foreground))">{gridStep} m</text></g>
           </svg>
         </Card>
         <div className="space-y-3">
+          <PlanBgPanel bg={bg} setBg={(p) => set({ planBg: { ...bg, ...p } })} crs={project.crs} planImg={project.planImg} />
           {active ? (
             <Card><CardContent className="p-4">
               <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{active.name}</div><div className="text-xs text-muted-foreground">{active.grp ?? 'sans groupe'}</div></div>

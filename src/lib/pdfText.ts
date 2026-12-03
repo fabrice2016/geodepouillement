@@ -3,7 +3,7 @@ export interface PdfItem { s: string; x: number; w: number }
 export interface PdfLine { y: number; items: PdfItem[]; page: number }
 
 let lib: Promise<typeof import('pdfjs-dist')> | null = null
-async function pdfjs() {
+export async function pdfjs() {
   if (!lib) lib = (async () => {
     const m = await import('pdfjs-dist')
     const w = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
