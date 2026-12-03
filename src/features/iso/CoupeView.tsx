@@ -6,9 +6,9 @@ import { buildField, colorOf, isolines, levelAt, pointsOf, rampCss, tOf, type Pt
 import { canvasUrl, fmtV, SvgLegend, type ViewProps } from './shared'
 
 /** Coupe d'iso-valeurs : champ interpolé entre les sondages du profil, isolignes, points, courbes */
-export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg }, ref) {
+export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg, fitH }, ref) {
   const log = !!opt.param.log
-  const COLW = 90, L = 70, R = 60, T = 40, B = 20, pxm = cfg.pxm
+  const COLW = 90, L = 70, R = 60, T = 40, B = 20
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
   const xs = React.useMemo(() => {
     if (!cfg.real) return cols.map((_, i) => i * COLW)
@@ -20,6 +20,7 @@ export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function Cou
   const depths = cols.map((s) => Math.max(2, depthMax(s)))
   const zmax = Math.ceil(Math.max(...depths) + 0.5)
   const xmax = xs[xs.length - 1] || 1
+  const pxm = fitH ? Math.min(60, Math.max(4, (fitH - T - B) / zmax)) : cfg.pxm // hauteur ajustée à la fenêtre
   const W = L + xmax + R + 130, H = T + zmax * pxm + B
   const pts = React.useMemo(() => cols.map((s) => pointsOf(project, s, opt, 0.5, filt)), [cols, project, opt, filt])
   const field = React.useMemo(() => buildField({ xs, depth: depths, pts }, { x0: 0, x1: xmax, zmax, nx: Math.max(12, Math.round(xmax / 4)), nz: Math.max(12, Math.round((zmax * pxm) / 4)), rz: cfg.fdist, rxFactor: cfg.rxf, log, lin: cfg.fint === 'lin' }), [xs, pts, zmax, pxm, cfg.fdist, cfg.rxf, cfg.fint]) // eslint-disable-line react-hooks/exhaustive-deps

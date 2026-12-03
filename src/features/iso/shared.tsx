@@ -7,7 +7,7 @@ import { rampCss, type ParamOpt } from './field'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
 
-export interface ViewProps { project: Project; list: Sondage[]; opt: ParamOpt; cfg: IsoCfg }
+export interface ViewProps { project: Project; list: Sondage[]; opt: ParamOpt; cfg: IsoCfg; fitW?: number; fitH?: number }
 export const fmtV = (v: number) => fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)
 
 /** Convertit un canevas en image PNG (data URL) */

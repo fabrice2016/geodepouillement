@@ -47,6 +47,14 @@ export function IsoPage() {
   const [play, setPlay] = React.useState(false)
   const [fit, setFit] = React.useState(true)
   const svgRef = React.useRef<SVGSVGElement>(null)
+  const area = React.useRef<HTMLDivElement>(null)
+  const [box, setBox] = React.useState<{ w: number; h: number } | null>(null)
+  React.useEffect(() => {
+    const el = area.current; if (!el) return
+    const m = () => setBox({ w: Math.floor(el.clientWidth - 24 - 18), h: Math.floor(el.clientHeight - 24 - 28 - 18) })
+    m(); const ro = new ResizeObserver(m); ro.observe(el)
+    return () => ro.disconnect()
+  }, [hide])
   const scene = React.useRef<SceneApi | null>(null)
   const vol3 = React.useRef<Vol3DApi | null>(null)
 
@@ -66,6 +74,7 @@ export function IsoPage() {
   if (!all.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
   const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
   const view = cfg.view
+  const fitH = fit && box && box.h > 200 ? box.h : undefined, fitW = fit && box && box.w > 300 ? box.w : undefined
   const vol2d = view === '3d' && cfg.v3 === 'vol'
   const exp = (f: 'svg' | 'png') => {
     if (vol2d) { exportSvg(vol3.current?.svg() ?? null, 'volume_3d', f, project); return }
@@ -87,10 +96,10 @@ export function IsoPage() {
         </div>
       </div>
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
-        <div className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
+        <div ref={area} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
           {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
-            : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} />}</FitSvg>
-            : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} /></FitSvg>
+            : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitH={fitH} />}</FitSvg>
+            : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
             : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />
             : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>

@@ -6,9 +6,9 @@ import { canvasUrl, fmtV, SvgLegend, type ViewProps } from './shared'
 import { colorOf, isolines, levelAt, planGrid, pointsOf, rampCss, tOf } from './field'
 
 /** Plan d'iso-valeurs : valeur moyenne par sondage interpolée (IDW) dans le plan, bandes / surface continue / isolignes */
-export const PlanView = React.forwardRef<SVGSVGElement, ViewProps>(function PlanView({ project, list, opt, cfg }, ref) {
+export const PlanView = React.forwardRef<SVGSVGElement, ViewProps>(function PlanView({ project, list, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log
-  const W = 940, H = 640, M = 80
+  const W = fitW ? Math.max(480, fitW) : 940, H = fitH ? Math.max(320, fitH) : 640, M = 80
   const filt = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
   const P = React.useMemo(() => list.map((s) => {
     const pt = pointsOf(project, s, opt, 0.5, filt).map((p) => p.v)

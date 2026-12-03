@@ -45,9 +45,9 @@ function corr(a: Sondage, ha: number, b: Sondage, hb: number, wm: 'hatch' | 'wed
 }
 
 /** Coupe stratigraphique corrélée : panneaux de lithologie entre sondages voisins, avec le champ du paramètre interpolé couche par couche */
-export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg }, ref) {
+export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitH }, ref) {
   const log = !!opt.param.log, n = list.length
-  const COLW = 110, hw = 16, L = 70, T = 70, B = 40, R = 170, pxm = cfg.pxm
+  const COLW = 110, hw = 16, L = 70, T = 70, B = 40, R = 170
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
   const model = React.useMemo(() => {
     const h = list.map((s) => (cfg.ngf && ok(s.zt) ? s.zt : 0))
@@ -97,6 +97,7 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
 
   const { h, dm, tx, raw, lo, hi, fT, polys, wedges, E, valAt } = model
   const vtop = Math.max(...h), vbot = Math.min(...list.map((_, k) => h[k] - dm[k]))
+  const pxm = fitH ? Math.min(60, Math.max(4, (fitH - T - B) / ((vtop - vbot) || 1))) : cfg.pxm // hauteur ajustée à la fenêtre
   const ah = (vtop - vbot) * pxm
   const W = L + (tx[n - 1] || 0) + hw * 2 + R + 40, H = T + ah + B
   const Y = (e: number) => T + (vtop - e) * pxm

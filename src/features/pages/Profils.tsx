@@ -37,6 +37,7 @@ export function ProfilsPage() {
   const [byLayer, setByLayer] = React.useState(true)
   const [lab, setLab] = React.useState<'none' | 'val' | 'sd' | 'both' | 'z'>('none')
   const [extra, setExtra] = React.useState<string[]>([])
+  const [merged, setMerged] = React.useState(true) // paramètres superposés dans un tableau unique
   React.useEffect(() => { setSels([]) }, [cur?.id])
 
   const C = cur ? CAT[cur.test] : null
@@ -150,20 +151,36 @@ export function ProfilsPage() {
           </div>
         </Card>
       </div>
-      <SynthCard unit={cur.unit} label={cur.param.l} rows={[
+      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} rows={[
         ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
         ...(byLayer ? layerRows() : []),
-      ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />
+      ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Superposer la synthèse d’autres paramètres</span>
         <Select value="" onValueChange={(v) => v && setExtra((E) => [...E.filter((q) => q !== v), v])}>
           <SelectTrigger className="h-8 w-72" aria-label="Ajouter un paramètre à la synthèse"><SelectValue placeholder="+ Ajouter un paramètre…" /></SelectTrigger>
           <SelectContent>{opts.filter((o) => o.id !== cur.id && !extra.includes(o.id)).map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent>
         </Select>
+        {extraOpts.length > 0 && <label className="flex items-center gap-2 text-xs"><Switch checked={merged} onCheckedChange={setMerged} /> Tableau unique</label>}
         {extraOpts.length > 0 && <Button size="xs" variant="ghost" onClick={() => setExtra([])}>Tout retirer</Button>}
         {!extraOpts.length && <span className="text-xs text-muted-foreground">Les sélections tracées s’appliquent aux autres paramètres sur la même tranche de profondeur.</span>}
       </div>
-      {extraOpts.map((o) => {
+      {extraOpts.length > 0 && merged && (() => {
+        const defs = [{ o: cur, key: cur.id, pts: (q: Selection) => ptsIn(q), lay: layerRows() }, ...extraOpts.map((o) => {
+          const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
+          return { o, key: o.id, pts: (q: Selection) => src.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) }))), lay: layerRows(src) }
+        })]
+        const pl = (o: (typeof defs)[number]['o']) => `${o.param.l}${o.unit ? ` (${o.unit})` : ''}`
+        const rows: SynthRow[] = []
+        sels.forEach((q) => defs.forEach((d, i) => rows.push({ key: q.id + d.key, name: q.name, param: pl(d.o), col: q.col, pts: d.pts(q), ...(i === 0 ? { onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) } : {}) })))
+        if (byLayer) {
+          const order = project.layers.map((l) => l.name)
+          const names = [...new Set(defs.flatMap((d) => d.lay.map((r) => r.name)))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
+          names.forEach((nm) => defs.forEach((d) => { const r = d.lay.find((x) => x.name === nm); rows.push({ key: 'L:' + nm + d.key, name: nm, param: pl(d.o), col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: r?.pts ?? [], layer: true }) }))
+        }
+        return <SynthCard key="merged" unit="" label={defs.map((d) => d.o.param.l).join(' · ')} rows={rows} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_superposee_${stamp()}`} />
+      })()}
+      {!merged && extraOpts.map((o) => {
         const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
         const inZ = (q: Selection) => src.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
         return <SynthCard key={o.id} unit={o.unit} label={o.param.l} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
@@ -178,7 +195,7 @@ export function ProfilsPage() {
 /* ---------- sélections et synthèse ---------- */
 interface Selection { id: string; name: string; z0: number; z1: number; v0: number; v1: number; col: string }
 const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
-interface SynthRow { key: string; name: string; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
+interface SynthRow { key: string; name: string; param?: string; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
 
 function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
   const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—' : fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d))
@@ -187,10 +204,11 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemo
     const zs = r.pts.map((p) => p.z)
     return { r, s, cv: s && s.std !== null && s.mean ? (s.std / s.mean) * 100 : null, zr: zs.length ? `${fmtNum(Math.min(...zs), 1)} → ${fmtNum(Math.max(...zs), 1)}` : '—', nsd: new Set(r.pts.map((p) => p.sd)).size }
   })
-  const head = ['Sélection / couche', 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2']
-  const cells = (d: (typeof data)[number]) => [d.r.name, String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—']
+  const withP = rows.some((r) => r.param)
+  const head = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2']
+  const cells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—']
   const copy = async () => {
-    const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 ? 'left' : 'center'}">${t}</td>`
+    const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 + +withP ? 'left' : 'center'}">${t}</td>`
     const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>`
     const txt = [head, ...data.map(cells)].map((r) => r.join('\t')).join('\n')
     try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Tableau copié : collez-le dans Word ou Excel') }
@@ -210,13 +228,13 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemo
       {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
         <div className="overflow-x-auto scroll-thin rounded-lg border">
           <table className="w-full text-sm">
-            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
+            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
             <tbody>
               {data.map((d, k) => (
-                <tr key={d.r.key} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', d.r.layer && k > 0 && !data[k - 1].r.layer && 'border-t-2 border-foreground/20')}>
-                  <td className="px-2.5 py-1.5"><span className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 shrink-0', d.r.layer ? 'rounded-sm' : 'rounded-full')} style={{ background: d.r.col }} />
+                <tr key={d.r.key} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', d.r.layer && k > 0 && !data[k - 1].r.layer && 'border-t-2 border-foreground/20', withP && k > 0 && data[k - 1].r.name !== d.r.name && 'border-t border-foreground/20')}>
+                  <td className="px-2.5 py-1.5"><span className={cn('flex items-center gap-2', withP && k > 0 && data[k - 1].r.name === d.r.name && 'opacity-0')}><span className={cn('h-2.5 w-2.5 shrink-0', d.r.layer ? 'rounded-sm' : 'rounded-full')} style={{ background: d.r.col }} />
                     {d.r.onRename ? <input className="w-36 rounded border border-transparent bg-transparent px-1 font-medium hover:border-input focus:border-input focus:outline-none" defaultValue={d.r.name} onBlur={(ev) => ev.target.value.trim() && d.r.onRename!(ev.target.value.trim())} aria-label="Nom de la sélection" /> : <b className="font-medium">{d.r.name}</b>}</span></td>
-                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 ? 'text-left text-muted-foreground' : 'text-center')}>{c}</td>)}
+                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 + +withP ? 'text-left text-muted-foreground' : 'text-center')}>{c}</td>)}
                   <td className="px-1">{d.r.onDel && <Button variant="ghost" size="icon-sm" aria-label="Supprimer la sélection" onClick={d.r.onDel}><X /></Button>}</td>
                 </tr>
               ))}
