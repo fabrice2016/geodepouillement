@@ -21,6 +21,7 @@ import { BarChart3 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ModeleGeoCard } from './ModeleGeo'
 import { CasagrandeCard } from './Casagrande'
+import { SynthGraphsCard } from './SynthGraphs'
 
 interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
 
@@ -70,6 +71,7 @@ export function SynthesePage() {
 
       <ModeleGeoCard project={project} list={scopeList} />
       <CasagrandeCard project={project} list={scopeList} />
+      <SynthGraphsCard project={project} list={scopeList} />
 
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />
