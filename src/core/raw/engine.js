@@ -1958,9 +1958,65 @@ const CP_FIGS = (() => {
     gres:{ l:'Grès', w:4, h:4, d:`${dot(1, 1)}${dot(3, 3)}<path d="M2.6 .6h1M.6 2.8h1" ${st}/>` },
     schiste:{ l:'Schiste', w:5, h:3, d:`<path d="M0 1.5q1.25-1.2 2.5 0t2.5 0" ${st}/>` },
     roche:{ l:'Roche / substratum', w:4, h:4, d:`<path d="M0 4l4-4M-1 1l2-2M3 5l2-2" ${st}/>` },
-    granite:{ l:'Granite / roche massive', w:4, h:4, d:`<path d="M1 2h2M2 1v2" ${st}/>` }
+    granite:{ l:'Granite / roche massive', w:4, h:4, d:`<path d="M1 2h2M2 1v2" ${st}/>` },
+    /* --- figurés complémentaires (conventions usuelles des notices Infoterre/BRGM et des coupes géotechniques) --- */
+    terrev:{ l:'Terre végétale', w:6, h:5, d:`<path d="M1 3.8v-1.8M1 2.8l.6-.9M1 2.8l-.6-.9M4 4.8v-1.8M4 3.8l.6-.9M4 3.8l-.6-.9" ${st}/>` },
+    enrobe:{ l:'Enrobé / chaussée', w:4, h:4, d:`${dot(1, 1, .45)}${dot(3, 3, .45)}${dot(3, 1, .28)}${dot(1, 3, .28)}` },
+    beton:{ l:'Béton / dalle', w:6, h:6, d:`<path d="M.8 1.2h1.6l-.8 1.3z" ${st}/>${dot(4.4, 4.4, .3)}${dot(4.6, 1.4, .25)}${dot(1.2, 4.6, .25)}` },
+    remblgrav:{ l:'Remblai graveleux', w:6, h:6, d:`<path d="M.6 2.4l.9-1.5l.9 1.5z" ${st}/><circle cx="4.3" cy="4.3" r=".8" ${st}/>${dot(4.6, 1.2)}${dot(1.4, 4.8, .25)}` },
+    limarg:{ l:'Limon argileux', w:5, h:4, d:`<path d="M.2 1h2M3 1h2M0 3h5" ${st}/>` },
+    arglim:{ l:'Argile limoneuse', w:5, h:4, d:`<path d="M0 .9h5M0 2.8h1.8M3 2.8h2" ${st}/>` },
+    argrav:{ l:'Argile graveleuse', w:6, h:5, d:`<path d="M0 1h6M0 4.3h6" ${st}/><circle cx="3" cy="2.65" r=".7" ${st}/>` },
+    argsilex:{ l:'Argile à silex', w:7, h:6, d:`<path d="M0 .8h7M0 5.2h7" ${st}/><path d="M1.8 2.4l1.3-.5l.9 1l-.8 1l-1.4-.3z" ${st}/><path d="M5.2 3.2l.8-.3l.5.6l-.6.5z" fill="#222"/>` },
+    vase:{ l:'Vase / argile molle', w:5, h:4, d:`<path d="M0 1q1.25 1 2.5 0t2.5 0M0 3q1.25 1 2.5 0t2.5 0" ${st}/>` },
+    loess:{ l:'Lœss', w:5, h:4, d:`<path d="M.4 1h1.1M3 1h1.1M1.6 3h1.1M4 3h.7" ${st}/>${dot(2.4, 1.9, .2)}` },
+    sablim:{ l:'Sable limoneux', w:5, h:4, d:`<path d="M.3 1.1h1.5" ${st}/>${dot(3.4, 1, .3)}${dot(1.2, 3, .3)}<path d="M3 3.2h1.7" ${st}/>` },
+    sabarg:{ l:'Sable argileux', w:5, h:4, d:`<path d="M0 1h5M0 3h5" ${st}/>${dot(1.2, 2)}${dot(3.6, 2)}` },
+    sabfin:{ l:'Sable fin', w:2.4, h:2.4, d:`${dot(.6, .6, .2)}${dot(1.8, 1.8, .2)}` },
+    sabgros:{ l:'Sable grossier', w:4, h:4, d:`${dot(1, 1, .5)}${dot(3, 2.8, .5)}${dot(.6, 3.2, .32)}` },
+    gravsab:{ l:'Grave sableuse', w:6, h:6, d:`<circle cx="1.6" cy="1.6" r=".85" ${st}/><circle cx="4.4" cy="3.8" r=".7" ${st}/>${dot(4.6, 1, .25)}${dot(1.2, 4.4, .25)}${dot(2.8, 5.2, .25)}${dot(3.2, 2.6, .25)}` },
+    gravarg:{ l:'Grave argileuse', w:6, h:6, d:`<path d="M0 3h6M0 5.6h6" ${st}/><circle cx="1.8" cy="1.5" r=".8" ${st}/><circle cx="4.6" cy="1.7" r=".6" ${st}/>` },
+    gravlim:{ l:'Grave limoneuse', w:6, h:6, d:`<path d="M.4 3.4h1.8M3.4 5.4h1.8" ${st}/><circle cx="1.8" cy="1.5" r=".8" ${st}/><circle cx="4.6" cy="1.7" r=".6" ${st}/>` },
+    cailloutis:{ l:'Cailloutis', w:5, h:5, d:`<path d="M.6 1.4l.8-.8l1 .5l-.2 .9z" ${st}/><path d="M3 3.8l.9-.7l.9 .6l-.5 .9z" ${st}/>${dot(4, 1, .25)}${dot(1, 4, .25)}` },
+    blocs:{ l:'Blocs', w:10, h:10, d:`<path d="M1 3l2.5-2l3 .8l.6 2.8l-3 1.8l-2.8-1z" ${st}/><path d="M6.2 8l1.8-1.2l1.4 .8l-.4 1.4z" ${st}/>` },
+    alluv:{ l:'Alluvions', w:8, h:8, d:`<circle cx="2" cy="2" r="1.2" ${st}/><circle cx="6" cy="5.4" r="1.3" ${st}/>${dot(5.8, 1.4)}${dot(1.6, 5.8)}${dot(3.6, 7, .25)}<path d="M3.4 4h1.2" ${st}/>` },
+    eboulis:{ l:'Éboulis / colluvions', w:8, h:7, d:`<path d="M.8 2.4l1.6-1.6l1.6 .9l-.4 1.7l-1.8 .3z" ${st}/><path d="M5 5.6l1.4-1.2l1.2 .8l-.4 1.2z" ${st}/>${dot(6, 1.4, .3)}${dot(2, 5.8, .3)}` },
+    craiemarn:{ l:'Craie marneuse', w:6, h:5, d:`${dot(1, 1)}${dot(4, 3.4)}<path d="M0 2.6h6" ${st}/>` },
+    craiesilex:{ l:'Craie à silex', w:7, h:6, d:`${dot(1, 1)}${dot(5, 1.6)}<path d="M2.4 3.6l1.2-.5l.9 .9l-.6 .9l-1.4-.2z" fill="#222"/>` },
+    silex:{ l:'Silex', w:5, h:5, d:`<path d="M.8 2.4l1.2-1.2l1.4 .8l-.3 1.6l-1.6 .3z" fill="#222"/><path d="M3.8 4.4l.7-.5l.5 .6l-.5 .5z" fill="#222"/>` },
+    calcmarn:{ l:'Calcaire marneux', w:8, h:5, d:`<path d="M0 0h8M0 5h8M0 0v2.5M4 2.5v-2.5M0 2.5h8M4 2.5v2.5" ${st}/>` },
+    marncalc:{ l:'Marne calcaire', w:6, h:5, d:`<path d="M0 1h6M0 4h6M0 2.5h6M3 1v1.5M1.5 2.5v1.5M4.5 2.5v1.5" ${st}/>` },
+    dolomie:{ l:'Dolomie', w:8, h:4, d:`<path d="M0 0h8M0 4h8M0 0v4M4 4v-4M0 4l2-4M4 4l2-4" ${st}/>` },
+    gypse:{ l:'Gypse / évaporites', w:6, h:4, d:`<path d="M0 2h6M1 0l1 2l-1 2M4 0l1 2l-1 2" ${st}/>` },
+    conglom:{ l:'Conglomérat / poudingue', w:9, h:8, d:`<circle cx="2.4" cy="2.2" r="1.5" ${st}/><circle cx="6.6" cy="2.6" r="1.1" ${st}/><circle cx="4.4" cy="6" r="1.4" ${st}/>${dot(7.6, 6.4, .3)}${dot(1, 6.4, .3)}` },
+    argilite:{ l:'Argilite / marne indurée', w:5, h:3, d:`<path d="M0 .8h5M0 2.3h5M1 .8v1.5M3.6 .8v1.5" ${st}/>` },
+    gneiss:{ l:'Gneiss / micaschiste', w:6, h:4, d:`<path d="M0 1q1.5-1 3 0t3 0M.6 3h1.6M3.4 3h2" ${st}/>` },
+    basalte:{ l:'Basalte / roche volcanique', w:6, h:6, d:`<path d="M1 1.2h1.2M1.6.6v1.2M4 4.2h1.2M4.6 3.6v1.2" ${st}/><path d="M3.6 1.2l.8 1.2l.8-1.2M.6 4.4l.8 1.2l.8-1.2" ${st}/>` },
+    tuf:{ l:'Tuf / travertin', w:6, h:5, d:`<circle cx="1.4" cy="1.4" r=".7" ${st}/><circle cx="4.4" cy="3.4" r=".9" ${st}/>${dot(4.6, 1, .22)}${dot(1.2, 3.8, .22)}` },
+    cavite:{ l:'Cavité / vide', w:5, h:5, d:`<circle cx="2.5" cy="2.5" r="1.8" ${st}/><circle cx="2.5" cy="2.5" r=".5" ${st}/>` }
   };
 })();
+/* regroupement et mots-clés (saisie assistée du nom de couche, figurés automatiques) */
+const CP_FIG_META = {
+  'Anthropique': ['remblai', 'remblgrav', 'terrev', 'enrobe', 'beton'],
+  'Sols fins': ['limon', 'limarg', 'argile', 'arglim', 'argsab', 'limsab', 'argrav', 'argsilex', 'vase', 'loess', 'tourbe'],
+  'Sols grenus': ['sabfin', 'sable', 'sabgros', 'sablim', 'sabarg', 'sabgrav', 'gravsab', 'grave', 'gravarg', 'gravlim', 'cailloutis', 'galets', 'blocs', 'alluv', 'eboulis'],
+  'Roches sédimentaires': ['craie', 'craiemarn', 'craiesilex', 'silex', 'calcaire', 'calcmarn', 'marncalc', 'marne', 'argilite', 'dolomie', 'gypse', 'gres', 'conglom', 'tuf'],
+  'Roches métamorphiques et magmatiques': ['schiste', 'gneiss', 'granite', 'basalte', 'roche'],
+  'Divers': ['cavite']
+};
+const CP_FIG_KW = { remblai:'remblai,deblai', remblgrav:'remblai gravel', terrev:'terre vegetale,humus', enrobe:'enrobe,chaussee,bitume', beton:'beton,dalle', limon:'limon', limarg:'limon argileu', argile:'argile', arglim:'argile limoneu', argsab:'argile sableu', limsab:'limon sableu', argrav:'argile gravel', argsilex:'argile silex', vase:'vase,argile molle', loess:'loess', tourbe:'tourbe,organique', sabfin:'sable fin', sable:'sable', sabgros:'sable grossier', sablim:'sable limoneu', sabarg:'sable argileu', sabgrav:'sable gravel', gravsab:'grave sableu', grave:'grave,gravier', gravarg:'grave argileu', gravlim:'grave limoneu', cailloutis:'cailloutis', galets:'galets', blocs:'bloc', alluv:'alluvion', eboulis:'eboulis,colluvion', craie:'craie', craiemarn:'craie marneu', craiesilex:'craie silex', silex:'silex', calcaire:'calcaire', calcmarn:'calcaire marneu', marncalc:'marne calcaire', marne:'marne', argilite:'argilite', dolomie:'dolomie', gypse:'gypse', gres:'gres', conglom:'conglomerat,poudingue', tuf:'tuf,travertin', schiste:'schiste', gneiss:'gneiss,micaschiste', granite:'granite', basalte:'basalte,volcanique', roche:'substratum,roche', cavite:'cavite,vide' };
+Object.entries(CP_FIG_META).forEach(([g, ks]) => ks.forEach(k => { if (CP_FIGS[k]) CP_FIGS[k].g = g; }));
+Object.entries(CP_FIG_KW).forEach(([k, v]) => { if (CP_FIGS[k]) CP_FIGS[k].kw = v.split(','); });
+/* noms courants de formations (Infoterre, notices géologiques) proposés à la saisie → figuré associé */
+const CP_NOMS = [
+  ['Terre végétale', 'terrev'], ['Remblais divers', 'remblai'], ['Remblais sablo-graveleux', 'remblgrav'], ['Enrobé / structure de chaussée', 'enrobe'], ['Dalle béton', 'beton'],
+  ['Limons des plateaux', 'limon'], ['Limons argileux', 'limarg'], ['Limons sableux', 'limsab'], ['Lœss', 'loess'], ['Argile plastique', 'argile'], ['Argiles de Gault', 'argile'], ['Argile à silex', 'argsilex'], ['Argile limoneuse', 'arglim'], ['Argile sableuse', 'argsab'], ['Vase', 'vase'], ['Tourbe', 'tourbe'],
+  ['Sables de Fontainebleau', 'sabfin'], ['Sables de Beauchamp', 'sable'], ['Sables glauconieux', 'sable'], ['Sable limoneux', 'sablim'], ['Sable argileux', 'sabarg'], ['Sable graveleux', 'sabgrav'], ['Graves alluviales', 'alluv'], ['Alluvions modernes', 'alluv'], ['Alluvions anciennes', 'alluv'], ['Colluvions', 'eboulis'], ['Éboulis', 'eboulis'], ['Cailloutis', 'cailloutis'], ['Galets', 'galets'], ['Blocs', 'blocs'],
+  ['Craie blanche', 'craie'], ['Craie altérée', 'craie'], ['Craie compacte', 'craie'], ['Craie marneuse', 'craiemarn'], ['Craie à silex', 'craiesilex'], ['Silex', 'silex'],
+  ['Calcaire grossier', 'calcaire'], ['Calcaire marneux', 'calcmarn'], ['Marne calcaire', 'marncalc'], ['Marnes et caillasses', 'marne'], ['Argilite', 'argilite'], ['Dolomie', 'dolomie'], ['Gypse', 'gypse'], ['Grès', 'gres'], ['Poudingue', 'conglom'], ['Tuf / travertin', 'tuf'],
+  ['Schistes', 'schiste'], ['Gneiss', 'gneiss'], ['Granite altéré', 'granite'], ['Basalte', 'basalte'], ['Substratum rocheux', 'roche'], ['Cavité / vide', 'cavite']
+];
 const cpFigDefs = (used, pre, k) => [...used].filter(f => CP_FIGS[f] && CP_FIGS[f].d).map(f => { const F = CP_FIGS[f]; return `<pattern id="fg_${pre}${f}_${k}" width="${F.w}" height="${F.h}" patternUnits="userSpaceOnUse">${F.d}</pattern>`; }).join('');
 function cpOutils(){ return ['Tricône', 'Marteau fond de trou (MFT)', 'Taillant à lames', 'Taillant PDC', 'Tarière continue', 'Tarière creuse', 'Carottier simple', 'Carottier double', 'Tube battu']; }
 function coupeZmax(sd, trk, opt){
@@ -2151,10 +2207,12 @@ const CP_TF = {
   text: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], obs: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], multi: [['lw','Épaisseur du trait (×)','range',0.5,3,0.1]], ann: []
 };
 function coupeLayers(C){ const ids = [...new Set(coupeList(C).flatMap(q => (q.strata || []).map(x => x.layerId)))]; return ids.map(id => (S.proj.layers || []).find(l => l.id === id)).filter(Boolean); }
-function cpAutoFig(name){ const n = String(name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); const m = Object.keys(CP_FIGS).find(k => k !== 'none' && n.includes(CP_FIGS[k].l.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(' ')[0])); return m || null; }
+function cpAutoFig(name){ const nrm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[œ]/g, 'oe'), n = nrm(name); if (!n.trim()) return null;
+  const ex = CP_NOMS.find(([a]) => nrm(a) === n); if (ex) return ex[1];
+  let best = null, sc = 0; Object.keys(CP_FIGS).forEach(k => { if (k === 'none') return; (CP_FIGS[k].kw || []).forEach(a => { const ws = a.split(' '); if (ws.every(x => n.includes(x))) { const v = ws.join('').length + (ws.length > 1 ? 5 : 0); if (v > sc) { sc = v; best = k; } } }); }); return best; }
 
 const { GD_FAM, gdNorm, gdFam, GD_GRID, gdCls } = GEOCORE;
-const coupeApi = { coupeBuild, coupeTracks, coupeUnion, coupeLayers, coupeList, cpAutoFig, CP_DEF, CP_FIGS, CP_TF, CP_GF_LOOK, CP_GF_HEAD, CP_GF_LIT, CP_LABEL, CP_GRP, FTOOLS, setSeuils: v => { S.seuils = v; }, setLogo: v => { S.logo = v; } };
+const coupeApi = { coupeBuild, coupeTracks, coupeUnion, coupeLayers, coupeList, cpAutoFig, CP_DEF, CP_FIGS, CP_FIG_META, CP_NOMS, CP_TF, CP_GF_LOOK, CP_GF_HEAD, CP_GF_LIT, CP_LABEL, CP_GRP, FTOOLS, setSeuils: v => { S.seuils = v; }, setLogo: v => { S.logo = v; } };
 const touchAll = () => { cEp++; };
 return { coupeApi, labViz, SONDE_CAT, newSonde, normSonde, PE_METHODES, interpX, linreg, GEO: GEOCORE, n60Of, newEssai, normEssai, rowsGD, rowsOf, rowOf, resultOf, essaisOf, mwdAnnot, CATALOGUE, METHODES, compute, calOf, sondeCalc, sondeOf, touchAll, STATUTS };
 }

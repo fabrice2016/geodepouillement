@@ -16,6 +16,7 @@ import { actions, useProject } from '@/store/project'
 import { CP_INIT, useUI, type CoupeCfg } from '@/store/ui'
 import { cn } from '@/lib/utils'
 import { usePrintInteract } from './PrintInteract'
+import { FigPicker, NameCombo } from './PrintFigs'
 import type { Sondage } from '@/core/types'
 
 /* Les pages sont générées par le moteur de l'application d'origine (mise en page, pistes, figurés, en-tête…) : ce composant en pilote les réglages */
@@ -219,11 +220,11 @@ export function PrintPage() {
               <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couches ({lays.length})</div>
               {lays.map((l) => { const lc = C.lit[l.id] ?? {}; return (
                 <div key={l.id} className="space-y-1.5 rounded-lg border p-2">
-                  <div className="flex items-center gap-1.5"><input type="color" className="h-8 w-9 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || l.color || '#dddddd'} aria-label={`Couleur de ${l.name}`} onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, col: e.target.value } } })} /><Input className="h-8 flex-1" value={lc.name ?? l.name} aria-label="Nom de la couche" onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: e.target.value } } })} /></div>
-                  <Select value={lc.fig || 'none'} onValueChange={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, fig: v, ...(v !== 'none' ? { name: (A().CP_FIGS as Record<string, { l: string }>)[v].l } : {}) } } })}><SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(A().CP_FIGS as Record<string, { l: string }>).map(([k, f]) => <SelectItem key={k} value={k}>{f.l}</SelectItem>)}</SelectContent></Select>
+                  <div className="flex items-center gap-1.5"><input type="color" className="h-8 w-9 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || l.color || '#dddddd'} aria-label={`Couleur de ${l.name}`} onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, col: e.target.value } } })} /><NameCombo value={lc.name ?? l.name} color={lc.col || l.color || undefined} onType={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: v } } })} onPick={(n, k) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: n, fig: k } } })} onBlurFig={(n) => { if (!lc.fig || lc.fig === 'none') { const k = A().cpAutoFig(n); if (k) setC({ lit: { ...C.lit, [l.id]: { ...lc, name: n, fig: k } } }) } }} /></div>
+                  <FigPicker value={lc.fig || 'none'} color={lc.col || l.color || undefined} onChange={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, fig: v, ...(v !== 'none' ? { name: (A().CP_FIGS as Record<string, { l: string }>)[v].l } : {}) } } })} />
                 </div>) })}
               <div className="flex flex-wrap gap-1.5"><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; lays.forEach((l) => { const f = A().cpAutoFig(l.name); if (f) lit[l.id] = { ...(lit[l.id] ?? {}), fig: f, name: (A().CP_FIGS as Record<string, { l: string }>)[f].l } }); setC({ lit }) }}>Figurés automatiques</Button><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; Object.keys(lit).forEach((id) => { const L = project.layers.find((x) => x.id === id); lit[id] = { ...lit[id], fig: 'none', name: L?.name } }); setC({ lit }) }}>Retirer les figurés</Button></div>
-              <p className="text-xs text-muted-foreground">Choisir un figuré renomme la couche en conséquence.</p>
+              <p className="text-xs text-muted-foreground">Choisir un figuré renomme la couche en conséquence ; à la saisie du nom, des propositions (formations courantes, Infoterre) apparaissent et appliquent leur figuré.</p>
             </div>)}
 
             {section('look', '6 · Apparence', <div className="space-y-4">{group(A().CP_GF_LOOK as [string, Field[]][])}</div>)}
