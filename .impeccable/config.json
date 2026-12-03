@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-03T17:07:22.767Z",
+        "reason": "Arial only in clipboard HTML so the table pastes into Word/Excel; not UI typography. User confirmed the suppression."
+      }
+    ]
+  }
+}
