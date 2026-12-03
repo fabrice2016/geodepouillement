@@ -132,7 +132,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {spec ? <SpecChart spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume.</p><Button variant="outline" size="sm" onClick={() => setTab('releves')}>Saisir les relevés</Button></div>}
+            {spec ? <SpecChart key={e.id + view} spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume.</p><Button variant="outline" size="sm" onClick={() => setTab('releves')}>Saisir les relevés</Button></div>}
             {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique (valeurs exactes et aimantation : onglet Réglages).</p>}
           </CardContent>
         </Card>
