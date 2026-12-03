@@ -32,9 +32,10 @@ export function CoupePage() {
   const ui = useUI()
   const wrapRef = React.useRef<HTMLDivElement>(null)
   const [wrapW, setWrapW] = React.useState<number | undefined>(undefined)
+  const [wrapH, setWrapH] = React.useState<number | undefined>(undefined)
   React.useEffect(() => {
     const el = wrapRef.current; if (!el) return
-    const on = () => setWrapW(el.clientWidth - 4)
+    const on = () => { setWrapW(el.clientWidth - 4); setWrapH(el.clientHeight - 4) }
     on(); const ro = new ResizeObserver(on); ro.observe(el); return () => ro.disconnect()
   }, [])
   const svgRef = React.useRef<SVGSVGElement>(null)
@@ -70,13 +71,15 @@ export function CoupePage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar fit={fit} exportSvg={exportSvg} active={active} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={cn('relative grid min-h-0 flex-1 grid-cols-1', !multi && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto scroll-thin bg-muted/20">
           {multi
-            ? <MultiView project={project} list={list} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
+            ? <MultiView availW={wrapW} availH={wrapH} project={project} list={list} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
             : <SingleView avail={wrapW} project={project} sd={active} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />}
         </div>
-        <Inspector project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi={multi} />
+        {multi
+          ? selId && <div className="absolute right-3 top-3 z-10 w-72 rounded-xl shadow-lg"><Inspector floating project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi /></div>
+          : <Inspector project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi={false} />}
       </div>
     </div>
   )
@@ -137,6 +140,11 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
             <SelectItem value="same">Limites liées : même cote</SelectItem>
           </SelectContent>
         </Select>
+      )}
+      {multi && (
+        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Lithologies">
+          {project.layers.slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}
+        </ul>
       )}
       <Button variant="outline" size="sm" className="ml-auto h-8" onClick={exportSvg}><Download /> SVG</Button>
     </div>
@@ -333,18 +341,23 @@ function CurvePlot({ c, x0, w, y, labels }: { c: CurveData; x0: number; w: numbe
 }
 
 /* ---------------------------------------------------------------- multi-sondages */
-function MultiView({ project, list, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+function MultiView({ availW, availH, project, list, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void; availW?: number; availH?: number }) {
   const ui = useUI()
   const pxm = ui.coupeScale
-  const CW = 84, SP = 46
+  const unit = availW ? (availW - AXW - 30) / list.length : 130
+  const CW = Math.max(60, Math.min(220, Math.round(unit * 0.65))), SP = Math.max(30, Math.round(unit * 0.35))
   const ngf = ui.coupeAxis === 'ngf' && list.some((s) => ok(s.zt))
   const zRef = ngf ? Math.max(...list.map((s) => (ok(s.zt) ? s.zt : -Infinity))) : 0
   const top = (sd: Sondage) => (ngf ? zRef - (ok(sd.zt) ? sd.zt : zRef) : 0) // décalage vertical (m) du terrain
   const bottom = Math.max(...list.map((s) => top(s) + depthMax(s) + 0.5))
   const zmax = Math.max(2, Math.ceil(bottom))
   const yTop = 70
+  React.useEffect(() => {
+    if (availH) ui.set({ coupeScale: Math.max(6, Math.min(120, Math.floor((availH - yTop - 36) / zmax))) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availH, zmax])
   const H = yTop + zmax * pxm + 36
-  const W = AXW + list.length * (CW + SP) + 20
+  const W = Math.max(AXW + list.length * (CW + SP) + 20, availW ?? 0)
   const y = (z: number) => yTop + z * pxm
   const xOf = (i: number) => AXW + 10 + i * (CW + SP)
   const lay = (id: string) => project.layers.find((l) => l.id === id)
@@ -450,7 +463,7 @@ function BoundaryHandle({ x, w, yy, active, label, onStart, onEnd, onMove, onMer
 }
 
 /* ---------------------------------------------------------------- inspecteur */
-function Inspector({ project, sd, hoverZ, selId, setSelId, multi }: { project: Project; sd: Sondage; hoverZ: number | null; selId: string | null; setSelId: (id: string | null) => void; multi: boolean }) {
+function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { floating?: boolean; project: Project; sd: Sondage; hoverZ: number | null; selId: string | null; setSelId: (id: string | null) => void; multi: boolean }) {
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
   const sel = project.sondages.flatMap((s) => s.strata.map((t) => ({ s, t }))).find((x) => x.t.id === selId)
   const L = hoverZ !== null && !multi ? layerAt(project, sd, hoverZ) : null
@@ -459,7 +472,7 @@ function Inspector({ project, sd, hoverZ, selId, setSelId, multi }: { project: P
     ? curves.map((c) => { let best: { z: number; v: number } | null = null; let bd = Infinity; c.pts.forEach((p) => { const d = Math.abs(p.z - hoverZ); if (d < bd) { bd = d; best = p } }); return best && bd <= (c.c.style === 'line' ? 0.12 : 0.6) ? { c, p: best as { z: number; v: number }, d: bd } : null }).filter(Boolean) as { c: CurveData; p: { z: number; v: number }; d: number }[]
     : []
   return (
-    <aside className="hidden min-h-0 overflow-y-auto scroll-thin border-l bg-card/40 p-3 lg:block">
+    <aside className={floating ? 'rounded-xl border bg-card p-2' : 'hidden min-h-0 overflow-y-auto scroll-thin border-l bg-card/40 p-3 lg:block'}>
       {sel && (
         <Card className="mb-3"><CardContent className="space-y-3 p-3">
           <div className="flex items-center justify-between"><span className="text-sm font-semibold">Strate · {sel.s.name}</span><Button variant="ghost" size="xs" onClick={() => setSelId(null)}>Fermer</Button></div>
@@ -490,11 +503,11 @@ function Inspector({ project, sd, hoverZ, selId, setSelId, multi }: { project: P
           )}
         </CardContent></Card>
       )}
-      <Card><CardContent className="p-3">
+      {!floating && <Card><CardContent className="p-3">
         <div className="mb-2 text-xs font-medium text-muted-foreground">Lithologies</div>
         <ul className="space-y-1">{project.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}</ul>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"><Droplets className="mt-0.5 h-3 w-3 shrink-0" />Glisser une limite · double-clic dans une strate : la scinder · double-clic sur une limite : fusionner · Maj : pas de 1 cm.</p>
-      </CardContent></Card>
+      </CardContent></Card>}
     </aside>
   )
 }

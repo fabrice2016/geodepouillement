@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { depthMax } from '@/core/calc'
+import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
 import { pointsOf, rampCss, tOf, type Pt, type PtFilter } from './field'
@@ -45,7 +45,7 @@ function corr(a: Sondage, ha: number, b: Sondage, hb: number, wm: 'hatch' | 'wed
 }
 
 /** Coupe stratigraphique corrélée : panneaux de lithologie entre sondages voisins, avec le champ du paramètre interpolé couche par couche */
-export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitH }, ref) {
+export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log, n = list.length
   const COLW = 110, hw = 16, L = 70, T = 70, B = 40, R = 170
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
@@ -99,9 +99,10 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
   const vtop = Math.max(...h), vbot = Math.min(...list.map((_, k) => h[k] - dm[k]))
   const pxm = fitH ? Math.min(60, Math.max(4, (fitH - T - B) / ((vtop - vbot) || 1))) : cfg.pxm // hauteur ajustée à la fenêtre
   const ah = (vtop - vbot) * pxm
-  const W = L + (tx[n - 1] || 0) + hw * 2 + R + 40, H = T + ah + B
+  const kx = fitW && tx[n - 1] > 0 ? Math.max(1, (fitW - L - hw * 2 - R - 40) / tx[n - 1]) : 1 // étire horizontalement pour occuper la largeur
+  const W = L + (tx[n - 1] || 0) * kx + hw * 2 + R + 40, H = T + ah + B
   const Y = (e: number) => T + (vtop - e) * pxm
-  const xs = tx.map((t) => L + hw + t)
+  const xs = tx.map((t) => L + hw + t * kx)
   const tick = pxm >= 14 ? 2 : 5
   const els = React.useMemo(() => {
     const cells: React.ReactNode[] = []
@@ -144,7 +145,7 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
       {wv.length > 1 && <polyline points={wv.map((q) => q.join(',')).join(' ')} fill="none" stroke="#1d7fd1" strokeWidth={1.8} strokeDasharray="7 3" />}
       {list.map((s, k) => (
         <g key={s.id}>
-          <text x={xs[k]} y={T - 24} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>
+          <text x={xs[k]} y={T - 24} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>{s.grp && <text x={xs[k]} y={T - 38} textAnchor="middle" fontSize={9} fontWeight={600} fill={groupColor(project, s.grp)}>{s.grp}</text>}
           {s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={xs[k] - hw} y={Y(h[k] - t.top)} width={hw * 2} height={Math.max(1, (t.base - t.top) * pxm)} fill={col(t.layerId)?.color ?? '#ccc'} stroke="#2f3d4f" strokeWidth={1}><title>{`${col(t.layerId)?.name ?? ''} — ${fmtV(t.top)} à ${fmtV(t.base)} m`}</title></rect>)}
           {cfg.pts && raw[k].map((p, i) => <circle key={i} cx={xs[k]} cy={Y(h[k] - p.z)} r={raw[k].length > 40 ? 1.6 : 3} fill={fT(p.v)} stroke={raw[k].length > 40 ? 'none' : '#fff'} strokeWidth={1.2}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>)}
           {wl[k] && <polygon points={`${xs[k] - hw - 6},${wl[k]![1] - 9} ${xs[k] - hw + 4},${wl[k]![1] - 9} ${xs[k] - hw - 1},${wl[k]![1]}`} fill="#1d7fd1" />}

@@ -20,7 +20,8 @@ export const PlanView = React.forwardRef<SVGSVGElement, ViewProps>(function Plan
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y)
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
   const sc = Math.min((W - 2 * M - 120) / ((x1 - x0) || 1), (H - 2 * M) / ((y1 - y0) || 1))
-  const X = (x: number) => M + (x - x0) * sc, Y = (y: number) => H - M - (y - y0) * sc
+  const ox = Math.max(0, ((W - 2 * M - 120) - (x1 - x0) * sc) / 2) // centre le plan dans la largeur disponible
+  const X = (x: number) => M + ox + (x - x0) * sc, Y = (y: number) => H - M - (y - y0) * sc
   const grid = React.useMemo(() => planGrid(have.map((p) => ({ x: p.x, y: p.y, v: p.v })), { log, cell: Math.max(0.5, Math.max(x1 - x0, y1 - y0) / 110) }), [have.map((p) => `${p.s.id}${p.v}`).join(','), log]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = Math.max(3, cfg.nlev)
   const vs = have.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs)

@@ -1,22 +1,23 @@
 import * as React from 'react'
-import { depthMax } from '@/core/calc'
+import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
 import { buildField, colorOf, isolines, levelAt, pointsOf, rampCss, tOf, type PtFilter } from './field'
 import { canvasUrl, fmtV, SvgLegend, type ViewProps } from './shared'
 
 /** Coupe d'iso-valeurs : champ interpolé entre les sondages du profil, isolignes, points, courbes */
-export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg, fitH }, ref) {
+export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log
-  const COLW = 90, L = 70, R = 60, T = 40, B = 20
+  const COLW = 90, L = 70, R = 60, T = 52, B = 20
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
   const xs = React.useMemo(() => {
-    if (!cfg.real) return cols.map((_, i) => i * COLW)
+    const kx = fitW && cols.length > 1 ? Math.max(1, (fitW - L - R - 130) / ((cols.length - 1) * COLW)) : 1 // occupe la largeur
+    if (!cfg.real) return cols.map((_, i) => i * COLW * kx)
     let acc = 0; const out = [0]
     for (let i = 1; i < cols.length; i++) { const a = posOf(project, cols[i - 1]), b = posOf(project, cols[i]); acc += Math.hypot(a.x - b.x, a.y - b.y); out.push(acc) }
     const tot = out[out.length - 1] || 1
-    return out.map((v) => (v / tot) * (cols.length - 1) * COLW)
-  }, [cols, cfg.real, project])
+    return out.map((v) => (v / tot) * (cols.length - 1) * COLW * kx)
+  }, [cols, cfg.real, project, fitW])
   const depths = cols.map((s) => Math.max(2, depthMax(s)))
   const zmax = Math.ceil(Math.max(...depths) + 0.5)
   const xmax = xs[xs.length - 1] || 1
@@ -54,7 +55,7 @@ export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function Cou
         const sc = (COLW * 0.42) / ((hi - lo) || 1)
         return (
           <g key={s.id}>
-            <text x={x} y={T - 20} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>
+            <text x={x} y={T - 20} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>{s.grp && <text x={x} y={T - 33} textAnchor="middle" fontSize={9} fontWeight={600} fill={groupColor(project, s.grp)}>{s.grp}</text>}
             {s.strata.map((t) => <rect key={t.id} x={x - 4} y={y(t.top)} width={8} height={Math.max(1, y(t.base) - y(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.5)" strokeWidth={0.6} opacity={cfg.layer && t.layerId !== cfg.layer ? 0.35 : 1} />)}
             {cfg.curves && vv.length > 1 && <polyline fill="none" stroke="hsl(var(--foreground))" strokeWidth={1.2} points={vv.map((p) => `${x + 8 + (log ? (Math.log10(p.v) - Math.log10(lo)) * (COLW * 0.42) / (Math.log10(hi) - Math.log10(lo) || 1) : (p.v - lo) * sc)},${y(p.z)}`).join(' ')} />}
             {cfg.pts && vv.map((p, k) => <circle key={k} cx={x + 11} cy={y(p.z)} r={2.4} fill={rampCss(tOf(p.v, lo, hi, log))} stroke="hsl(var(--background))" strokeWidth={0.8}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>)}
