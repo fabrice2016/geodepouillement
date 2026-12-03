@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronsLeft, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,9 +18,9 @@ export function Sidebar() {
   return (
     <aside className={cn('hidden md:flex shrink-0 flex-col border-r bg-sidebar transition-[width] duration-200', sidebar ? 'w-60' : 'w-[60px]')}>
       <div className={cn('flex h-14 items-center gap-2 border-b', sidebar ? 'px-3' : 'justify-center px-0')}>
-        <Tip label={sidebar ? 'Réduire le menu' : 'Étendre le menu'} side="right">
+        <Tip label={sidebar ? 'Réduire le menu' : 'Étendre le menu'} side="right" still>
           <button onClick={() => set({ sidebar: !sidebar })} aria-label={sidebar ? 'Réduire le menu' : 'Étendre le menu'} className="flex min-w-0 items-center gap-2.5 rounded-lg text-left outline-none ring-ring focus-visible:ring-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105"><Layers className="h-4.5 w-4.5" /></span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm"><Layers className="h-4.5 w-4.5" /></span>
             {sidebar && (
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-semibold">GéoDépouillement</span>
@@ -28,7 +29,7 @@ export function Sidebar() {
             )}
           </button>
         </Tip>
-        {sidebar && <Button variant="ghost" size="icon-sm" className="ml-auto shrink-0 text-muted-foreground" onClick={() => set({ sidebar: false })} aria-label="Réduire le menu"><ChevronsLeft /></Button>}
+        {sidebar && <Button variant="ghost" size="icon-sm" className="ml-auto shrink-0 text-muted-foreground transition-none" onClick={() => set({ sidebar: false })} aria-label="Réduire le menu"><ChevronsLeft /></Button>}
       </div>
       <nav className="flex-1 overflow-y-auto scroll-thin p-2" aria-label="Navigation principale">
         {NAV.map((g, gi) => (
@@ -39,15 +40,15 @@ export function Sidebar() {
               const active = page === it.page
               const btn = (
                 <button key={it.page} onClick={() => setPage(it.page)} aria-current={active ? 'page' : undefined}
-                  className={cn('group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', !sidebar && 'justify-center px-0')}>
+                  className={cn('group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground', !sidebar && 'justify-center px-0')}>
                   <Icon className="h-4 w-4 shrink-0" />
                   {sidebar && <span className="truncate">{it.label}</span>}
-                  {sidebar && pageKey(it.page) && <kbd className="ml-auto hidden rounded border border-transparent px-1 text-[11px] font-normal text-muted-foreground group-hover:border-border group-hover:inline">{pageKey(it.page)}</kbd>}
-                  {it.page === 'apercu' && nErr > 0 && (sidebar ? <Badge variant="destructive" className="ml-auto px-1.5 py-0">{nErr}</Badge> : <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-destructive" />)}
+                                    {it.page === 'apercu' && nErr > 0 && (sidebar ? <Badge variant="destructive" className="ml-auto px-1.5 py-0">{nErr}</Badge> : <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-destructive" />)}
                   {active && <span className="absolute -left-2 top-1.5 h-6 w-1 rounded-r bg-primary" />}
                 </button>
               )
-              return sidebar ? <Tip key={it.page} label={it.hint} side="right">{btn}</Tip> : <Tip key={it.page} label={`${it.label}${pageKey(it.page) ? ` (${pageKey(it.page)})` : ''}`} side="right">{btn}</Tip>
+              // menu déplié : pas d'infobulle au survol (le libellé suffit, le raccourci Alt+n est dans le titre natif)
+              return sidebar ? <React.Fragment key={it.page}>{React.cloneElement(btn, { title: `${it.hint}${pageKey(it.page) ? ` · ${pageKey(it.page)}` : ''}` })}</React.Fragment> : <Tip key={it.page} label={`${it.label}${pageKey(it.page) ? ` (${pageKey(it.page)})` : ''}`} side="right" still>{btn}</Tip>
             })}
           </div>
         ))}

@@ -65,10 +65,17 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
   const hsP = hs.filter((h) => h.val)
   const xOf = (h: Handle) => (h.cont ? (h.x as number) : spec.series[h.s as number].pts[h.idx as number][0])
   const pw = (h: Handle) => 22 + ((h.label?.length ?? 0) + 1 + (h.val?.length ?? 0)) * 6.6
-  const rowOf = new Map<string, number>()
-  hsP.forEach((h, i) => rowOf.set(h.id, i))
-  if (hsP.length) m.t = 14 + hsP.length * 26
   const X = (x: number) => m.l + ((x - x0) / (x1 - x0)) * (W - m.l - m.r)
+  // pastilles p1 / p2 / pf alignées sur une même ligne ; une pastille ne descend d'un rang que si elle en chevaucherait une autre
+  const rowOf = new Map<string, number>()
+  const ends: number[] = []
+  ;[...hsP].sort((a, b) => X(xOf(a)) - X(xOf(b))).forEach((h) => {
+    const l = X(xOf(h)) - pw(h) / 2, r = l + pw(h)
+    let k = ends.findIndex((e) => l >= e + 6)
+    if (k < 0) { k = ends.length; ends.push(r) } else ends[k] = r
+    rowOf.set(h.id, k)
+  })
+  if (hsP.length) m.t = 14 + Math.max(1, ends.length) * 26
   const Y = (y: number) => H - m.b - ((y - y0) / (y1 - y0)) * (H - m.t - m.b)
   const z1 = Math.max(1, ...ys2) * 1.1
   const Y2 = (y: number) => H - m.b - (y / z1) * (H - m.t - m.b)
@@ -97,7 +104,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
     style: { cursor: 'ew-resize', touchAction: 'none', outline: 'none' } as React.CSSProperties,
     tabIndex: onHandle && (h.cont || h.val) ? 0 : -1,
     role: 'slider',
-    'aria-label': `${h.label}${h.val ? ' = ' + h.val + ' MPa' : ''} : flèches gauche/droite pour déplacer, Maj pour un pas fin`,
+    'aria-label': `${h.label}${h.val ? ' = ' + h.val + (/\d/.test(h.val) ? ' MPa' : '') : ''} : flèches gauche/droite pour déplacer, Maj pour un pas fin`,
     'aria-valuenow': ok(xOf(h)) ? +xOf(h).toFixed(4) : undefined,
     'aria-valuetext': h.val,
     className: 'gd-handle',

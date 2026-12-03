@@ -53,7 +53,7 @@ export function EngineHost() {
         p.activeId = cur.activeId && p.sondages.some((s) => s.id === cur.activeId) ? cur.activeId : p.activeId
         useProject.getState().load(p, { keepHistory: true })
         state.current.sent = useProject.getState().rev
-        if (state.current.busy) { state.current.busy = false; toast.success('Import terminé', { description: 'Les essais importés sont dans « Essais bruts ». Ctrl+Z pour annuler.' }) }
+        if (state.current.busy) { state.current.busy = false; toast.success('Import terminé', { description: 'Les essais importés sont dans « Essais bruts ». Ctrl+Z pour annuler.', action: { label: 'Ouvrir', onClick: () => { location.hash = '#/bruts' } } }) }
       }
     }
     window.addEventListener('message', onMsg)

@@ -10,7 +10,7 @@ const TooltipContent = React.forwardRef<React.ElementRef<typeof TooltipPrimitive
   </TooltipPrimitive.Portal>
 ))
 /** Raccourci : infobulle autour d'un enfant */
-function Tip({ label, children, side }: { label: React.ReactNode; children: React.ReactNode; side?: 'top' | 'right' | 'bottom' | 'left' }) {
-  return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent side={side}>{label}</TooltipContent></Tooltip>
+function Tip({ label, children, side, still }: { label: React.ReactNode; children: React.ReactNode; side?: 'top' | 'right' | 'bottom' | 'left'; still?: boolean }) {
+  return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent side={side} className={still ? 'animate-none data-[state=closed]:animate-none' : undefined}>{label}</TooltipContent></Tooltip>
 }
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, Tip }
