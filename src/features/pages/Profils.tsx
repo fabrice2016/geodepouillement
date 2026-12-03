@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { EmptyState, Field, PageHeader } from '@/components/common'
 import { depthMax, groupColor, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
+import { gdLire } from '@/features/guide/guide'
 import { CAT, computeEssai, depOf } from '@/core/raw/api'
 import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
@@ -151,7 +152,7 @@ export function ProfilsPage() {
           </div>
         </Card>
       </div>
-      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} rows={[
+      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} tp={[cur.test, cur.param.id]} rows={[
         ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
         ...(byLayer ? layerRows() : []),
       ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />}
@@ -172,18 +173,18 @@ export function ProfilsPage() {
         })]
         const pl = (o: (typeof defs)[number]['o']) => `${o.param.l}${o.unit ? ` (${o.unit})` : ''}`
         const rows: SynthRow[] = []
-        sels.forEach((q) => defs.forEach((d, i) => rows.push({ key: q.id + d.key, name: q.name, param: pl(d.o), col: q.col, pts: d.pts(q), ...(i === 0 ? { onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) } : {}) })))
+        sels.forEach((q) => defs.forEach((d, i) => rows.push({ key: q.id + d.key, name: q.name, param: pl(d.o), tp: [d.o.test, d.o.param.id], col: q.col, pts: d.pts(q), ...(i === 0 ? { onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) } : {}) })))
         if (byLayer) {
           const order = project.layers.map((l) => l.name)
           const names = [...new Set(defs.flatMap((d) => d.lay.map((r) => r.name)))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
-          names.forEach((nm) => defs.forEach((d) => { const r = d.lay.find((x) => x.name === nm); rows.push({ key: 'L:' + nm + d.key, name: nm, param: pl(d.o), col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: r?.pts ?? [], layer: true }) }))
+          names.forEach((nm) => defs.forEach((d) => { const r = d.lay.find((x) => x.name === nm); rows.push({ key: 'L:' + nm + d.key, name: nm, param: pl(d.o), tp: [d.o.test, d.o.param.id], col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: r?.pts ?? [], layer: true }) }))
         }
         return <SynthCard key="merged" unit="" label={defs.map((d) => d.o.param.l).join(' · ')} rows={rows} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_superposee_${stamp()}`} />
       })()}
       {!merged && extraOpts.map((o) => {
         const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
         const inZ = (q: Selection) => src.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
-        return <SynthCard key={o.id} unit={o.unit} label={o.param.l} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
+        return <SynthCard key={o.id} unit={o.unit} label={o.param.l} tp={[o.test, o.param.id]} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
           ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: inZ(q) })),
           ...(byLayer ? layerRows(src) : []),
         ]} byLayer={byLayer} setByLayer={setByLayer} file={`${slug(project.name)}_synthese_${slug(o.param.l)}_${stamp()}`} />
@@ -195,18 +196,23 @@ export function ProfilsPage() {
 /* ---------- sélections et synthèse ---------- */
 interface Selection { id: string; name: string; z0: number; z1: number; v0: number; v1: number; col: string }
 const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
-interface SynthRow { key: string; name: string; param?: string; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
+interface SynthRow { key: string; name: string; param?: string; tp?: [string, string]; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
 
-function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
+function SynthCard({ rows, unit, label, tp: defTp, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; tp?: [string, string]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
   const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—' : fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d))
   const data = rows.map((r) => {
     const s = stats(r.pts.map((p) => p.v))
     const zs = r.pts.map((p) => p.z)
-    return { r, s, cv: s && s.std !== null && s.mean ? (s.std / s.mean) * 100 : null, zr: zs.length ? `${fmtNum(Math.min(...zs), 1)} → ${fmtNum(Math.max(...zs), 1)}` : '—', nsd: new Set(r.pts.map((p) => p.sd)).size }
+    const cnt = new Map<string, number>(); r.pts.forEach((p) => cnt.set(p.layer, (cnt.get(p.layer) ?? 0) + 1))
+    const dom = r.layer ? r.name : [...cnt.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+    const tpr = r.tp ?? defTp
+    const gd = tpr && s ? gdLire(tpr[0], tpr[1], r.pts.map((p) => p.v), dom) : null
+    return { r, gd: gd ? gd.txt : '', s, cv: s && s.std !== null && s.mean ? (s.std / s.mean) * 100 : null, zr: zs.length ? `${fmtNum(Math.min(...zs), 1)} → ${fmtNum(Math.max(...zs), 1)}` : '—', nsd: new Set(r.pts.map((p) => p.sd)).size }
   })
   const withP = rows.some((r) => r.param)
-  const head = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2']
-  const cells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—']
+  const hasGd = data.some((d) => d.gd)
+  const head = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2', ...(hasGd ? ['Guide ISO 22476'] : [])]
+  const cells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—', ...(hasGd ? [d.gd || '—'] : [])]
   const copy = async () => {
     const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 + +withP ? 'left' : 'center'}">${t}</td>`
     const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>`
@@ -228,13 +234,13 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemo
       {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
         <div className="overflow-x-auto scroll-thin rounded-lg border">
           <table className="w-full text-sm">
-            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
+            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP || (hasGd && i === head.length - 1) ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
             <tbody>
               {data.map((d, k) => (
                 <tr key={d.r.key} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', d.r.layer && k > 0 && !data[k - 1].r.layer && 'border-t-2 border-foreground/20', withP && k > 0 && data[k - 1].r.name !== d.r.name && 'border-t border-foreground/20')}>
                   <td className="px-2.5 py-1.5"><span className={cn('flex items-center gap-2', withP && k > 0 && data[k - 1].r.name === d.r.name && 'opacity-0')}><span className={cn('h-2.5 w-2.5 shrink-0', d.r.layer ? 'rounded-sm' : 'rounded-full')} style={{ background: d.r.col }} />
                     {d.r.onRename ? <input className="w-36 rounded border border-transparent bg-transparent px-1 font-medium hover:border-input focus:border-input focus:outline-none" defaultValue={d.r.name} onBlur={(ev) => ev.target.value.trim() && d.r.onRename!(ev.target.value.trim())} aria-label="Nom de la sélection" /> : <b className="font-medium">{d.r.name}</b>}</span></td>
-                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 + +withP ? 'text-left text-muted-foreground' : 'text-center')}>{c}</td>)}
+                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 + +withP ? 'text-left text-muted-foreground' : hasGd && i === head.length - 2 ? 'text-left text-xs font-medium' : 'text-center')}>{c}</td>)}
                   <td className="px-1">{d.r.onDel && <Button variant="ghost" size="icon-sm" aria-label="Supprimer la sélection" onClick={d.r.onDel}><X /></Button>}</td>
                 </tr>
               ))}
@@ -242,7 +248,7 @@ function SynthCard({ rows, unit, label, byLayer, setByLayer, clear, file, onRemo
           </table>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted-foreground">Dispersion = σ / moyenne. Usage courant au pressiomètre : E<sub>M</sub> en moyenne harmonique, p<sub>LM</sub>* en moyenne géométrique, valeur caractéristique prudente ≈ moyenne − σ/2.</p>
+      <p className="mt-2 text-xs text-muted-foreground">{hasGd && 'Guide ISO 22476 : classe de la valeur (10e–90e centile des points, ou min–max s’il y en a peu) d’après la grille du terrain, choisie selon la couche. '}Dispersion = σ / moyenne. Usage courant au pressiomètre : E<sub>M</sub> en moyenne harmonique, p<sub>LM</sub>* en moyenne géométrique, valeur caractéristique prudente ≈ moyenne − σ/2.</p>
     </Card>
   )
 }

@@ -9,7 +9,7 @@ import { globalSummary, stats, stratumRows } from '@/core/calc'
 import { labInterp } from '@/core/labInterp'
 import { ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
-import { gdFam } from '@/features/guide/guide'
+import { gdFam, gdSynthese } from '@/features/guide/guide'
 import { actions } from '@/store/project'
 import { cn, fmtNum } from '@/lib/utils'
 import { agressByLayer, agressPhrase } from './Agress'
@@ -70,7 +70,8 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
   const agr = React.useMemo(() => agressByLayer(project, list, 'sol'), [project, list])
   const agrEau = React.useMemo(() => { const m = agressByLayer(project, list, 'eau'); return m.size ? Math.max(...[...m.values()].map((q) => q.cls)) : null }, [project, list])
   const interp = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups)])), [project, list])
-  const autoOf = (r: Row) => [...(interp.get(r.name.trim().toLowerCase()) ?? []), agrOf(r.name), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean)
+  const guide = React.useMemo(() => gdSynthese(project, list), [project, list])
+  const autoOf = (r: Row) => [...(interp.get(r.name.trim().toLowerCase()) ?? []), ...(guide.get(r.name.trim().toLowerCase()) ?? []), agrOf(r.name), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean)
   const agrOf = (name: string) => { const g = agr.get(name.trim().toLowerCase()); return g ? agressPhrase('sol', g.cls) : '' }
   const naps = list.filter((s) => ok(s.nappe)).map((s) => s.nappe as number)
   const napNgf = list.filter((s) => ok(s.nappe) && ok(s.zt)).map((s) => (s.zt as number) - (s.nappe as number))
@@ -91,7 +92,7 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
     <Collapsible defaultOpen={false}>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*, interprétation automatique des essais de laboratoire et in situ.</span></span></CollapsibleTrigger>
+          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*, interprétation automatique des essais de laboratoire et in situ (classes du guide ISO 22476).</span></span></CollapsibleTrigger>
           <Button size="sm" variant="outline" onClick={copy}><Copy /> Copier pour Word</Button>
         </div>
         <CollapsibleContent>

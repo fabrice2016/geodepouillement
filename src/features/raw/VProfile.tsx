@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, FileUp, SlidersHorizontal, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookMarked, FileUp, SlidersHorizontal, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import { useUI } from '@/store/ui'
 import { importRawFiles } from '@/lib/actions'
 import { SEUIL_DEF, seuilCls, seuilGet, type ClsFn, type SeuilPrefs } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
+import { gdRf } from '@/features/guide/guide'
 import type { Sondage } from '@/core/types'
 import { useInk } from '@/lib/ink'
 
@@ -254,6 +255,18 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
             })}
           </svg>
         </div>
+        {strip && segs.length > 0 && (() => {
+          const fsr = kind === 'cpt' ? rows.map((r) => (ok(r.fs) && (r.qc as number) > 0 ? ((r.fs as number) / (r.qc as number)) * 100 : null)).filter(ok) as number[] : []
+          const rfTxt = fsr.length ? gdRf(fsr.reduce((a, b) => a + b, 0) / fsr.length) : null
+          return (
+            <div className="rounded-lg border bg-card">
+              <div className="flex items-center gap-1.5 border-b px-3 py-2 text-sm font-semibold"><BookMarked className="h-4 w-4 text-primary" />Lecture selon {strip.sub}</div>
+              <table className="w-full text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="px-3 py-1.5 font-medium">Prof. (m)</th><th className="px-3 py-1.5 font-medium">Couche</th><th className="px-3 py-1.5 text-right font-medium">Moyenne {strip.title.replace('Couches ', '')}</th><th className="px-3 py-1.5 font-medium">Classe</th></tr></thead>
+                <tbody>{segs.map((q, i) => <tr key={i} className="border-t"><td className="num px-3 py-1">{fmtNum(q.ta)} → {fmtNum(q.tb)}</td><td className="px-3 py-1">{layerName((q.top + q.base) / 2) || '—'}</td><td className="num px-3 py-1 text-right">{fmtNum(q.m, strip.dec)} {strip.unit}</td><td className="px-3 py-1 font-medium">{q.c[1]}</td></tr>)}</tbody></table>
+              {rfTxt && <p className="border-t px-3 py-1.5 text-xs text-muted-foreground">Rapport de frottement moyen Rf ≈ {fmtNum(fsr.reduce((a, b) => a + b, 0) / fsr.length, 1)} % : {rfTxt} (guide ISO 22476-1).</p>}
+            </div>
+          )
+        })()}
         {SEUIL_DEF[kind] && <SeuilsDialog kind={kind} open={seuilOpen} onOpenChange={setSeuilOpen} />}
         {pick && <p className="flex items-center gap-2 text-sm text-primary"><MousePointerClick className="h-4 w-4" />Cliquez sur le tracé à la profondeur où l’outil est à vide ({pick === 'd' ? 'début' : 'fin'} de forage).</p>}
       </div>

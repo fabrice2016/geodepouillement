@@ -1,6 +1,7 @@
 import { CAT, computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/raw/api'
 import { layerAt, mean, ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
+import { paramsOf, pv } from '@/core/catalog'
 
 const G = engine.GEO
 export const GD_FAM: Record<string, string> = G.GD_FAM
@@ -166,4 +167,70 @@ export function controleCroise(p: Project): CrossGroup[] {
     })
     return { name, lines }
   }).filter((g) => g.lines.length)
+}
+
+
+/* ---------- lecture « guide ISO 22476 » d'une série de valeurs (synthèses, profils, modèle géotechnique) ---------- */
+/** Paramètre du catalogue → grille du guide : Pl* (pressiomètre), qc (CPT), N60 (SPT), qd (pénétromètre dynamique) */
+const GD_PARAM: Record<string, { grid: string; essai: string }> = {
+  'pressio.Pls': { grid: 'pmt', essai: 'p*LM' }, 'cpt.qc': { grid: 'cpt', essai: 'qc' }, 'spt.N60': { grid: 'spt', essai: 'N60' }, 'pdg.qdu': { grid: 'dp', essai: 'qd' },
+}
+export const gdHasGrid = (test: string, pid: string) => !!GD_PARAM[`${test}.${pid}`]
+const pctl = (a: number[], q: number) => { const v = a.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))] }
+export interface GuideRead { txt: string; essai: string; n: number; rng: string }
+/** Fourchette de classes du guide pour des valeurs d'un paramètre (10e–90e centile au-delà de 8 valeurs, sinon min–max) ; la grille est choisie d'après le nom de la couche */
+export function gdLire(test: string, pid: string, vals: number[], layerName: string, dflt = 'argile'): GuideRead | null {
+  const d = GD_PARAM[`${test}.${pid}`]
+  const v = vals.filter(ok)
+  if (!d || !v.length) return null
+  const fam = gdFam(layerName, dflt)
+  const gr = d.grid === 'dp' ? GD_GRID.dp.all : fam ? GD_GRID[d.grid][fam] ?? null : null
+  if (!gr) return null
+  const prof = v.length > 8
+  const lo = prof ? pctl(v, 0.1) : Math.min(...v), hi = prof ? pctl(v, 0.9) : Math.max(...v)
+  const a = gdCls(gr, lo), b = gdCls(gr, hi)
+  const fmt = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: x < 10 ? 2 : 1 })
+  return { essai: d.essai, n: v.length, rng: fmt(lo) + (hi !== lo ? ' à ' + fmt(hi) : '') + ' ' + GD_GRID[d.grid].u, txt: (d.grid === 'dp' ? '' : (fam ? GD_FAM[fam] : '') + ' : ') + (a === b ? a : a + ' à ' + b) }
+}
+
+/** Interprétation du guide par couche (nom en minuscules) sur une liste de sondages : valeurs regroupées entre sondages */
+export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<string, string[]> {
+  useEngineFor(p)
+  const vals = new Map<string, Record<string, number[]>>()
+  const lname = new Map<string, string>()
+  for (const sd of list) {
+    const st = [...sd.strata].sort((a, b) => a.top - b.top)
+    st.forEach((t, i) => {
+      const nm = p.layers.find((l) => l.id === t.layerId)?.name ?? ''
+      const key = nm.trim().toLowerCase(); lname.set(key, nm)
+      const rec = vals.get(key) ?? {}
+      for (const id of Object.keys(GD_PARAM).concat('pressio.EM')) {
+        const [test, pid] = id.split('.')
+        const P = paramsOf(test).find((q) => q.id === pid)
+        if (!P) continue
+        for (const r of sd.data[test] ?? []) {
+          if (r.z < t.top - 1e-9 || (r.z >= t.base && i < st.length - 1) || r.z > t.base + 1e-9) continue
+          const v = pv(test, P, r, { proj: p, sd })
+          if (ok(v) && v > 0) (rec[id] ??= []).push(v as number)
+        }
+      }
+      vals.set(key, rec)
+    })
+  }
+  const out = new Map<string, string[]>()
+  vals.forEach((rec, key) => {
+    const nm = lname.get(key) ?? '', lines: string[] = []
+    for (const id of Object.keys(GD_PARAM)) {
+      const [test, pid] = id.split('.')
+      const g = gdLire(test, pid, rec[id] ?? [], nm, dflt)
+      if (g) lines.push(`Guide ISO 22476, ${g.essai} = ${g.rng} (n = ${g.n}) : ${g.txt}`)
+    }
+    const pl = rec['pressio.Pls'], em = rec['pressio.EM']
+    if (pl?.length && em?.length) {
+      const hm = em.length / em.reduce((s, x) => s + 1 / x, 0), r = hm / (pl.reduce((s, x) => s + x, 0) / pl.length)
+      lines.push(`Guide ISO 22476, EM / p*LM ≈ ${r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} : ${gdEmPl(r)}`)
+    }
+    if (lines.length) out.set(key, lines)
+  })
+  return out
 }

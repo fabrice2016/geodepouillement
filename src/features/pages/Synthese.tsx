@@ -11,6 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState, PageHeader, Swatch } from '@/components/common'
 import { fmtP } from '@/core/catalog'
 import { globalSummary, groupsOf, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
+import { gdSynthese } from '@/features/guide/guide'
+import { BookMarked } from 'lucide-react'
 import { exportSynthCsv, exportXlsx } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -43,6 +45,7 @@ export function SynthesePage() {
   }, [project, scope])
 
   const scopeList = React.useMemo(() => scope.startsWith('sd:') ? project.sondages.filter((s) => 'sd:' + s.id === scope) : scope.startsWith('grp:') ? project.sondages.filter((s) => s.grp === scope.slice(4)) : project.sondages, [project, scope])
+  const guide = React.useMemo(() => gdSynthese(project, scopeList), [project, scopeList])
   const ql = q.trim().toLowerCase()
   const shown = blocks.map((b) => ({ ...b, groups: b.groups.map((g) => ({ ...g, params: g.params.filter((p) => !ql || (g.label + ' ' + p.P.l).toLowerCase().includes(ql)) })).filter((g) => g.params.length) })).filter((b) => b.groups.length)
 
@@ -71,13 +74,13 @@ export function SynthesePage() {
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />
       ) : (
-        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} b={b} defaultOpen={i < 2 || shown.length === 1} />)}</div>
+        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} b={b} guide={guide.get(b.title.trim().toLowerCase()) ?? []} defaultOpen={i < 2 || shown.length === 1} />)}</div>
       )}
     </div>
   )
 }
 
-function LayerBlock({ b, defaultOpen }: { b: Block; defaultOpen: boolean }) {
+function LayerBlock({ b, guide, defaultOpen }: { b: Block; guide: string[]; defaultOpen: boolean }) {
   const [open, setOpen] = React.useState(defaultOpen)
   const nParams = b.groups.reduce((n, g) => n + g.params.length, 0)
   return (
@@ -119,6 +122,9 @@ function LayerBlock({ b, defaultOpen }: { b: Block; defaultOpen: boolean }) {
                 </div>
               </div>
             ))}
+            {guide.length > 0 && (
+              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"><div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary"><BookMarked className="h-3.5 w-3.5" />Interprétation selon le guide ISO 22476</div><ul className="space-y-0.5">{guide.map((t) => <li key={t}>{t.replace('Guide ISO 22476, ', '')}</li>)}</ul><p className="mt-1 text-[11px] text-muted-foreground">Grilles indicatives, choisies d’après le nom de la couche (détail : page Guide ISO).</p></div>
+            )}
             {b.cross.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1 text-sm"><span className="text-xs font-medium text-muted-foreground">Rapports de moyennes :</span>
                 {b.cross.map((c) => <Badge key={c.label} variant="outline" className="gap-1.5 font-normal" title={`n = ${c.n1} / ${c.n2}`}>{c.label} <b className="num">{fmtNum(c.v, 1)}</b></Badge>)}</div>
