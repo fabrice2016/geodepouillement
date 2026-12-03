@@ -1,10 +1,11 @@
 import type { TestGroup } from './calc'
 import { ok } from './geocore'
+import { GTR_NOM, gtrClass } from '@/features/raw/gtr'
 const fmtNum = (v: number, d: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })
 
 /**
  * Interprétation usuelle des essais (labo et in situ hors pressiomètre) d'une couche, à partir des moyennes :
- * classes et qualificatifs repris des classifications courantes (GTR / NF P 11-300, LPC, Terzaghi, ISRM).
+ * classes et qualificatifs repris des classifications courantes (GTR 2024, LPC, Terzaghi, ISRM).
  * Les phrases sont indicatives et destinées aux commentaires du modèle géotechnique.
  */
 export function labInterp(groups: TestGroup[]): string[] {
@@ -28,8 +29,8 @@ export function labInterp(groups: TestGroup[]): string[] {
     out.push(`VBS ≈ ${n(vbs, 2)} g/100 g : ${t}${ok(es) ? ` (ES ≈ ${n(es, 0)})` : ''}`)
   }
   if (ok(p80)) out.push(`Passant à 80 µm ≈ ${n(p80, 0)} %${ok(p2) ? `, à 2 mm ≈ ${n(p2, 0)} %` : ''}${p80 > 35 ? ' : sol fin' : p80 > 12 ? ' : sol sableux ou graveleux avec fines' : ' : sol sableux ou graveleux pauvre en fines'}`)
-  const gtr = gtrClass(p80, p2, ip, vbs)
-  if (gtr) out.push(`Classe GTR indicative : ${gtr} (NF P 11-300, Dmax ≤ 50 mm supposé)`)
+  const K = gtrClass(p80, p2, null, ip, vbs, null) // p80 ≈ passant à 63 µm ; Cu et Dmax non disponibles en synthèse
+  if (K.cls && ok(p80)) out.push(`Classe GTR 2024 indicative : ${K.cls}${GTR_NOM[K.cls] ? ` (${GTR_NOM[K.cls].toLowerCase()})` : ''}${K.miss?.length ? ` ; à préciser : ${K.miss.join(', ')}` : ''}`)
   const wopt = m('proctor', 'wopt')
   if (ok(w) && ok(wopt) && wopt > 0) {
     const r = w / wopt, st = r > 1.3 ? 'très humide (th)' : r > 1.1 ? 'humide (h)' : r >= 0.9 ? 'moyen (m)' : r >= 0.7 ? 'sec (s)' : 'très sec (ts)'
@@ -72,19 +73,4 @@ export function labInterp(groups: TestGroup[]): string[] {
   const k = M('lefranc', 'k') ?? M('nasberg', 'k') ?? M('matsuo', 'k')
   if (k) { const v = k.geo ?? k.mean; out.push(`Perméabilité k ≈ ${v.toExponential(1).replace('.', ',')} m/s : ${v < 1e-9 ? 'pratiquement imperméable' : v < 1e-7 ? 'très peu perméable' : v < 1e-5 ? 'peu perméable' : v < 1e-3 ? 'moyennement perméable' : 'très perméable'}`) }
   return out
-}
-
-/** Classe GTR simplifiée (sols A, B, D) d'après p80, p2, IP et VBS */
-export function gtrClass(p80: number | null, p2: number | null, ip: number | null, vbs: number | null): string | null {
-  if (!ok(p80) || (!ok(ip) && !ok(vbs))) return null
-  if (p80 > 35) {
-    if (ok(ip)) return ip <= 12 ? 'A1' : ip <= 25 ? 'A2' : ip <= 40 ? 'A3' : 'A4'
-    return vbs! <= 2.5 ? 'A1' : vbs! <= 6 ? 'A2' : vbs! <= 8 ? 'A3' : 'A4'
-  }
-  if (p80 > 12) return (ok(vbs) ? vbs <= 1.5 : (ip as number) <= 12) ? 'B5' : 'B6'
-  if (!ok(vbs)) return null
-  const sand = ok(p2) ? p2 > 70 : null
-  if (vbs <= 0.1) return sand === null ? 'D1 ou D2' : sand ? 'D1' : 'D2'
-  if (vbs <= 0.2) return sand === null ? 'B1 ou B3' : sand ? 'B1' : 'B3'
-  return sand === null ? 'B2 ou B4' : sand ? 'B2' : 'B4'
 }
