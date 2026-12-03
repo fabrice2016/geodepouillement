@@ -28,6 +28,7 @@ import { IsoPage } from '@/features/pages/Iso'
 import { AgressPage } from '@/features/pages/Agress'
 import { EngineHost } from '@/features/pages/Bruts'
 import { BrutsPage } from '@/features/raw/BrutsPage'
+import { PageBoundary } from '@/components/PageBoundary'
 
 export default function App() {
   const { page, theme, setCmd, cmdOpen, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
@@ -75,7 +76,7 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar />
           <main className={page === 'bruts' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto scroll-thin'}>
-            {page === 'bruts' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : <Page />}
+            <PageBoundary page={page}>{page === 'bruts' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : <Page />}</PageBoundary>
           </main>
           <StatusBar />
         </div>

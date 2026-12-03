@@ -61,6 +61,7 @@ export function PrintPage() {
   const pagesHtml = React.useMemo(() => ({ __html: built?.html || '' }), [built])
 
   const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) })
+  const [q, setQ] = React.useState('') // avant tout retour anticipé (règle des hooks)
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
   const oi = (id: string) => { const i = C.order.indexOf(id); return i < 0 ? 999 : i }
@@ -121,7 +122,6 @@ export function PrintPage() {
 
   const grpTracks: Record<string, typeof tracks> = {}
   tracks.forEach((t) => { const g = A().CP_GRP[t.grp]; (grpTracks[g] ||= []).push(t) })
-  const [q, setQ] = React.useState('')
 
   return (
     <div className="flex h-full min-h-0 flex-col">

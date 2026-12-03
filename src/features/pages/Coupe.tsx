@@ -154,15 +154,17 @@ function Shape({ kind, x, y, color, r = 3.6 }: { kind: string; x: number; y: num
   }
 }
 
-function useBoundaryDrag(
-  svgRef: React.RefObject<SVGSVGElement>,
+/** Gestionnaires de glissement d'une limite de couche. Ce n'est PAS un hook : appelé pour chaque limite, dont le nombre varie
+ *  (scinder / fusionner une strate). Le drapeau `dragging` est un ref unique créé par le composant. */
+function boundaryDrag(
+  dragging: React.MutableRefObject<boolean>,
   yToZ: (clientY: number) => number,
   onMove: (z: number, e: React.PointerEvent) => void,
 ) {
-  const dragging = React.useRef(false)
   return {
     onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); dragging.current = true },
     onPointerMove: (e: React.PointerEvent) => { if (!dragging.current) return; e.preventDefault(); onMove(yToZ(e.clientY), e) },
+    onPointerCancel: () => { dragging.current = false },
     onPointerUp: (e: React.PointerEvent) => { dragging.current = false; try { (e.currentTarget as Element).releasePointerCapture(e.pointerId) } catch { /* ignoré */ } },
   }
 }
@@ -191,11 +193,12 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const lay = (id: string) => project.layers.find((l) => l.id === id)
   const yToZ = (cy: number) => { const r = svgRef.current!.getBoundingClientRect(); return (cy - r.top - yTop) / pxm }
   const [dragId, setDragId] = React.useState<string | null>(null)
+  const draggingRef = React.useRef(false)
 
   const bounds: { upper: Stratum; lower: Stratum | null; z: number }[] = []
   strata.forEach((t, i) => { const n = strata[i + 1]; if (!n || Math.abs(n.top - t.base) < 0.011) bounds.push({ upper: t, lower: n ?? null, z: t.base }) })
 
-  const dragHandlers = (b: (typeof bounds)[number]) => useBoundaryDrag(svgRef, yToZ, (z, e) => actions.moveBoundary(sd.id, b.upper.id, b.lower?.id ?? null, snap(z, e.shiftKey)))
+  const dragHandlers = (b: (typeof bounds)[number]) => boundaryDrag(draggingRef, yToZ, (z, e) => actions.moveBoundary(sd.id, b.upper.id, b.lower?.id ?? null, snap(z, e.shiftKey)))
   const ticks: number[] = []
   const step = pxm >= 40 ? 0.5 : pxm >= 20 ? 1 : pxm >= 10 ? 2 : 5
   for (let t = 0; t <= zmax; t += step) ticks.push(t)

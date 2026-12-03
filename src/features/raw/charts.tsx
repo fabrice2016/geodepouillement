@@ -22,6 +22,8 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
   vlines?: { x: number; label: string; color?: string }[]; hlines?: { y: number; label: string; color?: string }[]
 }) {
   const { ink: inkT, line: ln } = useInk()
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const [dragI, setDragI] = React.useState<number | null>(null)
   const all = series.flatMap((s) => s.pts).filter((p) => isFinite(p.x) && isFinite(p.y) && (!logX || p.x > 0))
   if (!all.length) return <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">Pas de relevés à tracer.</div>
   const L = 52, R = 14, T = 14, B = 38
@@ -37,8 +39,6 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
   const Y = (y: number) => (invertY ? T + ((y - y0) / (y1 - y0 || 1)) * (height - T - B) : height - B - ((y - y0) / (y1 - y0 || 1)) * (height - T - B))
   const xt = logX ? Array.from({ length: x1 - x0 + 1 }, (_, i) => Math.pow(10, x0 + i)) : niceTicks(x0, x1, 6)
   const yt = niceTicks(y0, y1, 5)
-  const svgRef = React.useRef<SVGSVGElement>(null)
-  const [dragI, setDragI] = React.useState<number | null>(null)
   const xFromClient = (cx: number) => {
     const r = svgRef.current!.getBoundingClientRect()
     const px = ((cx - r.left) / r.width) * width

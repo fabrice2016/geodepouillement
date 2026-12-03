@@ -304,11 +304,11 @@ function Curve({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
 export const condOk = (e: Essai, si?: Record<string, string>) => !si || Object.entries(si).every(([k, v]) => String(e.par?.[k]) === String(v))
 export function Releves({ e }: { e: Essai }) {
   const C = CAT[e.key]
+  const [paste, setPaste] = React.useState('')
+  const [open, setOpen] = React.useState(false)
   if (!C.brut) return <EmptyState icon={<Info />} title="Pas de relevés pour cet essai" description="Les valeurs de cet essai se saisissent dans l’onglet Paramètres." />
   if (!condOk(e, C.brut.si)) return <EmptyState icon={<Info />} title="Relevés non utilisés avec ce réglage" description="Ils ne servent pas pour la méthode choisie dans Paramètres." />
   const cols = C.brut.cols.filter((c) => !c.procs || c.procs.includes(e.par.proc ?? 'A'))
-  const [paste, setPaste] = React.useState('')
-  const [open, setOpen] = React.useState(false)
   const doPaste = (replace: boolean) => {
     const rows = paste.split(/\r?\n/).filter((l) => l.trim()).map(splitCells)
     const start = rows.length && rows[0].every((c) => parseNum(c) === null) ? 1 : 0
