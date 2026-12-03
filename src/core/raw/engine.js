@@ -2222,7 +2222,7 @@ function cpAutoFig(name){ const nrm = t => String(t || '').toLowerCase().normali
   let best = null, sc = 0; Object.keys(CP_FIGS).forEach(k => { if (k === 'none') return; (CP_FIGS[k].kw || []).forEach(a => { const ws = a.split(' '); if (ws.every(x => n.includes(x))) { const v = ws.join('').length + (ws.length > 1 ? 5 : 0); if (v > sc) { sc = v; best = k; } } }); }); return best; }
 
 const { GD_FAM, gdNorm, gdFam, GD_GRID, gdCls } = GEOCORE;
-const coupeApi = { coupeBuild, coupeTracks, coupeUnion, coupeLayers, coupeList, cpAutoFig, CP_DEF, CP_FIGS, CP_FIG_META, CP_NOMS, CP_TF, CP_GF_LOOK, CP_GF_HEAD, CP_GF_LIT, CP_LABEL, CP_GRP, FTOOLS, setSeuils: v => { S.seuils = v; }, setLogo: v => { S.logo = v; } };
+const coupeApi = { coupeBuild, coupeTracks, coupeUnion, coupeLayers, coupeList, cpAutoFig, CP_DEF, CP_FIGS, CP_FIG_META, CP_NOMS, CP_TF, CP_GF_LOOK, CP_GF_HEAD, CP_GF_LIT, CP_LABEL, CP_GRP, FTOOLS, setEqCol: (k, v) => eqColSet(k, v, true), setSeuils: v => { S.seuils = v; }, setLogo: v => { S.logo = v; } };
 const touchAll = () => { cEp++; };
 return { coupeApi, labViz, SONDE_CAT, newSonde, normSonde, PE_METHODES, interpX, linreg, GEO: GEOCORE, n60Of, newEssai, normEssai, rowsGD, rowsOf, rowOf, resultOf, essaisOf, mwdAnnot, CATALOGUE, METHODES, compute, calOf, sondeCalc, sondeOf, touchAll, STATUTS };
 }

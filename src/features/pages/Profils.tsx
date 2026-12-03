@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useUI } from '@/store/ui'
+import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { ChartSpline, Copy, Download, FileDown, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -198,7 +200,11 @@ interface Selection { id: string; name: string; z0: number; z1: number; v0: numb
 const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
 interface SynthRow { key: string; name: string; param?: string; tp?: [string, string]; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
 
-function SynthCard({ rows, unit, label, tp: defTp, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; tp?: [string, string]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
+function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; tp?: [string, string]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
+  const ui = useUI()
+  const hid = ui.pfHideCols
+  const [rowOff, setRowOff] = React.useState<string[]>([])
+  const rows = React.useMemo(() => allRows.filter((r) => !rowOff.includes(r.key)), [allRows, rowOff])
   const f = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—' : fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d))
   const data = rows.map((r) => {
     const s = stats(r.pts.map((p) => p.v))
@@ -211,8 +217,13 @@ function SynthCard({ rows, unit, label, tp: defTp, byLayer, setByLayer, clear, f
   })
   const withP = rows.some((r) => r.param)
   const hasGd = data.some((d) => d.gd)
-  const head = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2', ...(hasGd ? ['Guide ISO 22476'] : [])]
-  const cells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—', ...(hasGd ? [d.gd || '—'] : [])]
+  const ids = ['name', ...(withP ? ['param'] : []), 'sd', 'z', 'n', 'min', 'max', 'mean', 'std', 'cv', 'harm', 'geo', 'car', ...(hasGd ? ['gd'] : [])]
+  const vis = ids.map((id) => id === 'name' || !hid.includes(id))
+  const fullHead = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2', ...(hasGd ? ['Guide ISO 22476'] : [])]
+  const head = fullHead.filter((_, i) => vis[i])
+  const menuCols: [string, string][] = ids.slice(1).map((id, i) => [id, fullHead[i + 1]])
+  const cells = (d: (typeof data)[number]) => fullCells(d).filter((_, i) => vis[i])
+  const fullCells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—', ...(hasGd ? [d.gd || '—'] : [])]
   const copy = async () => {
     const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 + +withP ? 'left' : 'center'}">${t}</td>`
     const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>`
@@ -227,6 +238,7 @@ function SynthCard({ rows, unit, label, tp: defTp, byLayer, setByLayer, clear, f
         <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par couche (tous les points affichés)' : ''}.</div></div>
         <label className="flex items-center gap-2 text-xs"><Switch checked={byLayer} onCheckedChange={setByLayer} /> Synthèse par couche</label>
         {clear && <Button size="sm" variant="ghost" onClick={clear}><Trash2 /> Effacer les sélections</Button>}
+        <ColsTestsMenu cols={menuCols} hiddenCols={hid} onCols={(v) => ui.set({ pfHideCols: v })} tests={allRows.map((r) => [r.key, r.param ? `${r.name} · ${r.param}` : r.name] as [string, string])} offTests={rowOff} onTests={setRowOff} testsTitle="Sélections et couches prises en compte" />
         <Button size="sm" variant="outline" onClick={copy} disabled={!data.length}><Copy /> Copier le tableau</Button>
         <Button size="sm" variant="outline" onClick={csv} disabled={!data.length}><FileDown /> CSV</Button>
         {onRemove && <Button size="icon-sm" variant="ghost" aria-label={`Retirer la synthèse ${label}`} title="Retirer cette synthèse" onClick={onRemove}><X /></Button>}
@@ -234,13 +246,13 @@ function SynthCard({ rows, unit, label, tp: defTp, byLayer, setByLayer, clear, f
       {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
         <div className="overflow-x-auto scroll-thin rounded-lg border">
           <table className="w-full text-sm">
-            <thead><tr className="bg-[#3398a8] text-white">{head.map((h, i) => <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP || (hasGd && i === head.length - 1) ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
+            <thead><tr className="bg-[#3398a8] text-white">{fullHead.map((h, i) => vis[i] && <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP || (hasGd && i === fullHead.length - 1) ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>
             <tbody>
               {data.map((d, k) => (
                 <tr key={d.r.key} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', d.r.layer && k > 0 && !data[k - 1].r.layer && 'border-t-2 border-foreground/20', withP && k > 0 && data[k - 1].r.name !== d.r.name && 'border-t border-foreground/20')}>
                   <td className="px-2.5 py-1.5"><span className={cn('flex items-center gap-2', withP && k > 0 && data[k - 1].r.name === d.r.name && 'opacity-0')}><span className={cn('h-2.5 w-2.5 shrink-0', d.r.layer ? 'rounded-sm' : 'rounded-full')} style={{ background: d.r.col }} />
                     {d.r.onRename ? <input className="w-36 rounded border border-transparent bg-transparent px-1 font-medium hover:border-input focus:border-input focus:outline-none" defaultValue={d.r.name} onBlur={(ev) => ev.target.value.trim() && d.r.onRename!(ev.target.value.trim())} aria-label="Nom de la sélection" /> : <b className="font-medium">{d.r.name}</b>}</span></td>
-                  {cells(d).slice(1).map((c, i) => <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 + +withP ? 'text-left text-muted-foreground' : hasGd && i === head.length - 2 ? 'text-left text-xs font-medium' : 'text-center')}>{c}</td>)}
+                  {fullCells(d).slice(1).map((c, i) => vis[i + 1] && <td key={i} className={cn('num whitespace-nowrap px-2.5 py-1.5', i < 2 + +withP ? 'text-left text-muted-foreground' : hasGd && i === fullHead.length - 2 ? 'text-left text-xs font-medium' : 'text-center')}>{c}</td>)}
                   <td className="px-1">{d.r.onDel && <Button variant="ghost" size="icon-sm" aria-label="Supprimer la sélection" onClick={d.r.onDel}><X /></Button>}</td>
                 </tr>
               ))}

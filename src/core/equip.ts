@@ -6,6 +6,21 @@ export const EQ_MAT: Record<string, { l: string; c: string }> = {
 }
 export const EQ_TUB: Record<string, string> = { plein: 'Tube plein', crepine: 'Crépine', tete: 'Tube de tête' }
 export const EQ_TUBE_COL = '#2e9e3e'
+/** Couleurs modifiables de l'équipement (mêmes clés et même stockage que les coupes imprimables : « dep.eqcol ») */
+export const EQ_DEF: Record<string, string> = { ciment: '#b9b9b9', bentonite: '#8b6f4e', sable: '#e8b84a', deblais: '#d9cfbd', plein: '#2e9e3e', crepine: '#2e9e3e' }
+export const EQ_COL_LABEL: Record<string, string> = { plein: 'Tube plein', crepine: 'Crépine', ciment: 'Ciment', bentonite: 'Bentonite', sable: 'Massif filtrant', deblais: 'Déblais' }
+export const EQ_COL: Record<string, string> = { ...EQ_DEF }
+let eqVer = 0
+const eqSubs = new Set<() => void>()
+const eqSave = () => { try { localStorage.setItem('dep.eqcol', JSON.stringify(Object.fromEntries(Object.keys(EQ_DEF).filter((k) => (EQ_MAT[k] ? EQ_MAT[k].c : EQ_COL[k]) !== EQ_DEF[k]).map((k) => [k, EQ_MAT[k] ? EQ_MAT[k].c : EQ_COL[k]])))) } catch { /* ignoré */ } }
+export function setEqColor(k: string, v: string) {
+  if (EQ_MAT[k]) EQ_MAT[k].c = v; else EQ_COL[k] = v
+  eqSave(); eqVer++; eqSubs.forEach((f) => f())
+}
+export const eqColor = (k: string) => (EQ_MAT[k] ? EQ_MAT[k].c : EQ_COL[k])
+export const eqSubscribe = (f: () => void) => { eqSubs.add(f); return () => { eqSubs.delete(f) } }
+export const eqVersion = () => eqVer
+try { const q = JSON.parse(localStorage.getItem('dep.eqcol') || '{}'); Object.keys(q).forEach((k) => { if (EQ_DEF[k] && /^#[0-9a-f]{6}$/i.test(q[k])) { if (EQ_MAT[k]) EQ_MAT[k].c = q[k]; else EQ_COL[k] = q[k] } }) } catch { /* ignoré */ }
 export const EQ_CAPOT: Record<string, string> = { aucun: 'Aucun', bouche: 'Bouchon de tête', affleurant: 'Capot affleurant' }
 export const OUTILS: Record<string, string> = { tariere: 'Tarière', tricone: 'Tricône', carottier: 'Carottier', mft: 'Marteau fond de trou', lames: 'Trépan à lames (PDC)', battage: 'Battage / pointe' }
 

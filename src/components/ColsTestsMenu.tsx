@@ -4,7 +4,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 /** Menu « Colonnes & essais » : choisir les colonnes affichées et les essais pris en compte */
-export function ColsTestsMenu({ cols, hiddenCols, onCols, tests, offTests, onTests }: {
+export function ColsTestsMenu({ cols, hiddenCols, onCols, tests, offTests, onTests, testsTitle = 'Essais pris en compte' }: {
+  testsTitle?: string
   cols: [string, string][]; hiddenCols: string[]; onCols: (hidden: string[]) => void
   tests: [string, string][]; offTests: string[]; onTests: (off: string[]) => void
 }) {
@@ -20,7 +21,7 @@ export function ColsTestsMenu({ cols, hiddenCols, onCols, tests, offTests, onTes
             <Checkbox checked={!hiddenCols.includes(k)} onCheckedChange={() => onCols(tog(hiddenCols, k))} />{l}
           </label>
         ))}
-        <div className="mt-2 flex items-center justify-between px-2 pb-1"><span className="text-xs font-medium text-muted-foreground">Essais pris en compte</span>
+        <div className="mt-2 flex items-center justify-between px-2 pb-1"><span className="text-xs font-medium text-muted-foreground">{testsTitle}</span>
           <Button variant="ghost" size="xs" disabled={!nOff} onClick={() => onTests([])}>Tous</Button></div>
         {tests.length === 0 && <p className="px-2 text-xs text-muted-foreground">Aucun essai.</p>}
         {tests.map(([k, l]) => (

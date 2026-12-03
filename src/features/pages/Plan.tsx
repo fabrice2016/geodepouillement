@@ -20,6 +20,7 @@ import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
+import { PlanPrintDialog } from '@/features/plan/PlanPrint'
 
 /** Position d'un sondage (m) ; implantation automatique en grille si non renseignée */
 export const posOf = (p: Project, sd: Sondage) => {
@@ -45,6 +46,7 @@ export function PlanPage() {
   const wrap = React.useRef<HTMLDivElement>(null)
   const [box, setBox] = React.useState({ w: 900, h: 560 })
   const [hide, setHide] = React.useState(false)
+  const [printOpen, setPrintOpen] = React.useState(false)
   React.useEffect(() => {
     const el = wrap.current; if (!el) return
     const m = () => setBox({ w: Math.max(320, Math.floor(el.clientWidth)), h: Math.max(240, Math.floor(el.clientHeight)) })
@@ -118,9 +120,9 @@ export function PlanPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-6">
-      <PageHeader actions={<><Button variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => window.print()}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
+      <PageHeader actions={<><Button variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => setPrintOpen(true)}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
       <div className={cn('grid min-h-0 flex-1 gap-4', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
-        <Card id="print-area" className="relative min-h-[320px] overflow-hidden" ref={wrap}>
+        <Card className="relative min-h-[320px] overflow-hidden" ref={wrap}>
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
             <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(MAXK, v.k * 1.3) }))}><ZoomIn /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(MINK, v.k / 1.3) }))}><ZoomOut /></Button>
@@ -175,6 +177,7 @@ export function PlanPage() {
           )}
         </div>}
       </div>
+      <PlanPrintDialog open={printOpen} onOpenChange={setPrintOpen} project={project} list={list} pos={(s) => posOf(project, s)} />
     </div>
   )
 }

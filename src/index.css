@@ -106,3 +106,7 @@
   .cpage:last-child { break-after: auto; page-break-after: auto; }
   .cpage svg { width: 100% !important; height: 100% !important; }
 }
+
+/* Impression du plan d'implantation : les feuilles ne sont rendues qu'à l'impression */
+.pp-root { display: none; }
+@media print { .pp-root { display: block; } .pp-root .cpages { display: block; } }

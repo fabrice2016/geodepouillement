@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { Plus, Trash2, Wand2, Waves } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -6,7 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Field, NumInput, DateInput } from '@/components/common'
 import { EquipDraw } from '@/components/EquipDraw'
-import { EQ_CAPOT, EQ_MAT, EQ_TUB, OUTILS, blankEquip, hasEquip, piezoType } from '@/core/equip'
+import { EQ_CAPOT, EQ_COL_LABEL, EQ_DEF, EQ_MAT, EQ_TUB, OUTILS, blankEquip, eqColor, eqSubscribe, eqVersion, hasEquip, piezoType, setEqColor } from '@/core/equip'
+import { engine } from '@/core/raw/api'
+import { RotateCcw } from 'lucide-react'
 import { depthMax } from '@/core/calc'
 import { useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
@@ -17,6 +20,8 @@ const round = (v: number) => Math.round(v * 20) / 20
 /** Équipement de forage d'un sondage : tubage, remplissages, niveaux d'eau, capot, outil — avec aperçu */
 export function EquipCard({ sd }: { sd: Sondage }) {
   const project = useProject((s) => s.project)
+  React.useSyncExternalStore(eqSubscribe, eqVersion)
+  const setCol = (k: string, v: string) => { setEqColor(k, v); try { engine.coupeApi.setEqCol(k, v); engine.touchAll() } catch { /* ignoré */ } }
   const E: Equip = sd.equip ?? blankEquip()
   const D = Math.max(2, depthMax(sd))
   const patch = (fn: (e: Equip) => void) => useProject.getState().edit((d) => {
@@ -78,6 +83,12 @@ export function EquipCard({ sd }: { sd: Sondage }) {
             <Field label="Outil de forage"><Select value={sd.outil?.k ?? '__none'} onValueChange={(v) => setOutil(v === '__none' ? '' : v, sd.outil?.d ?? '')}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">(non renseigné)</SelectItem>{Object.entries(OUTILS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
             <Field label="Diamètre de l’outil"><Input className="h-9" placeholder="ex. 115 mm" value={sd.outil?.d ?? ''} disabled={!sd.outil} onChange={(ev) => setOutil(sd.outil?.k ?? '', ev.target.value)} /></Field>
           </div>
+          <div className="space-y-2"><div className="flex items-center justify-between"><span className="text-sm font-medium">Couleurs</span>
+            <Button size="xs" variant="ghost" onClick={() => Object.entries(EQ_DEF).forEach(([k, v]) => setCol(k, v))}><RotateCcw /> Par défaut</Button></div>
+            <div className="flex flex-wrap gap-2">{Object.entries(EQ_COL_LABEL).map(([k, l]) => (
+              <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-2 py-1 text-xs"><input type="color" className="h-6 w-8 cursor-pointer rounded border bg-transparent p-0.5" value={eqColor(k)} onChange={(e) => setCol(k, e.target.value)} aria-label={`Couleur : ${l}`} />{l}</label>
+            ))}</div>
+            <p className="text-[11px] text-muted-foreground">Les couleurs s’appliquent à tous les forages (coupe, aperçu et coupes imprimables).</p></div>
           <label className="flex items-center gap-2 text-sm"><Switch checked={E.fond} onCheckedChange={(v) => patch((e) => { e.fond = v })} /> Fond de tube (sabot)</label>
         </div>
         <div className="rounded-xl bg-muted/30 p-2">

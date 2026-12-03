@@ -1,17 +1,20 @@
-import { EQ_MAT, EQ_TUB, EQ_TUBE_COL } from '@/core/equip'
+import * as React from 'react'
+import { EQ_COL, EQ_MAT, EQ_TUB, eqSubscribe, eqVersion } from '@/core/equip'
 import type { Equip } from '@/core/types'
 import { fmtNum } from '@/lib/utils'
 
 /** Dessin de l'équipement d'un forage. `u` : unités de dessin par « mm » (1 pour une coupe en mm, ≈ 3,5 en pixels) */
 export function EquipDraw({ equip, x, w, Y, z0, z1, u = 1, id, labels = true, trim }: { equip: Equip; x: number; w: number; Y: (z: number) => number; z0: number; z1: number; u?: number; id: string; labels?: boolean; trim?: boolean }) {
+  React.useSyncExternalStore(eqSubscribe, eqVersion)
   const cx = x + w / 2, wo = w * 0.8, wt = w * 0.46
+  const colT = (t: string) => (t === 'crepine' ? EQ_COL.crepine : EQ_COL.plein)
   const cl = (a: number, b: number): [number, number] => [Math.max(a, z0), Math.min(b, z1)]
   const pat = `eqcr-${id}`
   let zb: number | null = null
   equip.tubes.forEach((t) => { zb = zb === null ? t.z1 : Math.max(zb, t.z1) })
   return (
     <g>
-      <defs><pattern id={pat} width={1.2 * u} height={1.2 * u} patternUnits="userSpaceOnUse"><rect width={1.2 * u} height={1.2 * u} fill={EQ_TUBE_COL} /><circle cx={0.6 * u} cy={0.6 * u} r={0.3 * u} fill="#d7f5d9" /></pattern></defs>
+      <defs><pattern id={pat} width={1.2 * u} height={1.2 * u} patternUnits="userSpaceOnUse"><rect width={1.2 * u} height={1.2 * u} fill={EQ_COL.crepine} /><circle cx={0.6 * u} cy={0.6 * u} r={0.3 * u} fill="#d7f5d9" /></pattern></defs>
       {equip.fills.map((f, i) => {
         const [a, b] = cl(f.z0, f.z1)
         if (!(b > a)) return null
@@ -28,7 +31,7 @@ export function EquipDraw({ equip, x, w, Y, z0, z1, u = 1, id, labels = true, tr
         const ym = (Y(a) + Y(b)) / 2
         return (
           <g key={'t' + i}>
-            <rect x={cx - wt / 2} y={Y(a)} width={wt} height={h} fill={t.t === 'crepine' ? `url(#${pat})` : EQ_TUBE_COL} stroke="#14331a" strokeWidth={0.25 * u}><title>{`${EQ_TUB[t.t]}${t.d ? ', ø ' + t.d : ''} · ${fmtNum(t.z0)}–${fmtNum(t.z1)} m`}</title></rect>
+            <rect x={cx - wt / 2} y={Y(a)} width={wt} height={h} fill={t.t === 'crepine' ? `url(#${pat})` : colT(t.t)} stroke="#14331a" strokeWidth={0.25 * u}><title>{`${EQ_TUB[t.t]}${t.d ? ', ø ' + t.d : ''} · ${fmtNum(t.z0)}–${fmtNum(t.z1)} m`}</title></rect>
             {labels && tx && <text x={cx + 0.85 * u} y={ym} fontSize={2.3 * u} fontWeight={700} textAnchor="middle" transform={`rotate(-90 ${cx + 0.85 * u} ${ym})`} fill="#fff" stroke="#0f3d1a" strokeWidth={0.55 * u} paintOrder="stroke" strokeLinejoin="round">{tx}</text>}
           </g>
         )
