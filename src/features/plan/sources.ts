@@ -19,6 +19,7 @@ export const BASES: TileSrc[] = [
 export const OVERLAYS: TileSrc[] = [
   { id: 'cadastre', label: 'Parcelles cadastrales', group: 'Plans', credit: IGN, maxZ: 19, url: wmts('CADASTRALPARCELS.PARCELLAIRE_EXPRESS', 'PCI vecteur', 'image/png') },
   { id: 'geol', label: 'Carte géologique 1/50 000 (BRGM)', group: 'Géologie', credit: '© BRGM', maxZ: 16, url: wms('https://geoservices.brgm.fr/geologie', 'SCAN_H_GEOL50') },
+  { id: 'bss', label: 'Forages BSS (Banque du sous-sol)', group: 'Géologie', credit: '© BRGM – InfoTerre', maxZ: 19, url: wms('https://geoservices.brgm.fr/geologie', 'BSS_TOTAL_AVEC_LABEL') },
   { id: 'rga', label: 'Retrait-gonflement des argiles', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'ALEARG') },
   { id: 'cavites', label: 'Cavités souterraines', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'CAVITE_LOCALISEE') },
   { id: 'mvt', label: 'Mouvements de terrain', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'MVT_LOCALISE') },

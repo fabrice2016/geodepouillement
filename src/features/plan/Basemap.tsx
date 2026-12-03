@@ -11,7 +11,7 @@ const tries = new Map<string, number>()
 function load(url: string): Promise<void> {
   let p = pending.get(url)
   if (!p) {
-    p = fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(Object.assign(new Error(String(r.status)), { status: r.status })))).then((b) => (b.type.startsWith('image/') ? new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(b) }) : Promise.reject(new Error('pas une image'))))
+    p = fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(Object.assign(new Error(String(r.status)), { status: r.status })))).then((b) => (b.type.startsWith('image/') ? (b.size <= 200 ? Promise.resolve('') : new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(b) })) : Promise.reject(new Error('pas une image'))))
       .then((d) => { cache.set(url, d) })
       .catch(async (e: { status?: number }) => { // échec réseau ou limite de débit : jusqu'à 3 nouvelles tentatives espacées ; 404 = pas de tuile à ce niveau
         const n = (tries.get(url) ?? 0) + 1; tries.set(url, n)
@@ -71,7 +71,9 @@ function Layer({ src, f, op }: { src: TileSrc; f: Frame; op: number }) {
     const tl = pt(b[0], b[3]), tr = pt(b[2], b[3]), bl = pt(b[0], b[1])
     const m = [(tr[0] - tl[0]) / 256, (tr[1] - tl[1]) / 256, (bl[0] - tl[0]) / 256, (bl[1] - tl[1]) / 256, tl[0], tl[1]].map((v) => +v.toFixed(4)).join(' ')
     const chain = [src.url(z, x, y)]
-    for (let k = 1; k <= 2 && z - k >= 3; k++) { chain.push(src.url(z - k, x >> k, y >> k)); tileOff.set(chain[0] + '#' + k, [x & (2 ** k - 1), y & (2 ** k - 1)]) }
+    // repli sur les tuiles parentes : tuile absente (404) ou vide à ce niveau (couches thématiques limitées en échelle)
+    const depth = src.group === 'Fonds de carte' ? 2 : 5
+    for (let k = 1; k <= depth && z - k >= 3; k++) { chain.push(src.url(z - k, x >> k, y >> k)); tileOff.set(chain[0] + '#' + k, [x & (2 ** k - 1), y & (2 ** k - 1)]) }
     out.push(<Tile key={`${src.id}/${z}/${x}/${y}`} chain={chain} m={m.replace(/ /g, ',')} op={op} />)
   }
   return <g data-src={src.id}>{out}</g>
