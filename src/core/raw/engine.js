@@ -2036,7 +2036,7 @@ function coupeZmax(sd, trk, opt){
 }
 const CP_DEF = { fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wNm:0, nmCol:true, wEau:8, step:0, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
 function cpLegend(trk, PW, M){
-  const it = [], e2 = esc, wT = n => 9 + String(n).length * 1.22, tx = (x, y, t, ex) => `<text x="${x}" y="${y - .2}" font-size="2.2"${ex || ''}>${e2(t)}</text>`;
+  const it = [], e2 = esc, wT = n => 9 + String(n).length * 1.42, tx = (x, y, t, ex) => `<text x="${x}" y="${y - .2}" font-size="2.5" fill="#1e293b"${ex || ''}>${e2(t)}</text>`;
   const ln = (c, d, sw) => (x, y) => `<line x1="${x}" x2="${x + 6}" y1="${y - 1}" y2="${y - 1}" stroke="${c}" stroke-width="${sw}"${d ? ` stroke-dasharray="${d}"` : ''}/>`;
   if (trk.some(t => t.kind === 'area')) { it.push({ w:wT('moyenne'), svg:(x, y) => ln('#333', '2 1.2', .3)(x, y) + tx(x + 7.5, y, 'moyenne') }); it.push({ w:wT('maximum'), svg:(x, y) => ln('#333', '', .3)(x, y) + tx(x + 7.5, y, 'maximum') }); }
   if (trk.some(t => t.etal && t.K.cal !== false)) [['d', 'étalonnage début (enregistrement)'], ['f', 'étalonnage fin (enregistrement)']].forEach(([ph, lb]) => { if (trk.some(t => t.etal && t.etal.some(q => q.ph === ph))) it.push({ w:wT(lb), svg:(x, y) => ln(FETAL[ph].c, '1.6 .9', .4)(x, y) + tx(x + 7.5, y, lb) }); });
@@ -2048,7 +2048,7 @@ function cpLegend(trk, PW, M){
   const maxW = PW - 2 * M - 6, rows = []; let cur = [], cw = 0; it.forEach(i => { if (cur.length && cw + i.w > maxW) { rows.push(cur); cur = []; cw = 0; } cur.push(i); cw += i.w; }); if (cur.length) rows.push(cur);
   return { rows };
 }
-const cpHdrH = (G, LG) => G.hdr ? 40 + (G.legend && LG && LG.rows.length ? 2.5 + LG.rows.length * 4.2 : 0) : 0;
+const cpHdrH = (G, LG) => G.hdr ? 40 + (G.legend && LG && LG.rows.length ? 2.5 + LG.rows.length * 4.8 : 0) : 0;
 function coupeSvg(sd, opt){
   const pre = opt.pre || '', G = Object.assign({}, CP_DEF, opt.g || {}), KT = id => (opt.tk && opt.tk[id]) || {}, P = S.proj, land = opt.orient === 'l', PW = land ? 297 : 210, PH = land ? 210 : 297, M = G.margin, mm = 1000 / opt.scale, meta = sd.meta || {};
   const st = (sd.strata || []).slice().sort((a, b) => a.top - b.top);
@@ -2079,21 +2079,21 @@ function coupeSvg(sd, opt){
     g += `</defs><rect x="0" y="0" width="${PW}" height="${PH}" fill="#fff"/>`;
     /* en-tête */
     if (G.hdr) {
-    const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.6" fill="#777">${e2(a)}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.1, (mw || 50) / (String(a).length * .5))).toFixed(2)}"${col ? ` fill="${col}"` : ''}>${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy}" y2="${yy}" stroke="#bbb" stroke-width=".2" stroke-dasharray=".8 .8"/>`;
-    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f7f9f8" stroke="#1B4332" stroke-width=".4"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#1B4332"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#cfe6d9">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fecaca">${e2(sd.name)}</tspan></text>`;
+    const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.15" letter-spacing=".18" fill="#64748b">${e2(String(a).toUpperCase())}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.3, (mw || 50) / (String(a).length * .5))).toFixed(2)}" font-weight="600" fill="${col || '#0f172a'}">${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy + .6}" y2="${yy + .6}" stroke="#cbd5e1" stroke-width=".25"/>`;
+    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#1f5f6b" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#1f5f6b"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#d6eef2">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fde68a">${e2(sd.name)}</tspan></text>`;
     const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
     if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.5}" width="${W * 0.22}" height="9.5" preserveAspectRatio="xMinYMid meet"/>`;
-    if (G.hLogo) g += lbl(lx0, M + 20, 'Dossier') + val(lx0, M + 24, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + 28, 'Observation') + val(lx0, M + 32, meta.obs || '', '', mx0 - lx0 - 3);
+    if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Dossier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'Observation') + val(lx0, M + b0 + 13.4, meta.obs || '', '', mx0 - lx0 - 3); }
     g += `<text x="${lx0}" y="${M + HB - 4.3}" font-size="2.1" fill="#555">${hasZt ? 'Tête ' + fx(sd.zt, 2) + ' m NGF' : ''}${hasZt && ok(sd.nappe) ? ' · ' : ''}${ok(sd.nappe) ? 'Eau ' + fx(sd.nappe, 2) + ' m' + (sd.nappeDate ? ' (mesure du ' + coupeDate(sd.nappeDate).slice(0, 10) + ')' : '') : ''}${hasZt || ok(sd.nappe) ? ' · ' : ''}1/${opt.scale} · ${opt.all ? 'tous statuts' : 'retenus'}</text>`;
     if (G.hForage) g += lbl(mx0, M + 12, 'Machine') + val(mx0, M + 16, meta.machine || '') + lbl(mx0, M + 21, 'Outil de forage') + val(mx0, M + 25, meta.outil || (sd.outil && FTOOLS[sd.outil.k] ? FTOOLS[sd.outil.k].l : '')) + lbl(mx0, M + 30, "Diamètre de l'outil") + val(mx0, M + 34, meta.diam || (sd.outil && sd.outil.d) || '');
     { const tk0 = toolOf(sd, meta); if (G.hForage && tk0) g += `<g transform="translate(${(rx0 - 14).toFixed(1)} ${M + 13}) scale(.45)" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${e2(FTOOLS[tk0].l)}</title>${FTOOLS[tk0].d}</g>`; }
     if (G.hBox) {
-    g += `<rect x="${rx0}" y="${M + 9.2}" width="${rw}" height="27.4" rx="2" fill="#fff" stroke="#c9d6cf" stroke-width=".3"/>`;
+    g += `<rect x="${rx0}" y="${M + 9.2}" width="${rw}" height="27.4" rx="2" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>`;
     const c2 = rx0 + rw * 0.52, dur = meta.duree || coupeDuree(meta.debut, meta.fin);
     g += lbl(rx0 + 2, M + 12.6, 'Date de début') + val(rx0 + 2, M + 16.8, coupeDate(meta.debut)) + lbl(rx0 + 2, M + 21.6, 'Date de fin') + val(rx0 + 2, M + 25.8, coupeDate(meta.fin)) + lbl(rx0 + 2, M + 30.6, 'Durée de foration') + val(rx0 + 2, M + 34.8, dur);
     g += lbl(c2, M + 12.6, 'Cote début') + val(c2, M + 16.8, fx(zs, 2).replace(',00', '') + ' m') + lbl(c2, M + 21.6, 'Cote fin') + val(c2, M + 25.8, fx(ze, 2) + ' m') + lbl(c2, M + 30.6, 'Longueur') + val(c2, M + 34.8, fx(ze - zs, 2) + ' m');
     }
-    if (LG && LG.rows.length) { const y0 = M + HB - 2.5; g += `<line x1="${M}" x2="${M + W}" y1="${y0}" y2="${y0}" stroke="#000" stroke-width=".2"/>`; LG.rows.forEach((r, ri) => { let lx = M + 2.5; const yy = y0 + 3.6 + ri * 4.2; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); }); }
+    if (LG && LG.rows.length) { const y0 = M + HB - 2.5; g += `<rect x="${M + .2}" y="${y0}" width="${W - .4}" height="${LG.rows.length * 4.8 + 1.4}" fill="#eef2f6"/><line x1="${M}" x2="${M + W}" y1="${y0}" y2="${y0}" stroke="#94a3b8" stroke-width=".25"/>`; LG.rows.forEach((r, ri) => { let lx = M + 2.5; const yy = y0 + 4.2 + ri * 4.8; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); }); }
     }
     /* en-têtes de colonnes */
     const hy = M + HH, dj = d => d && d.eid ? ` data-e="${d.eid}"` : '';
