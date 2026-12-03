@@ -165,3 +165,14 @@ export function SideCard({ title, sub, summary, defaultOpen = true, action, chil
     </div>
   )
 }
+
+/** Statut d'une valeur ou d'une grille : « normatif » (texte de norme), « empirique » (corrélation publiée) ou « indicatif » (seuil de pratique ou réglage de l'appli, à caler) */
+const REF = {
+  norm: { l: 'normatif', c: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', t: 'Valeur ou méthode tirée d’un texte normatif.' },
+  emp: { l: 'empirique', c: 'bg-sky-500/15 text-sky-700 dark:text-sky-300', t: 'Corrélation ou classification publiée, à valider localement.' },
+  indic: { l: 'indicatif', c: 'bg-amber-500/20 text-amber-800 dark:text-amber-300', t: 'Seuil de pratique ou réglage de l’application : à caler sur votre contexte et à valider par l’ingénieur.' },
+} as const
+export function RefBadge({ kind, note, className }: { kind: keyof typeof REF; note?: string; className?: string }) {
+  const r = REF[kind]
+  return <Tip label={note ? `${r.t} ${note}` : r.t}><span className={cn('inline-flex shrink-0 cursor-help items-center rounded px-1.5 py-0.5 text-[10.5px] font-medium', r.c, className)}>{r.l}</span></Tip>
+}

@@ -13,6 +13,7 @@ import { fmtP } from '@/core/catalog'
 import { globalSummary, groupsOf, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
 import { gdSynthese } from '@/features/guide/guide'
 import { BookMarked } from 'lucide-react'
+import { RefBadge } from '@/components/common'
 import { exportSynthCsv, exportXlsx } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -125,7 +126,7 @@ function LayerBlock({ b, guide, defaultOpen }: { b: Block; guide: string[]; defa
               </div>
             ))}
             {guide.length > 0 && (
-              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"><div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary"><BookMarked className="h-3.5 w-3.5" />Interprétation selon le guide ISO 22476</div><ul className="space-y-0.5">{guide.map((t) => <li key={t}>{t.replace('Guide ISO 22476, ', '')}</li>)}</ul><p className="mt-1 text-[11px] text-muted-foreground">Grilles indicatives, choisies d’après le nom de la couche (détail : page Guide ISO).</p></div>
+              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"><div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary"><BookMarked className="h-3.5 w-3.5" />Interprétation selon le guide ISO 22476<RefBadge kind="indic" note="Classes du guide, grilles indicatives." /></div><ul className="space-y-0.5">{guide.map((t) => <li key={t}>{t.replace('Guide ISO 22476, ', '')}</li>)}</ul><p className="mt-1 text-[11px] text-muted-foreground">Grilles indicatives, choisies d’après le nom de la couche (détail : page Guide ISO).</p></div>
             )}
             {b.cross.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1 text-sm"><span className="text-xs font-medium text-muted-foreground">Rapports de moyennes :</span>

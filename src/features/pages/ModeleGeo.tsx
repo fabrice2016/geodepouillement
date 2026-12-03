@@ -12,6 +12,7 @@ import type { Project, Sondage } from '@/core/types'
 import { gdFam, gdSynthese } from '@/features/guide/guide'
 import { actions } from '@/store/project'
 import { cn, fmtNum } from '@/lib/utils'
+import { RefBadge } from '@/components/common'
 import { agressByLayer, agressPhrase } from './Agress'
 
 /**
@@ -92,7 +93,7 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
     <Collapsible defaultOpen={false}>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*, interprétation automatique des essais de laboratoire et in situ (classes du guide ISO 22476).</span></span></CollapsibleTrigger>
+          <CollapsibleTrigger className="mr-auto flex items-center gap-2 text-left [&[data-state=closed]>svg]:-rotate-90"><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /><span><span className="flex items-center gap-2 text-sm font-semibold">Modèle géotechnique<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span><RefBadge kind="indic" note="α : tableau usuel de Ménard (NF P 94-261) ; commentaires automatiques : classifications usuelles et guide ISO 22476, à valider." /></span><span className="block text-xs text-muted-foreground">Tableau récapitulatif au format rapport : description et commentaires modifiables, α suggéré d’après le sol et E<sub>M</sub>/p<sub>l</sub>*, interprétation automatique des essais de laboratoire et in situ (classes du guide ISO 22476).</span></span></CollapsibleTrigger>
           <Button size="sm" variant="outline" onClick={copy}><Copy /> Copier pour Word</Button>
         </div>
         <CollapsibleContent>

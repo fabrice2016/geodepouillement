@@ -18,6 +18,7 @@ import { importRawFiles } from '@/lib/actions'
 import { SEUIL_DEF, seuilCls, seuilGet, type ClsFn, type SeuilPrefs } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
 import { gdRf } from '@/features/guide/guide'
+import { RefBadge } from '@/components/common'
 import type { Sondage } from '@/core/types'
 import { useInk } from '@/lib/ink'
 
@@ -261,7 +262,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
           const rfTxt = fsr.length ? gdRf(fsr.reduce((a, b) => a + b, 0) / fsr.length) : null
           return (
             <div className="rounded-lg border bg-card">
-              <div className="flex items-center gap-1.5 border-b px-3 py-2 text-sm font-semibold"><BookMarked className="h-4 w-4 text-primary" />Lecture selon {strip.sub}</div>
+              <div className="flex items-center gap-1.5 border-b px-3 py-2 text-sm font-semibold"><BookMarked className="h-4 w-4 text-primary" />Lecture selon {strip.sub}<RefBadge kind="indic" note="Grille du guide ou seuils personnalisés, à valider." /></div>
               <table className="w-full text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="px-3 py-1.5 font-medium">Prof. (m)</th><th className="px-3 py-1.5 font-medium">Couche</th><th className="px-3 py-1.5 text-right font-medium">Moyenne {strip.title.replace('Couches ', '')}</th><th className="px-3 py-1.5 font-medium">Classe</th></tr></thead>
                 <tbody>{segs.map((q, i) => <tr key={i} className="border-t"><td className="num px-3 py-1">{fmtNum(q.ta)} → {fmtNum(q.tb)}</td><td className="px-3 py-1">{layerName((q.top + q.base) / 2) || '—'}</td><td className="num px-3 py-1 text-right">{fmtNum(q.m, strip.dec)} {strip.unit}</td><td className="px-3 py-1 font-medium">{q.c[1]}</td></tr>)}</tbody></table>
               {rfTxt && <p className="border-t px-3 py-1.5 text-xs text-muted-foreground">Rapport de frottement moyen Rf ≈ {fmtNum(fsr.reduce((a, b) => a + b, 0) / fsr.length, 1)} % : {rfTxt} (guide ISO 22476-1).</p>}
@@ -326,7 +327,7 @@ function MwdCard({ M }: { M: Record<string, any> }) {
               <TableRow><TableCell className="py-1 text-muted-foreground">Décomprimé / bourrage</TableCell><TableCell className="num py-1 text-right">{(M.decomp ?? []).length ? (M.decomp as [number, number, boolean][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m${q[2] ? ' (Pi en hausse)' : ''}`).join(' · ') : 'aucun'}</TableCell></TableRow>
             </TableBody></Table>
             {M.over > 0.5 && <Badge variant="warning" className="whitespace-normal"><AlertTriangle className="mr-1 h-3 w-3 shrink-0" />VIA mesurée supérieure à VIAmax sur {fmtNum(M.over * 100, 0)} % du profil : étalonnage incohérent, Ir non utilisé</Badge>}
-            <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-snug"><b>Lecture des diagraphies instantanées (guide LCPC) :</b> vide franc ⇒ VIA augmente fortement, PO et PI chutent brutalement. Terrain décomprimé ou bourrage ⇒ VIA augmente sensiblement, PO constante ou en légère baisse, PI tend à croître (surtout en terrain argileux). Marno-argileux : le bourrage fausse le lien VIA–PO ; on n’interprète qu’en croisant plusieurs paramètres. La VIA maximale d’un vide dépend de sa hauteur : étalonner par des tests de chute libre du train de tiges à plusieurs profondeurs.</div>
+            <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-snug"><b>Lecture des diagraphies instantanées (guide LCPC) :</b> <RefBadge kind="indic" note="Les seuils de repérage (1,5 × médiane, 40 % de PO, 15 cm) sont des réglages de l’application, à caler sur vos forages." /> vide franc ⇒ VIA augmente fortement, PO et PI chutent brutalement. Terrain décomprimé ou bourrage ⇒ VIA augmente sensiblement, PO constante ou en légère baisse, PI tend à croître (surtout en terrain argileux). Marno-argileux : le bourrage fausse le lien VIA–PO ; on n’interprète qu’en croisant plusieurs paramètres. La VIA maximale d’un vide dépend de sa hauteur : étalonner par des tests de chute libre du train de tiges à plusieurs profondeurs.</div>
             <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
           </>
         )}

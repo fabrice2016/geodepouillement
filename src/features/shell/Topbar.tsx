@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, Command as CmdIcon, Download, FileDown, FilePlus2, FileSpreadsheet, FileUp, FlaskConical, Folder, Moon, Redo2, Sun, SunMoon, Undo2, CircleHelp } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Command as CmdIcon, Download, FileDown, FilePlus2, FileSpreadsheet, FileUp, FlaskConical, History, Folder, Moon, Redo2, Sun, SunMoon, Undo2, CircleHelp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,6 +11,7 @@ import { importRawFiles, loadDemo, newProject, openProjectFile, saveProject } fr
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { HistoryDialog } from './HistoryDialog'
 import { PAGE_GROUP, PAGE_TITLE } from './nav'
 import { toast } from 'sonner'
 
@@ -26,8 +27,13 @@ export function Topbar() {
   const future = useProject((s) => s.future.length)
   const undo = useProject((s) => s.undo)
   const redo = useProject((s) => s.redo)
+  const [hist, setHist] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const rawRef = React.useRef<HTMLInputElement>(null)
+  React.useEffect(() => {
+    const t = setInterval(() => { const q = useProject.getState(); if (q.rev > q.exportedRev + 20) toast.warning('Modifications non exportées', { description: 'Pensez à enregistrer le projet (.json) : le navigateur ne garde qu’une copie locale.', id: 'export-reminder', action: { label: 'Exporter', onClick: () => void saveProject() } }) }, 15 * 60 * 1000)
+    return () => clearInterval(t)
+  }, [])
   const groups = groupsOf(project)
   const idx = active ? list.findIndex((s) => s.id === active.id) : -1
   const go = (d: number) => { if (!list.length) return; useProject.getState().setActive(list[(idx + d + list.length) % list.length].id) }
@@ -75,6 +81,7 @@ export function Topbar() {
             <DropdownMenuItem onClick={newProject}><FilePlus2 /> Nouveau projet vierge</DropdownMenuItem>
             <DropdownMenuItem onClick={() => fileRef.current?.click()}><FileUp /> Ouvrir un projet… <span className="ml-auto text-xs text-muted-foreground">Ctrl O</span></DropdownMenuItem>
             <DropdownMenuItem onClick={loadDemo}><FlaskConical /> Charger la démonstration</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setHist(true)}><History /> Historique des versions…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Importer des relevés</DropdownMenuLabel>
             <DropdownMenuItem onClick={() => rawRef.current?.click()}><FileUp /> Relevés d’appareil, PV PDF… <span className="ml-auto text-xs text-muted-foreground">.pdf .lim .txt</span></DropdownMenuItem>
@@ -85,6 +92,7 @@ export function Topbar() {
             <DropdownMenuItem onClick={() => { const n = exportSynthCsv(project); toast.success(`Synthèse exportée (${n} lignes)`) }}><FileDown /> Synthèse <span className="ml-auto text-xs text-muted-foreground">.csv</span></DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <HistoryDialog open={hist} onOpenChange={setHist} />
         <input ref={rawRef} type="file" multiple accept=".pdf,.txt,.lim,.bor,.csv,.tsv,text/plain,application/pdf" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
         <input ref={fileRef} id="open-project-input" type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openProjectFile(f); e.target.value = '' }} />
 

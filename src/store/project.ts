@@ -4,6 +4,7 @@ import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
 import { convertCrs } from '@/lib/geo'
+import { addSnap, autoSnap } from '@/lib/history'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
 
 const KEY = 'geodep-v2'
@@ -36,6 +37,7 @@ const persist = (get: () => ProjectStore, set: (p: Partial<ProjectStore>) => voi
   try {
     localStorage.setItem(KEY, JSON.stringify(get().project))
     set({ save: 'local' })
+    autoSnap(get().project)
   } catch {
     set({ save: 'error' })
   }
@@ -75,6 +77,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
     timer = setTimeout(() => persist(get, set), 300)
   },
   load: (p, opts) => {
+    if (!opts?.keepHistory) void addSnap(get().project, 'Avant remplacement')
     const rev = get().rev + 1
     set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev, exportedRev: opts?.keepHistory ? get().exportedRev : rev })
     clearTimeout(timer)

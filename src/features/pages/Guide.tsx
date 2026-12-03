@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { EmptyState, Field, NumInput, PageHeader } from '@/components/common'
+import { EmptyState, Field, NumInput, PageHeader, RefBadge } from '@/components/common'
 import { GD_APPAREILS } from '@/features/guide/appareils'
 import { GD_CAT, GD_FAM, GD_GRID, GD_VARS, controleCroise, gdCorr, gdCouches, gdProjet } from '@/features/guide/guide'
 import { useProject } from '@/store/project'
@@ -66,7 +66,7 @@ function Grids() {
     { t: 'Pénétromètre dynamique · qd (MPa) · NF EN ISO 22476-2', head: ['Classe de compacité'], rows: [0, 1, 2, 3].map((i) => [col(GD_GRID.dp.all, i)]), note: 'Seuil « très compact » à 15 MPa fréquemment retenu sur pénétromètres légers de type PANDA.' },
   ]
   return <div className="space-y-4">{blocks.map((b) => (
-    <Card key={b.t}><CardContent className="p-0"><div className="border-b px-4 py-2.5 text-sm font-semibold">{b.t}</div>
+    <Card key={b.t}><CardContent className="p-0"><div className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-semibold">{b.t}<RefBadge kind="indic" note="Grilles du guide d’interprétation, indicatives selon le contexte local." /></div>
       <Table><TableHeader><TableRow>{b.head.map((h, i) => <TableHead key={i}>{h}</TableHead>)}</TableRow></TableHeader><TableBody>{b.rows.map((r, i) => <TableRow key={i}>{r.map((c, j) => <TableCell key={j} className="text-sm">{c}</TableCell>)}</TableRow>)}</TableBody></Table>
       <p className="border-t px-4 py-2 text-xs text-muted-foreground">{b.note}</p></CardContent></Card>))}</div>
 }

@@ -13,7 +13,7 @@ export interface CoupeCfg {
 }
 export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: {}, zmin: null, zmax: null, model: '', hide: false, open: { print: true, scale: true, trk: true }, zoom: 1, edit: null }
 export interface IsoCfg {
-  view: 'plan' | 'coupe' | '3d'; rep: 'strati' | 'champ'; wm: 'hatch' | 'wedge' | 'off'; param: string; layer: string
+  view: 'plan' | 'coupe' | '3d' | 'piezo'; rep: 'strati' | 'champ'; wm: 'hatch' | 'wedge' | 'off'; param: string; layer: string
   fop: number; fdist: number; rxf: number; fmode: 'smooth' | 'bands' | 'layer'; nlev: number; fint: 'lin' | 'idw'
   real: boolean; pxm: number; pts: boolean; lines: boolean; curves: boolean; pa: string; pb: string
   slice: boolean; sz: number; sh: number

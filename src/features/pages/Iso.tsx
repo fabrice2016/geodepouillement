@@ -13,6 +13,7 @@ import { PALETTES, paramOptions, setPalette } from '@/features/iso/field'
 import { FitSvg } from '@/components/FitSvg'
 import { CoupeView } from '@/features/iso/CoupeView'
 import { PlanView } from '@/features/iso/PlanView'
+import { PiezoView } from '@/features/iso/PiezoView'
 import { StratiView } from '@/features/iso/StratiView'
 import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
@@ -79,13 +80,13 @@ export function IsoPage() {
   const exp = (f: 'svg' | 'png') => {
     if (vol2d) { exportSvg(vol3.current?.svg() ?? null, 'volume_3d', f, project); return }
     if (view === '3d') { const u = scene.current?.png(); if (!u) return; fetch(u).then((r) => r.blob()).then((b) => download(b, `${slug(project.name)}_3d_${stamp()}.png`, 'image/png')); return }
-    exportSvg(svgRef.current, view === 'plan' ? 'iso_plan' : 'iso_coupe', f, project)
+    exportSvg(svgRef.current, view === 'piezo' ? 'isopiezes' : view === 'plan' ? 'iso_plan' : 'iso_coupe', f, project)
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
-        <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger></TabsList></Tabs>
+        <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger><TabsTrigger value="piezo">Isopièzes</TabsTrigger></TabsList></Tabs>
         <div className="w-72"><Sel v={opt?.id ?? ''} on={(v) => set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
         {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => (vol2d ? vol3.current : scene.current)?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">
@@ -97,7 +98,8 @@ export function IsoPage() {
       </div>
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div ref={area} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
-          {!opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
+          {view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} /></FitSvg>
+          : !opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
             : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitH={fitH} />}</FitSvg>
             : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
             : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />

@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Card } from '@/components/ui/card'
+import { RefBadge } from '@/components/common'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { paramsOf, pv } from '@/core/catalog'
@@ -38,7 +39,7 @@ export function SynthGraphsCard({ project, list }: { project: Project; list: Son
   if (!opts.length) return null
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3"><h2 className="text-base font-semibold">Graphiques de synthèse</h2>
+      <div className="flex flex-wrap items-center gap-3"><h2 className="text-base font-semibold">Graphiques de synthèse</h2><RefBadge kind="emp" note="Robertson, Ménard, régressions : lecture indicative. La valeur caractéristique moyenne − σ/2 est un usage courant, pas une règle de l’Eurocode 7." />
         <Tabs value={tab} onValueChange={setTab}><TabsList className="h-auto flex-wrap"><TabsTrigger value="box">Boîtes et histogramme</TabsTrigger><TabsTrigger value="corr">Corrélation</TabsTrigger><TabsTrigger value="em">EM – p*LM</TabsTrigger><TabsTrigger value="rf">qc – Rf</TabsTrigger><TabsTrigger value="rob">Robertson Qtn–Fr</TabsTrigger><TabsTrigger value="etat">États (w, wL, wP)</TabsTrigger></TabsList></Tabs></div>
       {tab === 'box' && <BoxHist project={project} list={list} opts={opts} />}
       {tab === 'corr' && <Corr project={project} list={list} opts={opts} />}
