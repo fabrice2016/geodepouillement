@@ -14,7 +14,7 @@ import type { Sondage } from '@/core/types'
 import { BASES } from './sources'
 import { Basemap, PlanImage, creditsOf, type Frame } from './Basemap'
 
-const W = 900, H = 520
+const W = 900, H = 520, MAXSC = 60 // px par mètre au zoom maximal
 
 /** Pointage d'un sondage sur un fond de carte (ou sur le plan de masse importé) : le clic fixe ses coordonnées */
 export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void }) {
@@ -34,7 +34,7 @@ export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void })
     if (mine) return { cx: mine.x, cy: mine.y, sc: 2.5 }
     if (pts.length) {
       const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), w = Math.max(60, Math.max(...xs) - Math.min(...xs)), h = Math.max(40, Math.max(...ys) - Math.min(...ys))
-      return { cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, sc: Math.min(12, Math.min((W * 0.8) / w, (H * 0.8) / h)) }
+      return { cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, sc: Math.min(40, Math.min((W * 0.8) / w, (H * 0.8) / h)) }
     }
     const im = project.planImg && toPlanXY(crs, project.planImg.a.x, project.planImg.a.y)
     if (im) return { cx: im[0], cy: im[1], sc: 1 }
@@ -63,7 +63,7 @@ export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void })
     } catch { toast.error('Recherche impossible', { description: 'Le service d’adresses de l’IGN ne répond pas.' }) }
   }
   const zoom = (f: number, at?: { px: number; py: number }) => setView((v) => {
-    const sc = Math.max(0.02, Math.min(12, v.sc * f)), p = at ?? { px: W / 2, py: H / 2 }
+    const sc = Math.max(0.02, Math.min(MAXSC, v.sc * f)), p = at ?? { px: W / 2, py: H / 2 }
     return { sc, cx: v.cx + (p.px - W / 2) / v.sc - (p.px - W / 2) / sc, cy: v.cy - (p.py - H / 2) / v.sc + (p.py - H / 2) / sc }
   })
   const credits = geo ? creditsOf(bg) : ''

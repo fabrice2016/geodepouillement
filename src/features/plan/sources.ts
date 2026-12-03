@@ -13,7 +13,7 @@ const IGN = '© IGN – Géoplateforme', GR = '© Géorisques / BRGM'
 
 export const BASES: TileSrc[] = [
   { id: 'ign-plan', label: 'Plan IGN', group: 'Fonds de carte', credit: IGN, maxZ: 19, url: wmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'normal', 'image/png') },
-  { id: 'ign-ortho', label: 'Photographie aérienne IGN', group: 'Fonds de carte', credit: IGN, maxZ: 19, url: wmts('ORTHOIMAGERY.ORTHOPHOTOS', 'normal', 'image/jpeg') },
+  { id: 'ign-ortho', label: 'Photographie aérienne IGN', group: 'Fonds de carte', credit: IGN, maxZ: 20, url: wmts('ORTHOIMAGERY.ORTHOPHOTOS', 'normal', 'image/jpeg') },
   { id: 'osm', label: 'OpenStreetMap', group: 'Fonds de carte', credit: '© les contributeurs d’OpenStreetMap', maxZ: 19, url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` },
 ]
 export const OVERLAYS: TileSrc[] = [

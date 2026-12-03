@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { Download, LocateFixed, MapPin, Printer, ZoomIn, ZoomOut } from 'lucide-react'
+import { Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
@@ -14,7 +14,7 @@ import { ok } from '@/core/geocore'
 import { useVisible } from '@/lib/useVisible'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
-import { fmtNum } from '@/lib/utils'
+import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage } from '@/core/types'
 import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
@@ -31,6 +31,8 @@ export const posOf = (p: Project, sd: Sondage) => {
   return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : (k % 6) * 25, y: m ? m[1] : ok(sd.y) ? (sd.y as number) : gi * 30 + Math.floor(k / 6) * 20, auto: !given }
 }
 
+const MAXK = 80 // zoom maximal (× l'ajustement initial)
+
 export function PlanPage() {
   const { project, list, active } = useVisible()
   const { planLabels, planBg, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planBg: s.planBg, set: s.set, setPage: s.setPage })))
@@ -38,7 +40,17 @@ export function PlanPage() {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
   const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean } | null>(null)
-  const W = 900, H = 560, PAD = 60
+  // le tracé occupe toute la place disponible (largeur et hauteur de la zone) ; le panneau de droite peut être masqué
+  const wrap = React.useRef<HTMLDivElement>(null)
+  const [box, setBox] = React.useState({ w: 900, h: 560 })
+  const [hide, setHide] = React.useState(false)
+  React.useEffect(() => {
+    const el = wrap.current; if (!el) return
+    const m = () => setBox({ w: Math.max(320, Math.floor(el.clientWidth)), h: Math.max(240, Math.floor(el.clientHeight)) })
+    m(); const ro = new ResizeObserver(m); ro.observe(el)
+    return () => ro.disconnect()
+  }, [hide])
+  const W = box.w, H = box.h, PAD = 60
 
   const pts = list.map((s) => ({ s, ...posOf(project, s) }))
   // repère géoréférencé : cadrage sur les sondages positionnés (pas sur l'origine du repère), au moins 60 m de large
@@ -57,7 +69,7 @@ export function PlanPage() {
   const onWheel = (e: React.WheelEvent) => {
     const { px, py } = toSvg(e)
     const f = e.deltaY < 0 ? 1.15 : 1 / 1.15
-    setView((v) => { const k = Math.max(0.3, Math.min(8, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
+    setView((v) => { const k = Math.max(0.3, Math.min(MAXK, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
   }
   const onDown = (e: React.PointerEvent, id?: string) => {
     e.stopPropagation()
@@ -104,17 +116,17 @@ export function PlanPage() {
   const hulls = groups.map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
-      <PageHeader actions={<><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => window.print()}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <Card id="print-area" className="relative overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-6">
+      <PageHeader actions={<><Button variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => window.print()}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
+      <div className={cn('grid min-h-0 flex-1 gap-4', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
+        <Card id="print-area" className="relative min-h-[320px] overflow-hidden" ref={wrap}>
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(8, v.k * 1.3) }))}><ZoomIn /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(MAXK, v.k * 1.3) }))}><ZoomIn /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(0.3, v.k / 1.3) }))}><ZoomOut /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Ajuster" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
           </div>
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
@@ -139,7 +151,7 @@ export function PlanPage() {
             <g transform={`translate(16,${H - 22})`}><line x2={gridStep * base.sc * view.k} stroke="hsl(var(--foreground))" strokeWidth={2} /><text y={-5} fontSize={10} fill="hsl(var(--foreground))">{gridStep} m</text></g>
           </svg>
         </Card>
-        <div className="space-y-3">
+        {!hide && <div className="min-h-0 space-y-3 overflow-y-auto scroll-thin">
           <PlanBgPanel bg={bg} setBg={(p) => set({ planBg: { ...bg, ...p } })} crs={project.crs} planImg={project.planImg} />
           {active ? (
             <Card><CardContent className="p-4">
@@ -160,7 +172,7 @@ export function PlanPage() {
               {groups.map((g) => <div key={g} className="flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ background: groupColor(project, g) }} />{g}<span className="ml-auto text-xs text-muted-foreground">{project.sondages.filter((s) => s.grp === g).length}</span></div>)}
               <div className="pt-1 text-[11px] text-muted-foreground">○ pointillé = position automatique</div></CardContent></Card>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   )
