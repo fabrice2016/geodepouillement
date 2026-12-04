@@ -10,6 +10,7 @@ import { TRACKS, TEST } from '@/core/catalog'
 import { countRows, groupsOf, depthMax } from '@/core/calc'
 import { loadDemo, newProject, openProjectFile } from '@/lib/actions'
 import { qcOf, useQc } from '@/lib/useQc'
+import { RefPlanButton } from './RefPlanDialog'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
@@ -82,7 +83,7 @@ function Dashboard() {
   const nRows = project.sondages.reduce((n, s) => n + countRows(s), 0)
   const nTests = new Set(project.sondages.flatMap((s) => Object.keys(s.data))).size
   const shown = qc.filter((q) => sev === 'all' || q.sev === sev)
-  const open = (q: QcItem) => { useProject.getState().setActive(q.sdId); if (q.test) useUI.getState().set({ mesuresTest: q.test }); setPage(q.go) }
+  const open = (q: QcItem) => { if (q.sdId) useProject.getState().setActive(q.sdId); if (q.test) useUI.getState().set({ mesuresTest: q.test }); setPage(q.go) }
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
@@ -112,7 +113,7 @@ function Dashboard() {
 
         <Card className="xl:col-span-2">
           <CardHeader className="space-y-3">
-            <div><CardTitle className="text-base">Contrôles qualité</CardTitle><CardDescription>Strates, nappe, implantation, valeurs extrêmes.</CardDescription></div>
+            <div className="flex items-start justify-between gap-2"><div><CardTitle className="text-base">Contrôles qualité</CardTitle><CardDescription>Strates, nappe, implantation, valeurs extrêmes, plan de référence.</CardDescription></div><RefPlanButton /></div>
             <ToggleGroup type="single" value={sev} onValueChange={(v) => v && setSev(v as any)} className="w-fit">
               <ToggleGroupItem value="all">Tous {qc.length}</ToggleGroupItem>
               <ToggleGroupItem value="err">Erreurs {nb.err}</ToggleGroupItem>

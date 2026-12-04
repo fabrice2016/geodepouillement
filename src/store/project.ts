@@ -334,6 +334,7 @@ export const actions = {
       }
     }, { merge: 'par' })
   },
+  setRefPlan(prevus: string, annules: string) { useProject.getState().edit((d) => { if (prevus.trim() || annules.trim()) d.refPlan = { prevus, annules }; else delete d.refPlan }) },
   setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
   /** Change le repère ; `convert` recalcule les coordonnées des sondages (repères géoréférencés seulement) */
   setCrs(crs: string, convert: boolean) {

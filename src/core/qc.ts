@@ -1,6 +1,7 @@
 import { TEST, paramsOf, pv } from './catalog'
 import { depthMax, outside, stratumRows, summarizeStratum } from './calc'
 import { ok } from './geocore'
+import { checkRefPlan } from './refplan'
 import type { Project, Sondage } from './types'
 
 export type Severity = 'err' | 'warn' | 'info'
@@ -67,6 +68,7 @@ export function runQc(p: Project): QcItem[] {
     const first = noXY[0]
     out.push({ sev: 'info', sdId: first.id, sdName: noXY.length === 1 ? first.name : `${noXY.length} sondages`, msg: noXY.length === 1 ? 'implantation X/Y non renseignée (placement automatique)' : 'sans coordonnées X/Y : placés automatiquement sur le plan, groupés par ouvrage', go: 'plan' })
   }
+  checkRefPlan(p).forEach((q) => out.push({ sev: q.sev, sdId: q.sdId, sdName: q.name, msg: q.msg, go: 'sondages' }))
   void paramsOf
   return out
 }

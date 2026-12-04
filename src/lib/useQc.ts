@@ -7,7 +7,7 @@ import type { Project } from '@/core/types'
 // Un seul calcul par état, partagé par le menu, la barre d'état et l'aperçu.
 let lastK: unknown[] | null = null
 let lastR: QcItem[] = []
-const keyOf = (p: Project) => [p.sondages, p.layers, p.par, p.profiles]
+const keyOf = (p: Project) => [p.sondages, p.layers, p.par, p.profiles, p.refPlan]
 const fresh = (p: Project) => !!lastK && keyOf(p).every((x, i) => x === lastK![i])
 export const qcOf = (p: Project) => { if (!fresh(p)) { lastR = runQc(p); lastK = keyOf(p) } return lastR }
 

@@ -65,6 +65,8 @@ export interface Project {
   gniv: Record<string, number>
   /** Plan de masse importé (image calée sur deux points de coordonnées connues) */
   planImg?: PlanImg
+  /** Plan d'implantation de référence : listes de sondages prévus et annulés (« SD1-SD8, SD4 bis, SP1-SP4 »), contrôlées à chaque modification */
+  refPlan?: { prevus: string; annules: string }
   /** Données du module « Essais bruts » conservées telles quelles */
   depouillement?: unknown
 }

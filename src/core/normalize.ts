@@ -89,6 +89,8 @@ export function normalizeProject(s: any): Project | null {
   }
   const pi = s.planImg, pt = (q: any) => q && ['px', 'py', 'x', 'y'].every((k) => Number.isFinite(+q[k]))
   if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y } }
+  const rp = s.refPlan
+  if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
   return proj
 }
@@ -100,6 +102,7 @@ export function toLegacyJson(p: Project) {
     sondages: p.sondages.map(({ data, ...sd }) => ({ ...sd, ...data })),
     activeId: p.activeId, ngf: p.ngf, crs: p.crs, geo: p.geo, par: p.par, gprof: p.gprof, gniv: p.gniv, fv: 2,
     ...(p.planImg ? { planImg: p.planImg } : {}),
+    ...(p.refPlan ? { refPlan: p.refPlan } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }
 }
