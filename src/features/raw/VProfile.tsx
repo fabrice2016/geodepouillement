@@ -30,9 +30,11 @@ const PROFV: Record<string, Col[]> = {
   cpt: [{ l: 'qc', u: 'MPa', f: (r) => num(r.qc) }, { l: 'fs', u: 'MPa', f: (r) => num(r.fs) }, { l: 'u2', u: 'kPa', f: (r) => num(r.u2) }, { l: 'Rf = fs/qc', u: '%', f: (r) => (ok(r.fs) && (r.qc as number) > 0 ? ((r.fs as number) / (r.qc as number)) * 100 : null), vl: [0.2, 8] }],
   pdg: [{ l: 'qd', u: 'MPa', f: (r) => num(r.qd) }, { l: 'Nd10', u: 'coups/10 cm', f: (r) => num(r.nd) }, { l: 'couple', u: 'N·m', f: (r) => num(r.cr), vl: [100] }],
   scisso: [{ l: 'cu', u: 'kPa', f: (r) => num(r.cu) }, { l: 'cu rés.', u: 'kPa', f: (r) => num(r.cur) }, { l: 'St', u: '', f: (r) => num(r.St), vl: [8] }],
-  forage: [{ l: 'VIA', u: 'm/h', f: (r) => num(r.VIA) }, { l: 'PO', u: 'bar', f: (r) => num(r.PO) }, { l: 'CR', u: 'bar', f: (r) => num(r.CR) }, { l: 'PI', u: 'bar', f: (r) => num(r.PI) }, { l: 'Id', u: '', f: (r) => num(r.Id) }],
+  forage: [{ l: 'VIA', u: 'm/h', f: (r) => num(r.VIA) }, { l: 'PO', u: 'bar', f: (r) => num(r.PO) }, { l: 'CR', u: 'bar', f: (r) => num(r.CR) }, { l: 'PI', u: 'bar', f: (r) => num(r.PI) }, { l: 'PR', u: 'bar', f: (r) => num(r.PR) }, { l: 'Id', u: '', f: (r) => num(r.Id) }],
 }
 const COL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626']
+const COLK: Record<string, string> = { VIA: '#2563eb', PO: '#ea580c', CR: '#16a34a', PI: '#9333ea', PR: '#0891b2', Id: '#dc2626' }
+const colOf = (t: { l: string }, i: number) => COLK[t.l] ?? COL[i % 5]
 
 /* ---------- bandes d'interprétation (classes du guide ISO 22476) ---------- */
 interface Seg { top: number; base: number; m: number }
@@ -178,7 +180,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
               <PopoverContent align="end" className="w-72 space-y-2 text-sm">
                 <div className="text-xs font-medium text-muted-foreground">Plage de profondeur et maximum de chaque piste (vide = automatique)</div>
                 <label className="flex items-center justify-between gap-2"><span>Profondeur (m)</span><span className="flex items-center gap-1"><NumInput className="h-8 w-16 border-input" value={za} placeholder="0" onCommit={setZa} /><span className="text-muted-foreground">→</span><NumInput className="h-8 w-16 border-input" value={zb} placeholder={fmtNum(zmaxD, 1)} onCommit={setZb} /></span></label>
-                {T.map((t, i) => <label key={t.l} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: COL[i % 5] }} />{t.l} max{t.u ? <span className="text-xs text-muted-foreground">({t.u})</span> : null}</span><NumInput className="h-8 w-20 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></label>)}
+                {T.map((t, i) => <label key={t.l} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: colOf(t, i) }} />{t.l} max{t.u ? <span className="text-xs text-muted-foreground">({t.u})</span> : null}</span><NumInput className="h-8 w-20 border-input" value={xmax[t.l] ?? null} placeholder="auto" onCommit={(v) => setXmax((o) => ({ ...o, [t.l]: v }))} /></label>)}
                 <Button size="xs" variant="ghost" className="w-full" onClick={() => { setZa(null); setZb(null); setXmax({}) }}><RotateCcw /> Tout en automatique</Button>
               </PopoverContent>
             </Popover>
@@ -209,12 +211,12 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
                   {tk.map((v) => v >= x0 && v <= xm && <g key={v}><line x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(v)} y={mt - 6} textAnchor="middle" fontSize={10}>{fmtNum(v, st < 1 ? Math.min(3, Math.ceil(-Math.log10(st))) : 0)}</text></g>)}
                   {(t.vl ?? []).map((v) => v >= x0 && v <= xm && <line key={v} x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="#D96B27" strokeDasharray="4 3" />)}
                   {kind === 'forage' && overlay && eKeys.map((ph) => { let R0 = etalRows(etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map((r) => r.z)); R0 = R0.map((r) => ({ ...r, z: r.z + sh })) } const pe = R0.filter((r) => ok((r as Record<string, unknown>)[t.l])); return pe.length > 1 ? <polyline key={ph} fill="none" stroke={FET[ph].c} strokeWidth={1.6} strokeDasharray="5 3" points={pe.map((r) => `${X((r as Record<string, number>)[t.l]).toFixed(1)},${Y(r.z).toFixed(1)}`).join(' ')} /> : null })}
-                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={ln(COL[i % 5])} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
+                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={ln(colOf(t, i))} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
                 </g>
               )
             })}
-            {kind === 'forage' && M && (M.vides as number[][]).map(([a, b], i) => <rect key={'v' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(1, Y(b) - Y(a))} fill="#dc2626" opacity={0.08} pointerEvents="none"><title>{`Vide franc ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
-            {kind === 'forage' && M && ((M.decomp ?? []) as [number, number, boolean][]).map(([a, b, up], i) => <rect key={'d' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(1, Y(b) - Y(a))} fill="#d97706" opacity={0.1} pointerEvents="none"><title>{`${up ? 'Bourrage probable' : 'Terrain décomprimé'} ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
+            {kind === 'forage' && M && (M.vides as number[][]).map(([a, b], i) => <rect key={'v' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(3, Y(b) - Y(a))} fill="#dc2626" opacity={0.3} pointerEvents="none"><title>{`Vide franc ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
+            {kind === 'forage' && M && ((M.decomp ?? []) as [number, number, boolean][]).map(([a, b, up], i) => <rect key={'d' + i} x={ml} y={Y(a)} width={W - ml - mr} height={Math.max(3, Y(b) - Y(a))} fill="#d97706" opacity={0.22} pointerEvents="none"><title>{`${up ? 'Bourrage probable' : 'Terrain décomprimé'} ${fmtNum(a)} → ${fmtNum(b)} m`}</title></rect>)}
             {strip && (
               <g>
                 <text x={W - 104 + 50} y={mt - 24} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>{strip.title}</text>
@@ -274,7 +276,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
       </div>
 
       {panel === 'etal' && <aside className="space-y-3">
-        {kind === 'forage' && M && <MwdCard M={M as Record<string, any>} />}
+        {kind === 'forage' && M && <MwdCard M={M as Record<string, any>} e={e} />}
         {kind === 'forage' && (
           <SideCard title="Étalonnage début / fin de forage" defaultOpen summary={(ok(e.par.zCd) || ok(e.par.zCf) ? `début ${ok(e.par.zCd) ? fmtNum(e.par.zCd) + ' m' : '—'} · fin ${ok(e.par.zCf) ? fmtNum(e.par.zCf) + ' m' : '—'}` : 'valeurs saisies ou à pointer sur le tracé') + (eKeys.length ? ` · ${eKeys.length} enregistrement(s) importé(s)` : '')}>
               <p className="text-xs text-muted-foreground">Choisissez la phase puis cliquez sur le tracé à la profondeur où l’outil est à vide, ou saisissez la profondeur.</p>
@@ -311,7 +313,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
   )
 }
 
-function MwdCard({ M }: { M: Record<string, any> }) {
+function MwdCard({ M, e }: { M: Record<string, any>; e: Essai }) {
   const v = (x: unknown, d: number) => (ok(x) ? fmtNum(x as number, d) : '—')
   const dr = (a: number, b: number, d: number) => (ok(a) && ok(b) ? ` · dérive ${b - a >= 0 ? '+' : ''}${fmtNum(b - a, d)}` : '')
   return (
@@ -323,12 +325,16 @@ function MwdCard({ M }: { M: Record<string, any> }) {
               <TableRow><TableCell className="py-1 text-muted-foreground">PO0 début → fin</TableCell><TableCell className="num py-1 text-right">{v(M.PO.d, 1)} → {v(M.PO.f, 1)} bar{dr(M.PO.d, M.PO.f, 1)}</TableCell></TableRow>
               <TableRow><TableCell className="py-1 text-muted-foreground">CR0 début → fin</TableCell><TableCell className="num py-1 text-right">{v(M.CR.d, 1)} → {v(M.CR.f, 1)} bar{dr(M.CR.d, M.CR.f, 1)}</TableCell></TableRow>
               <TableRow><TableCell className="py-1 text-muted-foreground">Énergie spécifique Es</TableCell><TableCell className="num py-1 text-right">{M.esN ? `${v(M.esMoy, 1)} MJ/m³` : 'renseigner Sv, km, Dt, Nrot'}</TableCell></TableRow>
-              <TableRow><TableCell className="py-1 text-muted-foreground">Vides francs</TableCell><TableCell className="num py-1 text-right">{M.vides.length ? M.vides.map((q: number[]) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m`).join(' · ') : 'aucun'}</TableCell></TableRow>
-              <TableRow><TableCell className="py-1 text-muted-foreground">Décomprimé / bourrage</TableCell><TableCell className="num py-1 text-right">{(M.decomp ?? []).length ? (M.decomp as [number, number, boolean][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m${q[2] ? ' (Pi en hausse)' : ''}`).join(' · ') : 'aucun'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Étalonnage utilisé</TableCell><TableCell className="num py-1 text-right">{M.df ? 'début + fin' : 'début seul'} <Button size="xs" variant="ghost" onClick={() => rawActions.patch(e.id, (d) => { d.par.calMode = M.df ? 'd' : 'df' })}>{M.df ? 'Début seul' : 'Début + fin'}</Button></TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Proches du vide (Ip ≥ 80 %)</TableCell><TableCell className="num py-1 text-right">{(M.proches ?? []).length ? (M.proches as number[][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m`).join(' · ') : 'aucun'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Vides francs</TableCell><TableCell className="num py-1 text-right">{M.vides.length ? (M.vides as [number, number, { pi: boolean | null; pr: boolean | null; bride: boolean }][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m${q[2] ? ` (${[q[2].bride ? 'sous retenue' : '', q[2].pi ? 'PI en chute' : '', q[2].pr ? 'PR en hausse' : ''].filter(Boolean).join(', ')})` : ''}`).join(' · ') : 'aucun'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Terrains décomprimés</TableCell><TableCell className="num py-1 text-right">{(M.decomp ?? []).length ? (M.decomp as [number, number, boolean, boolean][]).map((q) => `${fmtNum(q[0])} → ${fmtNum(q[1])} m${q[2] ? ' (bourrage possible)' : q[3] ? ' (pertes partielles)' : ''}`).join(' · ') : 'aucun'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Pression de retenue</TableCell><TableCell className="py-1 text-right">{M.hasPR ? 'enregistrée' : 'non enregistrée : un vide sous retenue peut passer inaperçu'}</TableCell></TableRow>
+              <TableRow><TableCell className="py-1 text-muted-foreground">Diagnostic (DDTM 76 / 27)</TableCell><TableCell className="py-1 text-right font-medium">{M.vides.length ? 'Positif : vide franc, à vérifier par caméra ou sonar' : (M.decomp ?? []).length ? 'Décomprimé : constructible sous conditions' : 'Négatif sur ce sondage'}</TableCell></TableRow>
             </TableBody></Table>
             {M.over > 0.5 && <Badge variant="warning" className="whitespace-normal"><AlertTriangle className="mr-1 h-3 w-3 shrink-0" />VIA mesurée supérieure à VIAmax sur {fmtNum(M.over * 100, 0)} % du profil : étalonnage incohérent, Ir non utilisé</Badge>}
             <div className="rounded-md border border-primary/20 bg-primary/5 p-2 text-[11px] leading-snug"><b>Lecture des diagraphies instantanées (guide LCPC) :</b> <RefBadge kind="indic" note="Les seuils de repérage (1,5 × médiane, 40 % de PO, 15 cm) sont des réglages de l’application, à caler sur vos forages." /> vide franc ⇒ VIA augmente fortement, PO et PI chutent brutalement. Terrain décomprimé ou bourrage ⇒ VIA augmente sensiblement, PO constante ou en légère baisse, PI tend à croître (surtout en terrain argileux). Marno-argileux : le bourrage fausse le lien VIA–PO ; on n’interprète qu’en croisant plusieurs paramètres. La VIA maximale d’un vide dépend de sa hauteur : étalonner par des tests de chute libre du train de tiges à plusieurs profondeurs.</div>
-            <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
+            <p className="text-[11px] text-muted-foreground">PO net = PO − PO0, CR net = CR − CR0 (par défaut dérive répartie linéairement entre début et fin). Un vide franc exige la concomitance : VIA en chute libre, PO et CR effondrés ; PI en chute et PR en hausse confirment. Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 ⇒ VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : à caler sur un forage d’étalonnage.</p>
           </>
         )}
     </SideCard>

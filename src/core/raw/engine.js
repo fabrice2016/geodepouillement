@@ -180,8 +180,8 @@ const CATALOGUE = {
       { k:'Dt', t:'num', l:'Dt : diamètre du taillant', u:'mm', def:null }, { k:'Nrot', t:'num', l:'Vitesse de rotation', u:'tr/min', def:null },
       { k:'cPId', l:'Étalonnage PI, début de forage', u:'bar', def:null }, { k:'cPIf', l:'Étalonnage PI, fin de forage', u:'bar', def:null } ],
     keepPar:['ztn', 'Sv', 'km', 'Dt', 'Nrot', 'cVIAd', 'cVIAf', 'cPOd', 'cPOf', 'cCRd', 'cCRf', 'cPId', 'cPIf'],
-    brut:{ cols:[ { k:'z', l:'z', u:'m' }, { k:'VIA', l:'VIA', u:'m/h' }, { k:'PO', l:'PO', u:'bar' }, { k:'CR', l:'CR', u:'bar' }, { k:'PI', l:'PI', u:'bar' } ] },
-    sorties:[ { k:'VIA', l:'VIA', u:'m/h', d:1 }, { k:'PO', l:'PO', u:'bar', d:1 }, { k:'CR', l:'CR', u:'bar', d:1 }, { k:'PI', l:'PI', u:'bar', d:1 } ],
+    brut:{ cols:[ { k:'z', l:'z', u:'m' }, { k:'VIA', l:'VIA', u:'m/h' }, { k:'PO', l:'PO', u:'bar' }, { k:'CR', l:'CR', u:'bar' }, { k:'PI', l:'PI', u:'bar' }, { k:'PR', l:'PR (retenue)', u:'bar' } ] },
+    sorties:[ { k:'VIA', l:'VIA', u:'m/h', d:1 }, { k:'PO', l:'PO', u:'bar', d:1 }, { k:'CR', l:'CR', u:'bar', d:1 }, { k:'PI', l:'PI', u:'bar', d:1 }, { k:'PR', l:'PR (retenue)', u:'bar', d:1 } ],
     verifier:[ 'Pas ≤ 5 cm ; Id = PO·CR/VIA doit être > 0 ; PO = 0 signale un arrêt de poussée (artefact opérateur) et non un banc dur.',
       'Saut de profondeur : pas > 5 fois le pas médian et > 20 cm (seuil choisi ici, non normatif).' ] },
   w: { key:'w', gen:true, short:'w', label:'Teneur en eau, masses volumiques', norme:'NF EN ISO 17892-1, -2 et -3',
@@ -723,7 +723,7 @@ METHODES.forage = {
   calc(e){
     const P = e.par, R = newR(), F = (l, t) => R.flags.push({ l, t });
     const raw = e.brut.filter(r => ok(r.z));
-    const rows = sortZ(raw.map(r => ({ z:r.z, VIA:ok(r.VIA) ? r.VIA : null, PO:ok(r.PO) ? r.PO : null, CR:ok(r.CR) ? r.CR : null, PI:ok(r.PI) ? r.PI : null })));
+    const rows = sortZ(raw.map(r => ({ z:r.z, VIA:ok(r.VIA) ? r.VIA : null, PO:ok(r.PO) ? r.PO : null, CR:ok(r.CR) ? r.CR : null, PI:ok(r.PI) ? r.PI : null, PR:ok(r.PR) ? r.PR : null })));
     R.rows = rows; R.n = rows.length;
     if (rows.length < 2) { F('warn', 'Au moins 2 mesures sont nécessaires.'); return R; }
     pasGen(R, rows, F);
@@ -1092,12 +1092,14 @@ function compute(e){
 }
 
 const essaisOf = sdId => S.dep.essais.filter(e => e.sd === sdId);
-const MWD_VIDE = { via:0.95, f:0.05 };    // vide franc : VIA ≥ 95 % de VIAmax et PO net, CR net ≤ 5 % de leur maximum (provisoire, à caler sur le forage d'étalonnage)
+const MWD_VIDE = { via:0.95, f:0.05, proche:0.8, pi:0.5 };    // vide franc : VIA ≥ 95 % de VIAmax et PO net, CR net ≤ 5 % de leur maximum (provisoire, à caler sur le forage d'étalonnage)
 function mwdCal(e){
-  const P = e.par || {}, g = (k, ph) => ok(P['c' + k + ph]) ? P['c' + k + ph] : null, both = k => ok(g(k, 'd')) && ok(g(k, 'f'));
-  const via = [g('VIA', 'd'), g('VIA', 'f')].filter(ok);
-  return { PO:{ d:g('PO', 'd'), f:g('PO', 'f') }, CR:{ d:g('CR', 'd'), f:g('CR', 'f') }, PI:{ d:g('PI', 'd'), f:g('PI', 'f') }, VIAmax:via.length ? Math.max(...via) : null,
-    drift:{ PO:both('PO') ? g('PO', 'f') - g('PO', 'd') : null, CR:both('CR') ? g('CR', 'f') - g('CR', 'd') : null }, ok:ok(g('PO', 'd')) || ok(g('PO', 'f')) || ok(g('CR', 'd')) || ok(g('CR', 'f')) || via.length > 0 };
+  const P = e.par || {}, et = (k, ph) => { const v = ((e.etal && e.etal[ph] && e.etal[ph].rows) || []).filter(r => ok(r.z) && r.z >= 0.1 && ok(r[k])).map(r => r[k]).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; },   // repli : médiane de l'enregistrement d'étalonnage importé
+    g = (k, ph) => ok(P['c' + k + ph]) ? P['c' + k + ph] : et(k, ph), both = k => ok(g(k, 'd')) && ok(g(k, 'f'));
+  const df = P.calMode !== 'd', use = (k, ph) => ph === 'f' && !df && ok(g(k, 'd')) ? null : g(k, ph);   // par défaut : début + fin (dérive répartie) ; « début » n'utilise que l'étalonnage de début
+  const via = (df ? [g('VIA', 'd'), g('VIA', 'f')] : [ok(g('VIA', 'd')) ? g('VIA', 'd') : g('VIA', 'f')]).filter(ok);
+  return { df, PO:{ d:g('PO', 'd'), f:use('PO', 'f') }, CR:{ d:g('CR', 'd'), f:use('CR', 'f') }, PI:{ d:g('PI', 'd'), f:use('PI', 'f') }, VIAmax:via.length ? Math.max(...via) : null,
+    drift:{ PO:df && both('PO') ? g('PO', 'f') - g('PO', 'd') : null, CR:df && both('CR') ? g('CR', 'f') - g('CR', 'd') : null }, ok:ok(g('PO', 'd')) || ok(g('PO', 'f')) || ok(g('CR', 'd')) || ok(g('CR', 'f')) || via.length > 0 };
 }
 function mwdAnnot(e, rows){
   const P = e.par || {}, C = mwdCal(e), zmax = rows.length ? Math.max(...rows.map(r => r.z)) : 1;
@@ -1109,20 +1111,33 @@ function mwdAnnot(e, rows){
       const At = Math.PI * Math.pow(P.Dt / 1000, 2) / 4, F = r.POn * P.Sv * 10;
       r.Fo = F / 1000; r.Es = (F / At + 2 * Math.PI * (P.Nrot / 60) * (r.CRn * P.km) / (At * (r.VIA / 3600))) / 1e6; } });
   const pmax = Math.max(0, ...rows.map(r => r.POn).filter(ok)), cmax = Math.max(0, ...rows.map(r => r.CRn).filter(ok)), vides = [];
-  rows.forEach(r => { r.vide = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax && (!ok(r.POn) || r.POn <= MWD_VIDE.f * pmax) && (!ok(r.CRn) || r.CRn <= MWD_VIDE.f * cmax); });
-  let a = null; rows.forEach((r, i) => { if (r.vide && a === null) a = r.z; if ((!r.vide || i === rows.length - 1) && a !== null) { const b = r.vide ? r.z : rows[i - 1].z; if (b - a >= 0.05) vides.push([a, b]); a = null; } });
-  /* terrains décomprimés ou bourrages (diagraphies instantanées, guide LCPC) : VIA nettement supérieure à la médiane sans effondrement de PO ; une Pi en hausse oriente vers un bourrage argileux */
   const med = a => { const v = a.filter(ok).slice().sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
-  const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mP = med(rows.map(r => r.PI)), decomp = [];
+  const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mC = med(rows.map(r => r.CRn)), mP = med(rows.map(r => r.PI)), mR = med(rows.map(r => r.PR));
+  const rmax = Math.max(-Infinity, ...rows.map(r => r.PR).filter(ok)), hasPR = ok(mR) && rmax - mR > 0, hasPI = ok(mP) && mP > 0;
+  /* proximité à l'étalonnage à vide : 1 = mesure égale à l'étalonnage (VIA = VIAmax, PO et CR nets nuls). Plus elle approche 1, plus on approche le vide */
+  rows.forEach(r => { const t = []; if (ok(r.Ir) && ok(C.VIAmax) && C.VIAmax > 0) t.push(clamp(r.VIA / C.VIAmax, 0, 1)); if (ok(r.POn) && pmax > 0) t.push(clamp(1 - r.POn / pmax, 0, 1)); if (ok(r.CRn) && cmax > 0) t.push(clamp(1 - r.CRn / cmax, 0, 1));
+    r.Ip = t.length > 1 && ok(r.Ir) ? mean(t) : null;
+    /* concomitance des signaux (fiche DDTM : diagraphies de forage destructif) : chute libre de la VIA ET effondrement de PO et CR ; PI en chute (perte du fluide) et PR en hausse (retenue) confirment */
+    const poC = !ok(r.POn) || r.POn <= MWD_VIDE.f * pmax, crC = !ok(r.CRn) || r.CRn <= MWD_VIDE.f * cmax;
+    r.piC = hasPI && ok(r.PI) ? r.PI <= MWD_VIDE.pi * mP : null;
+    r.prH = hasPR && ok(r.PR) ? r.PR >= mR + 0.5 * (rmax - mR) : null;
+    const libre = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax;
+    const bride = !libre && r.prH === true && ok(r.POn) && ok(r.CRn) && ok(mV) && mV > 0 && ok(r.VIA) && r.VIA >= 1.5 * mV;   // retenue active : VIA bridée, mais PO et CR s'effondrent et PR monte
+    r.vide = (libre || bride) && poC && crC; r.bride = r.vide && bride;
+    r.proche = !r.vide && ok(r.Ip) && r.Ip >= MWD_VIDE.proche; });
+  const seg = (pred, min, info) => { const out = []; let a = null, last = null; rows.forEach((r, i) => { const p = pred(r); if (p && a === null) a = r.z; if (p) last = r.z; if ((!p || i === rows.length - 1) && a !== null) { if (last - a >= min) out.push([a, last, info(a, last)]); a = null; } }); return out; };
+  const inZ = (a, b) => rows.filter(r => r.z >= a && r.z <= b), pc = (L, k) => { const v = L.filter(r => r[k] !== null && r[k] !== undefined); return v.length ? v.filter(r => r[k]).length / v.length >= 0.5 : null; };
+  seg(r => r.vide, 0.05, (a, b) => { const L = inZ(a, b); return { pi:pc(L, 'piC'), pr:pc(L, 'prH'), bride:L.some(r => r.bride) }; }).forEach(q => vides.push(q));
+  const proches = seg(r => r.vide || r.proche, 0.05, () => null);
+  /* terrain décomprimé ou bourrage : VIA nettement supérieure à la médiane, avec baisse de PO ou de CR, sans effondrement complet ; une PI en baisse indique des pertes partielles, une PI en hausse un bourrage argileux */
+  const decomp = [];
   if (ok(mV) && mV > 0) {
-    const f = r => !r.vide && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO);
-    let a0 = null, last = null;
-    const close = () => { if (a0 !== null && last - a0 >= 0.15) { const zr = rows.filter(r => r.z >= a0 && r.z <= last && ok(r.PI)), pm = zr.length ? mean(zr.map(r => r.PI)) : null; decomp.push([a0, last, ok(pm) && ok(mP) && mP > 0 && pm > 1.1 * mP]); } a0 = null; };
-    rows.forEach(r => { if (f(r)) { if (a0 === null) a0 = r.z; else if (r.z - last > 0.1) { close(); a0 = r.z; } last = r.z; } });
-    close();
+    const baisse = r => { const a = ok(r.POn) && ok(mO) && mO > 0 ? r.POn <= 0.85 * mO : null, b = ok(r.CRn) && ok(mC) && mC > 0 ? r.CRn <= 0.85 * mC : null; return a === null && b === null ? true : !!(a || b); };
+    const f = r => !r.vide && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO) && baisse(r);
+    seg(f, 0.15, (a, b) => { const zr = inZ(a, b).filter(r => ok(r.PI)), pm = zr.length ? mean(zr.map(r => r.PI)) : null; return { bourrage:ok(pm) && hasPI && pm > 1.1 * mP, pertes:ok(pm) && hasPI && pm <= MWD_VIDE.pi * mP }; }).forEach(q => decomp.push([q[0], q[1], q[2].bourrage, q[2].pertes]));
   }
   const nv = rows.filter(r => ok(r.VIA)).length, over = nv && ok(C.VIAmax) ? rows.filter(r => ok(r.VIA) && r.VIA > 1.05 * C.VIAmax).length / nv : 0; if (over > 0.5) rows.forEach(r => { r.Ir = null; });   // VIA mesurée au-dessus de la VIA à vide : étalonnage incohérent, Ir inutilisable
-  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, decomp, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
+  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, proches, decomp, hasPR, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
 }
 function newEssai(key, sdId, z){
   const C = CATALOGUE[key];
@@ -1172,7 +1187,7 @@ function rowsGD(e, dest){
   if (e.key === 'forage') {
     const all = (compute(e).rows || []).map(r => Object.assign({}, r)); mwdAnnot(e, all);
     return all.map(r => { const o = { z:r.z, VIA:r.VIA, PO:ok(r.POn) ? rd(r.POn, 2) : r.PO, CR:ok(r.CRn) ? rd(r.CRn, 2) : r.CR, PI:r.PI };
-      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); return o; });
+      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); if (ok(r.Ip)) o.Ip = rd(r.Ip, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); return o; });
   }
   return rows;
 }
@@ -2080,7 +2095,7 @@ function coupeSvg(sd, opt){
     /* en-tête */
     if (G.hdr) {
     const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.15" letter-spacing=".18" fill="#64748b">${e2(String(a).toUpperCase())}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.3, (mw || 50) / (String(a).length * .5))).toFixed(2)}" font-weight="600" fill="${col || '#0f172a'}">${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy + .6}" y2="${yy + .6}" stroke="#cbd5e1" stroke-width=".25"/>`;
-    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#1f5f6b" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#1f5f6b"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#d6eef2">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fde68a">${e2(sd.name)}</tspan></text>`;
+    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#3398a8" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#3398a8"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#eaf6f8">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fff">${e2(sd.name)}</tspan></text>`;
     const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
     if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.5}" width="${W * 0.22}" height="9.5" preserveAspectRatio="xMinYMid meet"/>`;
     if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Dossier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'Observation') + val(lx0, M + b0 + 13.4, meta.obs || '', '', mx0 - lx0 - 3); }
@@ -2091,7 +2106,9 @@ function coupeSvg(sd, opt){
     g += `<rect x="${rx0}" y="${M + 9.2}" width="${rw}" height="27.4" rx="2" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>`;
     const c2 = rx0 + rw * 0.52, dur = meta.duree || coupeDuree(meta.debut, meta.fin);
     g += lbl(rx0 + 2, M + 12.6, 'Date de début') + val(rx0 + 2, M + 16.8, coupeDate(meta.debut)) + lbl(rx0 + 2, M + 21.6, 'Date de fin') + val(rx0 + 2, M + 25.8, coupeDate(meta.fin)) + lbl(rx0 + 2, M + 30.6, 'Durée de foration') + val(rx0 + 2, M + 34.8, dur);
-    g += lbl(c2, M + 12.6, 'Cote début') + val(c2, M + 16.8, fx(zs, 2).replace(',00', '') + ' m') + lbl(c2, M + 21.6, 'Cote fin') + val(c2, M + 25.8, fx(ze, 2) + ' m') + lbl(c2, M + 30.6, 'Longueur') + val(c2, M + 34.8, fx(ze - zs, 2) + ' m');
+    const prof = st.length ? Math.max(...st.map(s => s.base)) : zmax;
+    g += hasZt ? lbl(c2, M + 12.6, 'Cote en tête') + val(c2, M + 16.8, fx(sd.zt, 2) + ' m NGF') + lbl(c2, M + 21.6, 'Profondeur du sondage') + val(c2, M + 25.8, fx(prof, 2) + ' m')
+      : lbl(c2, M + 12.6, 'Cote début') + val(c2, M + 16.8, fx(zs, 2).replace(',00', '') + ' m') + lbl(c2, M + 21.6, 'Profondeur du sondage') + val(c2, M + 25.8, fx(prof, 2) + ' m');
     }
     if (LG && LG.rows.length) { const y0 = M + HB - 2.5; g += `<rect x="${M + .2}" y="${y0}" width="${W - .4}" height="${LG.rows.length * 4.8 + 1.4}" fill="#eef2f6"/><line x1="${M}" x2="${M + W}" y1="${y0}" y2="${y0}" stroke="#94a3b8" stroke-width=".25"/>`; LG.rows.forEach((r, ri) => { let lx = M + 2.5; const yy = y0 + 4.2 + ri * 4.8; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); }); }
     }

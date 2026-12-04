@@ -84,7 +84,7 @@ export function Topbar() {
             <DropdownMenuItem onClick={() => setHist(true)}><History /> Historique des versions…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Importer des relevés</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => rawRef.current?.click()}><FileUp /> Relevés d’appareil, PV PDF… <span className="ml-auto text-xs text-muted-foreground">.pdf .lim .txt</span></DropdownMenuItem>
+            <DropdownMenuItem onClick={() => rawRef.current?.click()}><FileUp /> Relevés d’appareil, PV PDF… <span className="ml-auto text-xs text-muted-foreground">.pdf .lim .csv .zip</span></DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Exporter</DropdownMenuLabel>
             <DropdownMenuItem onClick={saveProject}><Download /> Projet complet (.json) <span className="ml-auto text-xs text-muted-foreground">Ctrl S</span></DropdownMenuItem>
@@ -93,7 +93,7 @@ export function Topbar() {
           </DropdownMenuContent>
         </DropdownMenu>
         <HistoryDialog open={hist} onOpenChange={setHist} />
-        <input ref={rawRef} type="file" multiple accept=".pdf,.txt,.lim,.bor,.csv,.tsv,text/plain,application/pdf" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
+        <input ref={rawRef} type="file" multiple accept=".pdf,.txt,.lim,.bor,.csv,.tsv,.zip,.lsv,text/plain,application/pdf,application/zip" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
         <input ref={fileRef} id="open-project-input" type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openProjectFile(f); e.target.value = '' }} />
 
         <Tip label="Raccourcis et gestes (?)"><Button variant="ghost" size="icon" aria-label="Raccourcis et aide" onClick={() => useUI.getState().setHelp(true)}><CircleHelp /></Button></Tip>

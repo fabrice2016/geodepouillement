@@ -6,16 +6,16 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
+import { useVisible } from '@/lib/useVisible'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState, PageHeader, Swatch } from '@/components/common'
 import { fmtP } from '@/core/catalog'
-import { globalSummary, groupsOf, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
+import { globalSummary, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
 import { gdSynthese } from '@/features/guide/guide'
 import { BookMarked } from 'lucide-react'
 import { RefBadge } from '@/components/common'
 import { exportSynthCsv, exportXlsx } from '@/lib/io'
-import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { BarChart3 } from 'lucide-react'
@@ -30,11 +30,11 @@ const SY_COLS: [string, string][] = [['n', 'n (nombre de valeurs)'], ['mean', 'M
 interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
 
 export function SynthesePage() {
-  const project = useProject((s) => s.project)
+  const { project, list: visible, filter } = useVisible()
   const { synthScope, set, hid, off } = useUI(useShallow((s) => ({ synthScope: s.synthScope, set: s.set, hid: s.syHideCols, off: s.syOffTests })))
   const [q, setQ] = React.useState('')
-  const groups = groupsOf(project)
-  const scope = synthScope.startsWith('grp:') && !groups.includes(synthScope.slice(4)) ? 'all' : synthScope.startsWith('sd:') && !project.sondages.some((s) => 'sd:' + s.id === synthScope) ? 'all' : synthScope
+  // La portée suit le filtre de groupe de la barre du haut ; ici on peut seulement se limiter à un sondage visible
+  const scope = synthScope.startsWith('sd:') && visible.some((s) => 'sd:' + s.id === synthScope) ? synthScope : 'all'
 
   const blocks = React.useMemo<Block[]>(() => {
     if (scope.startsWith('sd:')) {
@@ -45,11 +45,10 @@ export function SynthesePage() {
         return { key: st.id, title: l?.name ?? '?', subtitle: `${fmtNum(st.top)} – ${fmtNum(st.base)} m · ép. ${fmtNum(st.base - st.top)} m`, color: l?.color ?? '#ccc', groups: sum.groups, cross: sum.cross }
       })
     }
-    const list = scope.startsWith('grp:') ? project.sondages.filter((s) => s.grp === scope.slice(4)) : project.sondages
-    return globalSummary(project, list).map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m`, color: g.color, groups: g.groups, cross: g.cross }))
-  }, [project, scope])
+    return globalSummary(project, visible).map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m`, color: g.color, groups: g.groups, cross: g.cross }))
+  }, [project, scope, visible])
 
-  const scopeList = React.useMemo(() => scope.startsWith('sd:') ? project.sondages.filter((s) => 'sd:' + s.id === scope) : scope.startsWith('grp:') ? project.sondages.filter((s) => s.grp === scope.slice(4)) : project.sondages, [project, scope])
+  const scopeList = React.useMemo(() => scope.startsWith('sd:') ? visible.filter((s) => 'sd:' + s.id === scope) : visible, [visible, scope])
   const guide = React.useMemo(() => gdSynthese(project, scopeList), [project, scopeList])
   const ql = q.trim().toLowerCase()
   const allTests = React.useMemo(() => { const m = new Map<string, string>(); blocks.forEach((b) => b.groups.forEach((g) => m.set(g.key, g.label))); return [...m.entries()] as [string, string][] }, [blocks])
@@ -57,7 +56,7 @@ export function SynthesePage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
-      <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur l’ensemble du projet, un groupe ou un sondage."
+      <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
         actions={<>
           <Button variant="outline" size="sm" onClick={() => { exportXlsx(project); toast.success('Classeur Excel exporté') }}><FileSpreadsheet /> Excel</Button>
           <Button variant="outline" size="sm" onClick={() => { const n = exportSynthCsv(project); toast.success(`Synthèse exportée (${n} lignes)`) }}><Download /> CSV</Button>
@@ -66,9 +65,8 @@ export function SynthesePage() {
         <Select value={scope} onValueChange={(v) => set({ synthScope: v })}>
           <SelectTrigger className="h-9 w-64" aria-label="Portée de la synthèse"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Tout le projet</SelectItem>
-            {groups.length > 0 && <SelectGroup><SelectLabel>Groupes</SelectLabel>{groups.map((g) => <SelectItem key={g} value={'grp:' + g}>{g}</SelectItem>)}</SelectGroup>}
-            <SelectGroup><SelectLabel>Sondages (par strate)</SelectLabel>{project.sondages.map((s) => <SelectItem key={s.id} value={'sd:' + s.id}>{s.name}</SelectItem>)}</SelectGroup>
+            <SelectItem value="all">{filter ? (filter === '__none' ? 'Sans groupe' : filter) : 'Tout le projet'}</SelectItem>
+            <SelectGroup><SelectLabel>Sondages (par strate)</SelectLabel>{visible.map((s) => <SelectItem key={s.id} value={'sd:' + s.id}>{s.name}</SelectItem>)}</SelectGroup>
           </SelectContent>
         </Select>
         <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>

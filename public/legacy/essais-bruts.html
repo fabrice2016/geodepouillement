@@ -1558,7 +1558,7 @@ html.embed [data-act=plan],html.embed [data-act=pv],html.embed .vsep,html.embed 
     <button class="ghost ic" data-act="help" title="Raccourcis clavier (?)" aria-label="Raccourcis clavier"><i data-i="help" data-s="18"></i></button>
   </div>
   <input type="file" id="fProj" accept=".json,application/json" hidden>
-  <input type="file" id="fMulti" accept=".txt,.lim,.bor,.csv,.tsv,.pdf,text/plain,application/pdf" multiple hidden>
+  <input type="file" id="fMulti" accept=".txt,.lim,.bor,.csv,.tsv,.pdf,.zip,.lsv,text/plain,application/pdf" multiple hidden>
   <input type="file" id="fCsv" accept=".csv,.txt,.tsv,text/plain,text/csv" hidden>
 </header>
 <div id="app">
@@ -1793,8 +1793,8 @@ const CATALOGUE = {
       { k:'Dt', t:'num', l:'Dt : diamètre du taillant', u:'mm', def:null }, { k:'Nrot', t:'num', l:'Vitesse de rotation', u:'tr/min', def:null },
       { k:'cPId', l:'Étalonnage PI, début de forage', u:'bar', def:null }, { k:'cPIf', l:'Étalonnage PI, fin de forage', u:'bar', def:null } ],
     keepPar:['ztn', 'Sv', 'km', 'Dt', 'Nrot', 'cVIAd', 'cVIAf', 'cPOd', 'cPOf', 'cCRd', 'cCRf', 'cPId', 'cPIf'],
-    brut:{ cols:[ { k:'z', l:'z', u:'m' }, { k:'VIA', l:'VIA', u:'m/h' }, { k:'PO', l:'PO', u:'bar' }, { k:'CR', l:'CR', u:'bar' }, { k:'PI', l:'PI', u:'bar' } ] },
-    sorties:[ { k:'VIA', l:'VIA', u:'m/h', d:1 }, { k:'PO', l:'PO', u:'bar', d:1 }, { k:'CR', l:'CR', u:'bar', d:1 }, { k:'PI', l:'PI', u:'bar', d:1 } ],
+    brut:{ cols:[ { k:'z', l:'z', u:'m' }, { k:'VIA', l:'VIA', u:'m/h' }, { k:'PO', l:'PO', u:'bar' }, { k:'CR', l:'CR', u:'bar' }, { k:'PI', l:'PI', u:'bar' }, { k:'PR', l:'PR (retenue)', u:'bar' } ] },
+    sorties:[ { k:'VIA', l:'VIA', u:'m/h', d:1 }, { k:'PO', l:'PO', u:'bar', d:1 }, { k:'CR', l:'CR', u:'bar', d:1 }, { k:'PI', l:'PI', u:'bar', d:1 }, { k:'PR', l:'PR (retenue)', u:'bar', d:1 } ],
     verifier:[ 'Pas ≤ 5 cm ; Id = PO·CR/VIA doit être > 0 ; PO = 0 signale un arrêt de poussée (artefact opérateur) et non un banc dur.',
       'Saut de profondeur : pas > 5 fois le pas médian et > 20 cm (seuil choisi ici, non normatif).' ] },
   w: { key:'w', gen:true, short:'w', label:'Teneur en eau, masses volumiques', norme:'NF EN ISO 17892-1, -2 et -3',
@@ -2336,7 +2336,7 @@ METHODES.forage = {
   calc(e){
     const P = e.par, R = newR(), F = (l, t) => R.flags.push({ l, t });
     const raw = e.brut.filter(r => ok(r.z));
-    const rows = sortZ(raw.map(r => ({ z:r.z, VIA:ok(r.VIA) ? r.VIA : null, PO:ok(r.PO) ? r.PO : null, CR:ok(r.CR) ? r.CR : null, PI:ok(r.PI) ? r.PI : null })));
+    const rows = sortZ(raw.map(r => ({ z:r.z, VIA:ok(r.VIA) ? r.VIA : null, PO:ok(r.PO) ? r.PO : null, CR:ok(r.CR) ? r.CR : null, PI:ok(r.PI) ? r.PI : null, PR:ok(r.PR) ? r.PR : null })));
     R.rows = rows; R.n = rows.length;
     if (rows.length < 2) { F('warn', 'Au moins 2 mesures sont nécessaires.'); return R; }
     pasGen(R, rows, F);
@@ -2848,7 +2848,7 @@ function rowsGD(e, dest){
   if (e.key === 'forage') {
     const all = (compute(e).rows || []).map(r => Object.assign({}, r)); mwdAnnot(e, all);
     return all.map(r => { const o = { z:r.z, VIA:r.VIA, PO:ok(r.POn) ? rd(r.POn, 2) : r.PO, CR:ok(r.CRn) ? rd(r.CRn, 2) : r.CR, PI:r.PI };
-      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); return o; });
+      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); if (ok(r.Ip)) o.Ip = rd(r.Ip, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); return o; });
   }
   return rows;
 }
@@ -3019,6 +3019,20 @@ function parseForageTxt(text, fname){
   L.forEach(raw => { const c = raw.split('\t'); if (c.length < 6 || !/^\s*-?\d/.test(c[0])) return; const z = num(c[0]); if (z === null) return; res.rows.push({ z, VIA:num(c[1]), PO:num(c[3]), CR:num(c[5]), PI:num(c[4]) }); });
   return res;
 }
+/* enregistreur de paramètres de forage au format CSV (« Profondeur (m);Vitesse déplacement… », en-tête Sondage / Date / Longueur dans les premières colonnes).
+   Les fichiers suffixés TC (début) et TF ou TCF (fin) sont les étalonnages à vide du sondage : éléments joints à l'enregistrement principal. */
+function parseForageCsv(text, fname){
+  const meta = {}, rows = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    if (i === 0 || !raw.trim()) return; const c = raw.split(';');
+    if (c[0] && c[0].trim() && c[1] && c[1].trim()) meta[c[0].trim()] = c[1].trim();
+    if (!/\d/.test(c[3] || '')) return; const z = num(c[3]); if (z === null) return;
+    rows.push({ z, VIA:num(c[4]), PI:num(c[5]), PO:num(c[6]), CR:num(c[8]), PR:num(c[7]) });
+  });
+  const full = meta['Sondage'] || (/ - ([\w+]+)\.csv$/i.exec(fname) || [])[1] || '', m = /^(.+?)(TCF|TC|TF)$/i.exec(full);
+  const d = /^(\d\d)\/(\d\d)\/(\d{4})[ T](\d\d):(\d\d)/.exec(meta['Date début'] || '') || (() => { const q = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(meta['Date début'] || ''); return q ? [0, q[3], q[2], q[1], q[4], q[5]] : null; })();
+  return { kind:'forage', fname, proj:meta['Contrat'] || '', sd:m ? m[1] : full, date:d ? `${d[1]}/${d[2]}/${d[3]} ${d[4]}:${d[5]}` : '', ts:d ? +(d[3] + d[2] + d[1] + d[4] + d[5]) : 0, rows, cal:m ? (m[2].toUpperCase() === 'TC' ? 'd' : 'f') : '', main:!m, csv:true };
+}
 async function readDeviceFile(f){
   const u8 = new Uint8Array(await f.arrayBuffer());
   if (u8[0] === 0x50 && u8[1] === 0x4b) {                              // .lim : zip (description.xml + data.nc)
@@ -3034,6 +3048,7 @@ async function readDeviceFile(f){
   const text = new TextDecoder('utf-8').decode(u8);
   if (/^S\t/m.test(text) && /^E\t/m.test(text) && /^P\t/m.test(text)) return parsePressioTxt(text, f.name);
   if (/Profondeur\s+Vitesse/i.test(text)) return parseForageTxt(text, f.name);
+  if (/Profondeur \(m\);\s*Vitesse/i.test(text.slice(0, 600))) return parseForageCsv(text, f.name);
   if (parseReleves(text).n) return { kind:'csv', fname:f.name, text };
   return null;
 }
@@ -3080,6 +3095,10 @@ async function importDeviceFiles(files){
   let items = [], bad = []; const dups = [];
   for (const f of files) { try { const it = await readDeviceFile(f); if (it) items.push(it); else bad.push(f.name); } catch (x) { bad.push(f.name + ' (' + x.message + ')'); } }
   { const seen = new Set(); items = items.filter(i => { if (i.kind !== 'lim' || !i.uid) return true; const k = i.sect + '|' + i.uid + '|' + i.serial; if (seen.has(k)) { dups.push(i.fname); return false; } seen.add(k); return true; }); }   // même enregistrement fourni deux fois
+  const vides = [];
+  { const keep = new Map(); items.forEach(i => { if (i.kind === 'forage' && i.csv && i.main && i.rows.length) { const o = keep.get(i.sd); if (!o || i.rows.length > o.rows.length) keep.set(i.sd, i); } });   // même sondage enregistré plusieurs fois : on garde le plus long
+    items = items.filter(i => { if (i.kind !== 'forage' || !i.csv) return true; if (!i.rows.length) { vides.push(i.fname); return false; } if (i.main && keep.get(i.sd) !== i) { dups.push(i.fname); return false; } return true; }); }
+  if (!items.length && vides.length) { toast('Enregistrement(s) vide(s) : ' + vides.join(', ') + '.'); return; }
   const xt = n => '.' + ((/\.(\w+)$/.exec(n || '') || [])[1] || 'lim').toLowerCase();
   const pres = items.filter(i => i.kind === 'pressio'), forg = items.filter(i => i.kind === 'forage'), limAll = items.filter(i => i.kind === 'lim'), lims = limAll.filter(i => i.sect !== 'ground'), csvs = items.filter(i => i.kind === 'csv');
   if (!items.length) { toast('Format non reconnu : ' + (bad.join(', ') || 'aucun fichier') + '.'); return; }
@@ -3111,6 +3130,7 @@ async function importDeviceFiles(files){
 
   /* ---- groupes affichés (un par fichier) ---- */
   const warn = []; if (dups.length) warn.push('Doublon(s) ignoré(s) : ' + esc(dups.join(', ')));
+  if (vides.length) warn.push('Enregistrement(s) vide(s) ignoré(s) : ' + esc(vides.join(', ')));
   if (bad.length) warn.push('Format non reconnu : ' + esc(bad.join(', ')));
   const G = [];
   pres.forEach((p, j) => {
@@ -3123,7 +3143,7 @@ async function importDeviceFiles(files){
   lims.forEach((l, i) => G.push({ t:'l', i, l, def:pick(dflt(l.sect === 'pressure_loss' ? 'lim:' + vlOf(l) : 'lim:' + i)) }));
   const shortF = forg.filter(q => q.rows.length && q.rows[q.rows.length - 1].z <= 3), tsS = shortF.map(q => q.ts).sort((x, y) => x - y);
   forg.forEach((q, k) => {
-    const tc = /\bTCAT\b/i.test(q.sd + ' ' + q.fname) ? 'd' : /\bTCST\b/i.test(q.sd + ' ' + q.fname) ? 'f' : '', isCal = !!tc || shortF.includes(q);
+    const tc = q.cal || (/\bTCAT\b/i.test(q.sd + ' ' + q.fname) ? 'd' : /\bTCST\b/i.test(q.sd + ' ' + q.fname) ? 'f' : ''), isCal = !!tc || (!q.main && shortF.includes(q));
     G.push({ t:'f', k, q, role:tc || (isCal ? (shortF.length > 1 && q.ts === tsS[tsS.length - 1] ? 'f' : 'd') : 'ess'), name:isCal ? q.sd.replace(/\s+TC\w+$/i, '') : q.sd });
   });
   if (csvG.length) G.push({ t:'c' });
@@ -3257,7 +3277,8 @@ async function importDeviceFiles(files){
     if (s && !sondeOf(s.id)) { S.dep.sondes.push(s); rep.sondes++; } made.set(v, s); return s;
   };
   let first = null;
-  const getE = (sd, key, z) => { let e = findEssai(sd, key, z); const isNew = !e; if (!e) { e = newEssai(key, sd.id, z); S.dep.essais.push(e); } first = first || e; return { e, isNew }; };
+  const madeE = new Set();                                                // essais créés par cet import (un étalonnage joint peut précéder l'enregistrement principal)
+  const getE = (sd, key, z) => { let e = findEssai(sd, key, z); const isNew = !e || madeE.has(e); if (!e) { e = newEssai(key, sd.id, z); S.dep.essais.push(e); madeE.add(e); } first = first || e; return { e, isNew }; };
   plan.forEach(en => { if (en.status === 'ign') rep.ign++; });
   plan.filter(en => en.kind === 'e' && en.status !== 'ign').forEach(en => {            // essais pressiométriques (appareil et CSV)
     const sd = sdOfName(en.nm); if (!sd) { rep.ign++; return; }
@@ -3285,7 +3306,11 @@ async function importDeviceFiles(files){
     const sd = sdOfName(en.nm); if (!sd) { rep.ign++; return; }
     const q = G.find(g => g.t === 'f' && 'f' + g.k + '.0' === en.id).q;
     if (en.ro === 'ess') { const { e, isNew } = getE(sd, 'forage', 0); if (isNew || !en.same) { e.brut = q.rows.slice(); e.com = `Import ${q.fname}${q.date ? ' · ' + q.date : ''}`; } touch(e); rep[isNew ? 'new' : 'rep']++; rep.forage++; return; }
-    const { e } = getE(sd, 'forage', 0); e.etal = e.etal || {}; e.etal[en.ro] = { fname:q.fname, name:q.sd, date:q.date, rows:q.rows.slice() }; touch(e); rep.etal++;
+    const { e } = getE(sd, 'forage', 0); e.etal = e.etal || {}; const had = !!e.etal[en.ro]; e.etal[en.ro] = { fname:q.fname, name:q.sd, date:q.date, rows:q.rows.slice() };
+      /* valeurs d'étalonnage à vide = médiane de l'enregistrement (hors les 5 premiers cm, régime transitoire), sans écraser une valeur saisie à la main */
+      const mdn = k => { const v = q.rows.filter(r => r.z >= 0.1 && ok(r[k])).map(r => r[k]).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+      ['VIA', 'PO', 'CR', 'PI'].forEach(k => { const f = 'c' + k + en.ro, m = mdn(k); if (m !== null && (!ok(e.par[f]) || had)) e.par[f] = +m.toFixed(k === 'VIA' ? 0 : 2); });
+      touch(e); rep.etal++;
   });
   if (rep.cal && !first) { S.view = 'sondes'; S.selSonde = (made.get(F.so_l0) || {}).id || S.selSonde; }
   if (first) { S.selE = first.id; S.selSd = first.sd; S.view = 'essai'; }
@@ -3516,7 +3541,23 @@ async function importLabPdf(files){
   toast(`${rep.new + rep.rep} essai(s) de laboratoire importé(s) (${rep.new} nouveau(x), ${rep.rep} remplacé(s))${rep.ign ? ', ' + rep.ign + ' ignoré(s)' : ''}${rep.sd.length ? ', sondage(s) créé(s) : ' + rep.sd.join(', ') : ''}.`);
 }
 /* point d'entrée commun du glisser-déposer et du bouton : les PDF sont des PV de laboratoire, le reste des fichiers d'appareil */
+/* archives .zip (hors .lim, qui est lui-même un zip d'appareil) : leurs fichiers sont importés comme s'ils avaient été déposés un à un ;
+   les .lsv (enregistrements bruts de l'appareil) sont ignorés, leurs mesures étant dans les rapports CSV ; doublons de nom et de taille écartés */
+async function expandArchives(fl){
+  const out = [], seen = new Set(); let nz = 0, lsv = 0, dup = 0;
+  const add = f => { const k = f.name + '|' + f.size; if (seen.has(k)) { dup++; return; } seen.add(k); if (/\.lsv$/i.test(f.name)) { lsv++; return; } out.push(f); };
+  for (const f of fl) {
+    if (!/\.zip$/i.test(f.name)) { add(f); continue; }
+    try {
+      const z = await unzipLim(new Uint8Array(await f.arrayBuffer())); nz++;
+      for (const [nm, u8] of Object.entries(z)) { if (!nm || nm.endsWith('/')) continue; add(new File([u8], nm.split('/').pop())); }
+    } catch (x) { out.push(f); }
+  }
+  if (nz) toast(`${nz} archive(s) décompressée(s) : ${out.length} fichier(s) à importer${lsv ? ', ' + lsv + ' enregistrement(s) brut(s) .lsv ignoré(s)' : ''}${dup ? ', ' + dup + ' doublon(s) écarté(s)' : ''}.`);
+  return out;
+}
 async function importFiles(fl){
+  fl = await expandArchives(fl);
   const pdf = fl.filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'), rest = fl.filter(f => !pdf.includes(f));
   if (pdf.length) await importLabPdf(pdf);
   if (rest.length) await importDeviceFiles(rest);
@@ -4704,6 +4745,8 @@ function drawForageProfile(e, R){
   FPAR.forEach((q, i) => {
     const eo = S.fov !== false ? eKeys.map(ph => { let R0 = etalRows(e.etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map(r => r.z)); R0 = R0.map(r => Object.assign({}, r, { z:r.z + sh })); } return { ph, R:R0 }; }) : [], xs = rows.concat(...eo.map(o => o.R)).map(r => r[q.k]).filter(ok), x0 = Math.min(0, ...xs), sk = SC.m && SC.m['forage:' + q.l], xm = ok(sk) && sk > 0 ? sk : (xs.length ? Math.max(...xs) * 1.05 : 1), x1 = xm > x0 ? xm : x0 + 1, a = ml + i * tw + 4, b = ml + (i + 1) * tw - 4, X = v => a + (v - x0) / (x1 - x0) * (b - a), tk = niceTicks(x0, x1, 2);
     strata.forEach(q => { if (q.base <= z0 || q.top >= z1) return; const l = lays.find(x => x.id === q.layerId); g += `<rect x="${a}" y="${Y(Math.max(q.top, z0))}" width="${b - a}" height="${Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))}" fill="${(l && l.color) || '#ddd'}" opacity=".13" pointer-events="none"/>`; });
+    const band = (L, col, op, tt) => (L || []).forEach(v => { const ya = Y(Math.max(v[0], z0)), yb = Y(Math.min(v[1], z1)); if (v[1] > z0 && v[0] < z1) g += `<rect x="${a}" y="${ya}" width="${b - a}" height="${Math.max(2, yb - ya)}" fill="${col}" opacity="${op}" pointer-events="none"><title>${tt} · ${fx(v[0], 2)} → ${fx(v[1], 2)} m</title></rect>`; });
+    band(MW.decomp, '#e08a1e', .22, 'Terrain décomprimé'); band(MW.vides, '#c0392b', .32, 'Vide franc');
     g += `<rect x="${a}" y="${mt}" width="${b - a}" height="${H - mt - mb}" fill="none" class="fr"/><text x="${(a + b) / 2}" y="${16}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${q.l}${q.u ? ' (' + q.u + ')' : ''}</text>`;
     tk.t.forEach(v => { g += `<line x1="${X(v)}" x2="${X(v)}" y1="${mt}" y2="${H - mt + mt - mb}" class="gl"/><text x="${X(v)}" y="${mt - 6}" text-anchor="middle">${v.toFixed(tk.dec).replace('.', ',')}</text>`; });
     eo.forEach(o => { const pe = o.R.filter(r => ok(r[q.k])); if (pe.length > 1) g += `<polyline fill="none" stroke="${FETAL[o.ph].c}" stroke-width="1.6" stroke-dasharray="5 3" points="${pe.map(r => X(r[q.k]).toFixed(1) + ',' + Y(r.z).toFixed(1)).join(' ')}"/>`; });
@@ -5040,12 +5083,14 @@ async function guideModal(){
 }
 
 /* ---------- MWD (NF EN ISO 22476-15) : valeurs nettes et état du terrain à partir de l'étalonnage à vide ---------- */
-const MWD_VIDE = { via:0.95, f:0.05 };    // vide franc : VIA ≥ 95 % de VIAmax et PO net, CR net ≤ 5 % de leur maximum (provisoire, à caler sur le forage d'étalonnage)
+const MWD_VIDE = { via:0.95, f:0.05, proche:0.8, pi:0.5 };    // vide franc : VIA ≥ 95 % de VIAmax et PO net, CR net ≤ 5 % de leur maximum (provisoire, à caler sur le forage d'étalonnage)
 function mwdCal(e){
-  const P = e.par || {}, g = (k, ph) => ok(P['c' + k + ph]) ? P['c' + k + ph] : null, both = k => ok(g(k, 'd')) && ok(g(k, 'f'));
-  const via = [g('VIA', 'd'), g('VIA', 'f')].filter(ok);
-  return { PO:{ d:g('PO', 'd'), f:g('PO', 'f') }, CR:{ d:g('CR', 'd'), f:g('CR', 'f') }, PI:{ d:g('PI', 'd'), f:g('PI', 'f') }, VIAmax:via.length ? Math.max(...via) : null,
-    drift:{ PO:both('PO') ? g('PO', 'f') - g('PO', 'd') : null, CR:both('CR') ? g('CR', 'f') - g('CR', 'd') : null }, ok:ok(g('PO', 'd')) || ok(g('PO', 'f')) || ok(g('CR', 'd')) || ok(g('CR', 'f')) || via.length > 0 };
+  const P = e.par || {}, et = (k, ph) => { const v = ((e.etal && e.etal[ph] && e.etal[ph].rows) || []).filter(r => ok(r.z) && r.z >= 0.1 && ok(r[k])).map(r => r[k]).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; },   // repli : médiane de l'enregistrement d'étalonnage importé
+    g = (k, ph) => ok(P['c' + k + ph]) ? P['c' + k + ph] : et(k, ph), both = k => ok(g(k, 'd')) && ok(g(k, 'f'));
+  const df = P.calMode !== 'd', use = (k, ph) => ph === 'f' && !df && ok(g(k, 'd')) ? null : g(k, ph);   // par défaut : début + fin (dérive répartie) ; « début » n'utilise que l'étalonnage de début
+  const via = (df ? [g('VIA', 'd'), g('VIA', 'f')] : [ok(g('VIA', 'd')) ? g('VIA', 'd') : g('VIA', 'f')]).filter(ok);
+  return { df, PO:{ d:g('PO', 'd'), f:use('PO', 'f') }, CR:{ d:g('CR', 'd'), f:use('CR', 'f') }, PI:{ d:g('PI', 'd'), f:use('PI', 'f') }, VIAmax:via.length ? Math.max(...via) : null,
+    drift:{ PO:df && both('PO') ? g('PO', 'f') - g('PO', 'd') : null, CR:df && both('CR') ? g('CR', 'f') - g('CR', 'd') : null }, ok:ok(g('PO', 'd')) || ok(g('PO', 'f')) || ok(g('CR', 'd')) || ok(g('CR', 'f')) || via.length > 0 };
 }
 function mwdAnnot(e, rows){
   const P = e.par || {}, C = mwdCal(e), zmax = rows.length ? Math.max(...rows.map(r => r.z)) : 1;
@@ -5057,10 +5102,33 @@ function mwdAnnot(e, rows){
       const At = Math.PI * Math.pow(P.Dt / 1000, 2) / 4, F = r.POn * P.Sv * 10;
       r.Fo = F / 1000; r.Es = (F / At + 2 * Math.PI * (P.Nrot / 60) * (r.CRn * P.km) / (At * (r.VIA / 3600))) / 1e6; } });
   const pmax = Math.max(0, ...rows.map(r => r.POn).filter(ok)), cmax = Math.max(0, ...rows.map(r => r.CRn).filter(ok)), vides = [];
-  rows.forEach(r => { r.vide = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax && (!ok(r.POn) || r.POn <= MWD_VIDE.f * pmax) && (!ok(r.CRn) || r.CRn <= MWD_VIDE.f * cmax); });
-  let a = null; rows.forEach((r, i) => { if (r.vide && a === null) a = r.z; if ((!r.vide || i === rows.length - 1) && a !== null) { const b = r.vide ? r.z : rows[i - 1].z; if (b - a >= 0.05) vides.push([a, b]); a = null; } });
+  const med = a => { const v = a.filter(ok).slice().sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+  const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mC = med(rows.map(r => r.CRn)), mP = med(rows.map(r => r.PI)), mR = med(rows.map(r => r.PR));
+  const rmax = Math.max(-Infinity, ...rows.map(r => r.PR).filter(ok)), hasPR = ok(mR) && rmax - mR > 0, hasPI = ok(mP) && mP > 0;
+  /* proximité à l'étalonnage à vide : 1 = mesure égale à l'étalonnage (VIA = VIAmax, PO et CR nets nuls). Plus elle approche 1, plus on approche le vide */
+  rows.forEach(r => { const t = []; if (ok(r.Ir) && ok(C.VIAmax) && C.VIAmax > 0) t.push(clamp(r.VIA / C.VIAmax, 0, 1)); if (ok(r.POn) && pmax > 0) t.push(clamp(1 - r.POn / pmax, 0, 1)); if (ok(r.CRn) && cmax > 0) t.push(clamp(1 - r.CRn / cmax, 0, 1));
+    r.Ip = t.length > 1 && ok(r.Ir) ? mean(t) : null;
+    /* concomitance des signaux (fiche DDTM : diagraphies de forage destructif) : chute libre de la VIA ET effondrement de PO et CR ; PI en chute (perte du fluide) et PR en hausse (retenue) confirment */
+    const poC = !ok(r.POn) || r.POn <= MWD_VIDE.f * pmax, crC = !ok(r.CRn) || r.CRn <= MWD_VIDE.f * cmax;
+    r.piC = hasPI && ok(r.PI) ? r.PI <= MWD_VIDE.pi * mP : null;
+    r.prH = hasPR && ok(r.PR) ? r.PR >= mR + 0.5 * (rmax - mR) : null;
+    const libre = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax;
+    const bride = !libre && r.prH === true && ok(r.POn) && ok(r.CRn) && ok(mV) && mV > 0 && ok(r.VIA) && r.VIA >= 1.5 * mV;   // retenue active : VIA bridée, mais PO et CR s'effondrent et PR monte
+    r.vide = (libre || bride) && poC && crC; r.bride = r.vide && bride;
+    r.proche = !r.vide && ok(r.Ip) && r.Ip >= MWD_VIDE.proche; });
+  const seg = (pred, min, info) => { const out = []; let a = null, last = null; rows.forEach((r, i) => { const p = pred(r); if (p && a === null) a = r.z; if (p) last = r.z; if ((!p || i === rows.length - 1) && a !== null) { if (last - a >= min) out.push([a, last, info(a, last)]); a = null; } }); return out; };
+  const inZ = (a, b) => rows.filter(r => r.z >= a && r.z <= b), pc = (L, k) => { const v = L.filter(r => r[k] !== null && r[k] !== undefined); return v.length ? v.filter(r => r[k]).length / v.length >= 0.5 : null; };
+  seg(r => r.vide, 0.05, (a, b) => { const L = inZ(a, b); return { pi:pc(L, 'piC'), pr:pc(L, 'prH'), bride:L.some(r => r.bride) }; }).forEach(q => vides.push(q));
+  const proches = seg(r => r.vide || r.proche, 0.05, () => null);
+  /* terrain décomprimé ou bourrage : VIA nettement supérieure à la médiane, avec baisse de PO ou de CR, sans effondrement complet ; une PI en baisse indique des pertes partielles, une PI en hausse un bourrage argileux */
+  const decomp = [];
+  if (ok(mV) && mV > 0) {
+    const baisse = r => { const a = ok(r.POn) && ok(mO) && mO > 0 ? r.POn <= 0.85 * mO : null, b = ok(r.CRn) && ok(mC) && mC > 0 ? r.CRn <= 0.85 * mC : null; return a === null && b === null ? true : !!(a || b); };
+    const f = r => !r.vide && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO) && baisse(r);
+    seg(f, 0.15, (a, b) => { const zr = inZ(a, b).filter(r => ok(r.PI)), pm = zr.length ? mean(zr.map(r => r.PI)) : null; return { bourrage:ok(pm) && hasPI && pm > 1.1 * mP, pertes:ok(pm) && hasPI && pm <= MWD_VIDE.pi * mP }; }).forEach(q => decomp.push([q[0], q[1], q[2].bourrage, q[2].pertes]));
+  }
   const nv = rows.filter(r => ok(r.VIA)).length, over = nv && ok(C.VIAmax) ? rows.filter(r => ok(r.VIA) && r.VIA > 1.05 * C.VIAmax).length / nv : 0; if (over > 0.5) rows.forEach(r => { r.Ir = null; });   // VIA mesurée au-dessus de la VIA à vide : étalonnage incohérent, Ir inutilisable
-  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
+  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, proches, decomp, hasPR, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
 }
 function mwdPanel(e, M){
   const v = (x, d) => ok(x) ? fx(x, d) : '—';
@@ -5068,13 +5136,18 @@ function mwdPanel(e, M){
   const dr = (a, b, d) => ok(a) && ok(b) ? ' · dérive ' + (b - a >= 0 ? '+' : '') + fx(b - a, d) : '';
   return `<div class="fptool"><b>Calage MWD (ISO 22476-15)</b>
     <div class="tw"><table class="t"><tbody>
+    <tr><td class="l">Étalonnage utilisé</td><td>${M.df ? 'début + fin (par défaut, dérive répartie)' : 'début seul'} <button type="button" class="sm" data-act="calMode">${M.df ? 'Utiliser le début seul' : 'Revenir à début + fin'}</button></td></tr>
     <tr><td class="l">VIAmax (à vide)</td><td>${v(M.VIAmax, 1)} m/h</td></tr>
     <tr><td class="l">PO0 début → fin</td><td>${v(M.PO.d, 1)} → ${v(M.PO.f, 1)} bar${dr(M.PO.d, M.PO.f, 1)}</td></tr>
     <tr><td class="l">CR0 début → fin</td><td>${v(M.CR.d, 1)} → ${v(M.CR.f, 1)} bar${dr(M.CR.d, M.CR.f, 1)}</td></tr>
     ${M.over > 0.5 ? `<tr><td class="l" colspan="2"><span class="badge man">VIA mesurée supérieure à VIAmax (étalonnage à vide) sur ${fx(M.over * 100, 0)} % du profil : étalonnage incohérent, Ir non utilisé</span></td></tr>` : ''}
     <tr><td class="l">Énergie spécifique Es</td><td>${M.esN ? v(M.esMoy, 1) + ' MJ/m³ en moyenne' : 'renseigner Sv, km, Dt, Nrot'}</td></tr>
-    <tr><td class="l">Vides francs repérés</td><td>${M.vides.length ? M.vides.map(q => fx(q[0], 2) + ' → ' + fx(q[1], 2) + ' m').join(' · ') : 'aucun'}</td></tr></tbody></table></div>
-    <span class="sub">Valeurs nettes : PO net = PO − PO0, CR net = CR − CR0 (dérive répartie linéairement entre début et fin). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 correspond à VIA &gt; 70 % de VIAmax (très décomprimé). Seuils de classe provisoires : les caler sur un forage d'étalonnage au droit d'un sondage de référence, avec le même atelier, puis les ajuster.</span>
+    <tr><td class="l">Proches du vide (Ip ≥ ${fx(MWD_VIDE.proche * 100, 0)} %)</td><td>${M.proches && M.proches.length ? M.proches.map(q => fx(q[0], 2) + ' → ' + fx(q[1], 2) + ' m').join(' · ') : 'aucun'}</td></tr>
+    <tr><td class="l">Vides francs repérés</td><td>${M.vides.length ? M.vides.map(q => fx(q[0], 2) + ' → ' + fx(q[1], 2) + ' m' + (q[2] ? ' (' + [q[2].bride ? 'sous retenue' : '', q[2].pi ? 'PI en chute' : '', q[2].pr ? 'PR en hausse' : ''].filter(Boolean).join(', ') + ')' : '')).join(' · ') : 'aucun'}</td></tr>
+    <tr><td class="l">Terrains décomprimés</td><td>${M.decomp && M.decomp.length ? M.decomp.map(q => fx(q[0], 2) + ' → ' + fx(q[1], 2) + ' m' + (q[2] ? ' (bourrage possible)' : q[3] ? ' (pertes partielles)' : '')).join(' · ') : 'aucun'}</td></tr>
+    <tr><td class="l">Pression de retenue</td><td>${M.hasPR ? 'enregistrée : confirme les vides (hausse)' : 'non enregistrée : un vide sous retenue peut passer inaperçu'}</td></tr>
+    <tr><td class="l">Diagnostic (doctrine DDTM 76 / 27)</td><td>${M.vides.length ? '<b>Positif</b> : vide franc, inconstructible en l’état dans le cône d’influence ; vérifier par caméra ou sonar' : M.decomp && M.decomp.length ? '<b>Décomprimé</b> : constructible sous conditions (micropieux, radier rigide ou injections) ; à lever par caméra ou carottage' : '<b>Négatif</b> sur ce sondage : à valider sur tout le maillage (3 à 5 m)'}</td></tr></tbody></table></div>
+    <span class="sub">Valeurs nettes : PO net = PO − PO0, CR net = CR − CR0 (par défaut avec dérive répartie linéairement entre début et fin ; mode « début seul » possible). Ir = 1 − VIA/VIAmax : Ir &lt; 0,3 correspond à VIA &gt; 70 % de VIAmax (très décomprimé). Un vide franc exige la concomitance : VIA en chute libre, PO et CR effondrés (PI en chute et PR en hausse confirment) ; un pic isolé de VIA est une couche meuble. Un terrain décomprimé : VIA ≥ 1,5 × médiane avec baisse de PO ou de CR. Ip = proximité à l'étalonnage (moyenne de VIA/VIAmax, 1 − PO net/max et 1 − CR net/max) : plus elle tend vers 100 %, plus le terrain est proche du vide. Seuils de classe provisoires : les caler sur un forage d'étalonnage au droit d'un sondage de référence, avec le même atelier, puis les ajuster.</span>
     <button type="button" class="sm" data-act="seuils" data-k="forage">Régler les seuils d'état du terrain</button></div>`;
 }
 
@@ -6126,6 +6199,7 @@ async function act(a, t){
     case 'cpTool': { const sdc = sdOf(S.coupe.sd); if (!sdc) break; const k = t.dataset.k, was = sdc.outil && sdc.outil.k === k; sdc.meta = sdc.meta || {}; if (was) { delete sdc.outil; sdc.meta.outil = ''; } else { sdc.outil = { k, d:(sdc.outil && sdc.outil.d) || sdc.meta.diam || '' }; sdc.meta.outil = FTOOLS[k].l; } save(); renderCoupe(); break; }
     case 'sdEquip': equipModal(t.dataset.id); break;
     case 'profilW': profilModal(t.dataset.id); break;
+    case 'calMode': { const e = curE(); if (e) { e.par.calMode = e.par.calMode === 'd' ? 'df' : 'd'; touch(e); renderMain(); } break; }
     case 'seuils': seuilsModal(t.dataset.k); break;
     case 'profilP': { const sdp = sdOf(t.dataset.id), ep = sdp && essaisOf(sdp.id).find(x => x.key === 'pressio'); if (ep) modal('Profil pressiométrique · ' + esc(sdp.name), profCard(ep, sdp) || '<p>Aucun résultat de pressiomètre sur ce sondage.</p>', [{ t:'Fermer', v:'ok', cls:'pri' }]); break; }
     case 'lyEquip': equipModal(S.selSd); break;

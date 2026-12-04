@@ -95,7 +95,7 @@ const North = ({ x, y, k }: { x: number; y: number; k: number }) => (
 )
 
 /** Cartouche : indice, libellé, dates et intervenants, chantier, repère, échelle, logo */
-const ACC = '#2b7f8e'
+const ACC = '#3398a8'
 function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: number; H: number; M: number; k: number; cfg: PPCfg; project: Project; title: string; scaleTxt: string; logo: string }) {
   const CH = 32 * k, x0 = M, y0 = H - M - CH, w = W - 2 * M, LW = 56 * k, BAR = 2 * k
   const xs = x0 + BAR, lw = w - LW - BAR
