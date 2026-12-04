@@ -5,6 +5,7 @@ import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
 import { convertCrs, fromLonLat, isGeoref } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
+import { loadCurrent, saveCurrent } from '@/lib/persist'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
 
 const KEY = 'geodep-v2'
@@ -33,14 +34,23 @@ interface ProjectStore {
 let lastMergeKey = ''
 let lastMergeAt = 0
 
+const KEY_T = 'geodep-v2-t'
+/** Au-delà, la copie de secours localStorage (quota ~5 Mo) est abandonnée au profit d'IndexedDB seul */
+const LS_MAX = 1_500_000
 const persist = (get: () => ProjectStore, set: (p: Partial<ProjectStore>) => void) => {
+  const project = get().project
+  const t = Date.now()
+  let json = ''
+  try { json = JSON.stringify(project) } catch { set({ save: 'error' }); return }
+  let lsOk = false
   try {
-    localStorage.setItem(KEY, JSON.stringify(get().project))
-    set({ save: 'local' })
-    autoSnap(get().project)
-  } catch {
-    set({ save: 'error' })
-  }
+    if (json.length <= LS_MAX) { localStorage.setItem(KEY, json); localStorage.setItem(KEY_T, String(t)); lsOk = true }
+    else { localStorage.removeItem(KEY); localStorage.setItem(KEY_T, String(t)) }
+  } catch { /* quota ou stockage indisponible */ }
+  saveCurrent(json, t).then(
+    () => { set({ save: 'local' }); autoSnap(project) },
+    () => { set({ save: lsOk ? 'local' : 'error' }); if (lsOk) autoSnap(project) },
+  )
 }
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -100,6 +110,29 @@ export const useProject = create<ProjectStore>((set, get) => ({
   markExported: () => set({ save: 'exported', exportedRev: get().rev, lastExport: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }),
   setActive: (id) => set((s) => ({ project: { ...s.project, activeId: id } })),
 }))
+
+/**
+ * Au démarrage : le projet de localStorage s'affiche tout de suite ; si IndexedDB en contient une version plus récente
+ * (projet volumineux), elle la remplace, sauf si l'utilisateur a déjà commencé à modifier.
+ */
+export async function restoreFromIndexedDB() {
+  try {
+    const saved = await loadCurrent()
+    if (!saved) return
+    const lsT = Number(localStorage.getItem(KEY_T) || 0)
+    const hasLs = localStorage.getItem(KEY) !== null
+    if ((hasLs && saved.t <= lsT) || useProject.getState().rev > 0) return
+    const p = normalizeProject(JSON.parse(saved.json))
+    if (p) useProject.setState({ project: p })
+  } catch { /* IndexedDB indisponible : on garde le projet de localStorage */ }
+}
+if (typeof document !== 'undefined') {
+  void restoreFromIndexedDB()
+  // enregistrer sans attendre quand l'onglet passe en arrière-plan ou se ferme
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && timer !== undefined) { clearTimeout(timer); timer = undefined; persist(useProject.getState, useProject.setState) }
+  })
+}
 
 /* ---------- Sélecteurs et actions métier ---------- */
 export const activeSondage = (p: Project): Sondage | undefined => p.sondages.find((s) => s.id === p.activeId) ?? p.sondages[0]
