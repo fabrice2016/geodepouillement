@@ -4,7 +4,7 @@
  */
 import { ok, uid } from '../geocore'
 import type { Project, Sondage } from '../types'
-import { CAT, engine, newSonde, withWorkingDep, type Essai, type Sonde } from './api'
+import { CAT, engine, newSonde, withWorkingDep, type Essai } from './api'
 import { fx, lonLatToCrs, parseReleves, type DeviceItem, type ForageFile, type LimFile, type PressioFile } from './devices'
 
 /* ---------- utilitaires de dates et de comparaison ---------- */
