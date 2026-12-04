@@ -45,7 +45,7 @@ function corr(a: Sondage, ha: number, b: Sondage, hb: number, wm: 'hatch' | 'wed
 }
 
 /** Coupe stratigraphique corrélée : panneaux de lithologie entre sondages voisins, avec le champ du paramètre interpolé couche par couche */
-export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitW, fitH }, ref) {
+export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log, n = list.length
   const COLW = 110, hw = 16, L = 70, T = 70, B = 40, R = 170
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
@@ -123,6 +123,13 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
     })
     return cells
   }, [polys, xs.join(','), cfg.fmode, pxm, vtop, fT, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Mesures continues (CPT, MWD…) : un seul tracé par couleur au lieu de milliers de cercles (même rendu, DOM léger) */
+  const dense = React.useMemo(() => raw.map((r, k) => {
+    if (!cfg.pts || r.length <= 40) return null
+    const by = new Map<string, string>()
+    for (const p of r) { const c = fT(p.v); by.set(c, (by.get(c) ?? '') + `M${xs[k].toFixed(1)} ${Y(h[k] - p.z).toFixed(1)}h0`) }
+    return [...by].map(([c, d]) => <path key={c} d={d} stroke={c} strokeWidth={3.2} strokeLinecap="round" fill="none" />)
+  }), [raw, cfg.pts, fT, xs.join(','), pxm, vtop, h.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const col = (id: string) => project.layers.find((l) => l.id === id)
   const pts = (k: number, pl: Pl) => pl.pts.map(([u, e]) => `${(xs[k] + hw + u * (xs[k + 1] - xs[k] - 2 * hw)).toFixed(1)},${Y(e).toFixed(1)}`).join(' ')
   const used = [...new Set(list.flatMap((s) => s.strata.map((t) => t.layerId)))].map((id) => col(id)).filter(Boolean)
@@ -147,7 +154,9 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
         <g key={s.id}>
           <text x={xs[k]} y={T - 24} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>{s.grp && <text x={xs[k]} y={T - 38} textAnchor="middle" fontSize={9} fontWeight={600} fill={groupColor(project, s.grp)}>{s.grp}</text>}
           {s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={xs[k] - hw} y={Y(h[k] - t.top)} width={hw * 2} height={Math.max(1, (t.base - t.top) * pxm)} fill={col(t.layerId)?.color ?? '#ccc'} stroke="#2f3d4f" strokeWidth={1}><title>{`${col(t.layerId)?.name ?? ''} — ${fmtV(t.top)} à ${fmtV(t.base)} m`}</title></rect>)}
-          {cfg.pts && raw[k].map((p, i) => <circle key={i} cx={xs[k]} cy={Y(h[k] - p.z)} r={raw[k].length > 40 ? 1.6 : 3} fill={fT(p.v)} stroke={raw[k].length > 40 ? 'none' : '#fff'} strokeWidth={1.2}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>)}
+          {cfg.pts && (raw[k].length > 40
+            ? dense[k]
+            : raw[k].map((p, i) => <circle key={i} cx={xs[k]} cy={Y(h[k] - p.z)} r={3} fill={fT(p.v)} stroke="#fff" strokeWidth={1.2}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>))}
           {wl[k] && <polygon points={`${xs[k] - hw - 6},${wl[k]![1] - 9} ${xs[k] - hw + 4},${wl[k]![1] - 9} ${xs[k] - hw - 1},${wl[k]![1]}`} fill="#1d7fd1" />}
         </g>
       ))}
@@ -157,4 +166,4 @@ export const StratiView = React.forwardRef<SVGSVGElement, ViewProps>(function St
       <text x={L} y={H - 10} fontSize={10} fill="hsl(var(--muted-foreground))">Profil {list[0].name} → {list[n - 1].name} · {cfg.real ? 'distances réelles' : 'espacement régulier'}{cfg.layer ? ` · couche : ${col(cfg.layer)?.name ?? ''}` : ''}</text>
     </svg>
   )
-})
+}))

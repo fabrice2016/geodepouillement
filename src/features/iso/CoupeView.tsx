@@ -6,7 +6,7 @@ import { buildField, colorOf, isolines, levelAt, pointsOf, rampCss, tOf, type Pt
 import { canvasUrl, fmtV, SvgLegend, type ViewProps } from './shared'
 
 /** Coupe d'iso-valeurs : champ interpolé entre les sondages du profil, isolignes, points, courbes */
-export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg, fitW, fitH }, ref) {
+export const CoupeView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(function CoupeView({ project, list: cols, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log
   const COLW = 90, L = 70, R = 60, T = 52, B = 20
   const filt: PtFilter = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
@@ -66,4 +66,4 @@ export const CoupeView = React.forwardRef<SVGSVGElement, ViewProps>(function Cou
       <SvgLegend opt={opt} lo={lo} hi={hi} log={log} bands={bands} n={n} x={L + xmax + 56} y={T + 12} />
     </svg>
   )
-})
+}))

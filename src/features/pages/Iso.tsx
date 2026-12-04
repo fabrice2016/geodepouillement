@@ -40,9 +40,9 @@ const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [strin
 
 export function IsoPage() {
   const { project, list: all } = useVisible()
-  const ui = useUI()
-  const cfg: IsoCfg = { ...ISO_INIT, ...ui.iso }
-  const set = (p: Partial<IsoCfg>) => ui.set({ iso: { ...cfg, ...p } })
+  const uiIso = useUI((s) => s.iso)
+  const cfg: IsoCfg = React.useMemo(() => ({ ...ISO_INIT, ...uiIso }), [uiIso]) // référence stable : les vues ne se redessinent que si un réglage change
+  const set = (p: Partial<IsoCfg>) => useUI.getState().set({ iso: { ...cfg, ...p } })
   setPalette(cfg.pal, cfg.palRev) // palette des iso-valeurs, lue par ramp() pendant le rendu des vues
   const [hide, setHide] = React.useState(false)
   const [play, setPlay] = React.useState(false)
@@ -98,7 +98,8 @@ export function IsoPage() {
       </div>
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div ref={area} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
-          {view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} /></FitSvg>
+          {fit && !box && view !== '3d' ? <div className="p-10 text-center text-sm text-muted-foreground" role="status">Mise en page…</div>
+            : view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} /></FitSvg>
           : !opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
             : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} />}</FitSvg>
             : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
@@ -111,7 +112,7 @@ export function IsoPage() {
             {(() => { const allOpen = ['data', 'champ', 'tranche', 'vue', ...(view === '3d' ? ['c3'] : []), ...(view === 'plan' ? ['plan'] : [])].every((k) => cfg.open[k]); return (
               <div className="flex items-center gap-1 px-1 pb-1"><span className="mr-auto text-xs font-semibold uppercase tracking-wide text-muted-foreground">Réglages</span>
                 <Button size="xs" variant="ghost" className="text-muted-foreground" title={allOpen ? 'Replier toutes les sections' : 'Déplier toutes les sections'} onClick={() => set({ open: allOpen ? {} : { data: true, champ: true, tranche: true, plan: true, c3: true, vue: true } })}>{allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}{allOpen ? 'Tout replier' : 'Tout déplier'}</Button>
-                <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => ui.set({ iso: { ...ISO_INIT, view: cfg.view } })}><RotateCcw /> Réinitialiser</Button></div>) })()}
+                <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => useUI.getState().set({ iso: { ...ISO_INIT, view: cfg.view } })}><RotateCcw /> Réinitialiser</Button></div>) })()}
 
             <Sec id="data" title="Données" cfg={cfg} set={set}>
               <Row label="Couche : limite les valeurs à une couche"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Toutes les couches'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>

@@ -6,7 +6,7 @@ import { fmtNum } from '@/lib/utils'
 import { isolines, planGrid } from './field'
 
 /** Isopièzes : niveau de la nappe (m NGF si les cotes sont connues, sinon m/TN) interpolé dans le plan, courbes de niveau et sens d'écoulement */
-export const PiezoView = React.forwardRef<SVGSVGElement, { project: Project; list: Sondage[]; fitW?: number; fitH?: number }>(function PiezoView({ project, list, fitW, fitH }, ref) {
+export const PiezoView = React.memo(React.forwardRef<SVGSVGElement, { project: Project; list: Sondage[]; fitW?: number; fitH?: number }>(function PiezoView({ project, list, fitW, fitH }, ref) {
   const W = fitW ? Math.max(480, fitW) : 940, H = fitH ? Math.max(320, fitH) : 640, M = 70
   const withW = list.filter((s) => ok(s.nappe))
   const ngf = withW.length > 0 && withW.every((s) => ok(s.zt))
@@ -52,4 +52,4 @@ export const PiezoView = React.forwardRef<SVGSVGElement, { project: Project; lis
       <text x={M} y={H - 12} fontSize={9} fill="hsl(var(--muted-foreground))">{`${fmtNum(x1 - x0, 0)} m × ${fmtNum(y1 - y0, 0)} m`}</text>
     </svg>
   )
-})
+}))
