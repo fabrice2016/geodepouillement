@@ -61,6 +61,10 @@ function segments(rows: Row[], f: (r: Row) => number | null, bounds: number[]): 
   }
   return cuts.map(([a, b]) => ({ top: P[a][0], base: P[b - 1][0], m: (c1[b] - c1[a]) / (b - a) }))
 }
+/** Taille de police réduite pour que le libellé tienne dans la bande (96 px utiles), plancher 6,5 px */
+const fitFs = (t: string, max: number, k: number) => Math.max(6.5, Math.min(max, 96 / (Math.max(1, t.length) * k)))
+/** Propriétés SVG du libellé : police réduite, puis compression si même à 6,5 px il déborde */
+const fitProps = (t: string, max: number, k: number) => { const fs = fitFs(t, max, k); return { fontSize: fs, ...(t.length * k * fs > 96 ? { textLength: 96, lengthAdjust: 'spacingAndGlyphs' as const } : {}) } }
 const isoCol = (i: number, n: number) => { const a = [239, 227, 189], b = [122, 82, 48], t = n > 1 ? i / (n - 1) : 0; return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('') }
 
 interface Strip { title: string; unit: string; dec: number; sub: string; f: (r: Row) => number | null; cls: ClsFn; useBounds: boolean }
@@ -229,9 +233,9 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
                   return (
                     <g key={i}><title>{`${fmtNum(q.ta)} → ${fmtNum(q.tb)} m · ${q.c[1]} · moyenne ${val}`}</title>
                       <rect x={W - 104} y={ya} width={100} height={h} fill={isoCol(q.c[0], q.c[2])} stroke="hsl(var(--card))" strokeWidth={1.5} />
-                      {h > 16 && <text x={W - 54} y={ya + h / 2 - (h > 34 ? 5 : -4)} textAnchor="middle" fontSize={10.5} fontWeight={700} style={{ fill: tc }}>{nm.length > 16 ? nm.slice(0, 15) + '…' : nm}</text>}
+                      {h > 16 && <text x={W - 54} y={ya + h / 2 - (h > 34 ? 5 : -4)} textAnchor="middle" {...fitProps(nm, 10.5, 0.62)} fontWeight={700} style={{ fill: tc }}>{nm}</text>}
                       {h > 34 && <text x={W - 54} y={ya + h / 2 + 9} textAnchor="middle" fontSize={10} style={{ fill: tc }}>{val}</text>}
-                      {h > 52 && fam && <text x={W - 54} y={ya + h / 2 - 17} textAnchor="middle" fontSize={9} style={{ fill: tc }}>{fam.length > 18 ? fam.slice(0, 17) + '…' : fam}</text>}
+                      {h > 52 && fam && <text x={W - 54} y={ya + h / 2 - 17} textAnchor="middle" {...fitProps(fam, 9, 0.56)} style={{ fill: tc }}>{fam}</text>}
                     </g>
                   )
                 })}
