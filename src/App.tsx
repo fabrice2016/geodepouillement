@@ -14,21 +14,23 @@ import { CommandPalette } from '@/features/shell/CommandPalette'
 import { useProject } from '@/store/project'
 import { applyDensity, applyTheme, useUI } from '@/store/ui'
 import { Overview } from '@/features/pages/Overview'
-import { SondagesPage } from '@/features/pages/Sondages'
-import { MesuresPage } from '@/features/pages/Mesures'
-import { CoupePage } from '@/features/pages/Coupe'
-import { SynthesePage } from '@/features/pages/Synthese'
-import { PlanPage } from '@/features/pages/Plan'
-import { ReferentielPage } from '@/features/pages/Referentiel'
-import { GuidePage } from '@/features/pages/Guide'
-import { SondesPage } from '@/features/raw/SondesPage'
-import { ProfilsPage } from '@/features/pages/Profils'
-import { PrintPage } from '@/features/pages/Print'
-import { IsoPage } from '@/features/pages/Iso'
-import { AgressPage } from '@/features/pages/Agress'
 import { ImportHost } from '@/features/raw/ImportHost'
-import { BrutsPage } from '@/features/raw/BrutsPage'
 import { PageBoundary } from '@/components/PageBoundary'
+
+/** Pages chargées à la demande : le bundle d'entrée ne contient que la coquille et l'aperçu */
+const SondagesPage = React.lazy(() => import('@/features/pages/Sondages').then((m) => ({ default: m.SondagesPage })))
+const MesuresPage = React.lazy(() => import('@/features/pages/Mesures').then((m) => ({ default: m.MesuresPage })))
+const CoupePage = React.lazy(() => import('@/features/pages/Coupe').then((m) => ({ default: m.CoupePage })))
+const SynthesePage = React.lazy(() => import('@/features/pages/Synthese').then((m) => ({ default: m.SynthesePage })))
+const PlanPage = React.lazy(() => import('@/features/pages/Plan').then((m) => ({ default: m.PlanPage })))
+const ReferentielPage = React.lazy(() => import('@/features/pages/Referentiel').then((m) => ({ default: m.ReferentielPage })))
+const GuidePage = React.lazy(() => import('@/features/pages/Guide').then((m) => ({ default: m.GuidePage })))
+const SondesPage = React.lazy(() => import('@/features/raw/SondesPage').then((m) => ({ default: m.SondesPage })))
+const ProfilsPage = React.lazy(() => import('@/features/pages/Profils').then((m) => ({ default: m.ProfilsPage })))
+const PrintPage = React.lazy(() => import('@/features/pages/Print').then((m) => ({ default: m.PrintPage })))
+const IsoPage = React.lazy(() => import('@/features/pages/Iso').then((m) => ({ default: m.IsoPage })))
+const AgressPage = React.lazy(() => import('@/features/pages/Agress').then((m) => ({ default: m.AgressPage })))
+const BrutsPage = React.lazy(() => import('@/features/raw/BrutsPage').then((m) => ({ default: m.BrutsPage })))
 
 export default function App() {
   const { page, theme, setCmd, cmdOpen, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
@@ -73,7 +75,11 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar />
           <main className={page === 'bruts' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto scroll-thin'}>
-            <PageBoundary page={page}>{page === 'bruts' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : <Page />}</PageBoundary>
+            <PageBoundary page={page}>
+              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground" role="status">Chargement…</div>}>
+                {page === 'bruts' ? <div className="min-h-0 flex-1"><BrutsPage /></div> : <Page />}
+              </React.Suspense>
+            </PageBoundary>
           </main>
           <StatusBar />
         </div>

@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx'
 import { CATALOG, TEST, fmtP } from '@/core/catalog'
 import { globalSummary, groupsOf, summarizeStratum } from '@/core/calc'
 import { ok } from '@/core/geocore'
@@ -53,7 +52,8 @@ export function exportSynthCsv(p: Project) {
 }
 
 /** Classeur Excel : synthèse + un onglet par essai renseigné (valeurs mesurées et calculées) */
-export function exportXlsx(p: Project) {
+export async function exportXlsx(p: Project) {
+  const XLSX = await import('xlsx') // chargé à la demande (bibliothèque volumineuse)
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([HEAD, ...synthRows(p).map(asArr)]), 'Synthèse')
   for (const t of CATALOG) {
