@@ -33,6 +33,8 @@ export function normalizeProject(s: any): Project | null {
     prof: pf.some((q: any) => q.id === l.prof) ? l.prof : pf[0].id,
     ...(num(l.gam) !== null && +l.gam >= 5 && +l.gam <= 30 ? { gam: +l.gam } : {}),
     ...(num(l.k0) !== null && +l.k0 > 0 && +l.k0 <= 3 ? { k0: +l.k0 } : {}),
+    ...(num(l.top) !== null && +l.top >= 0 ? { top: +l.top } : {}),
+    ...(num(l.base) !== null && +l.base > 0 ? { base: +l.base } : {}),
   }))
   if (!layers.length && s.sondages.length) layers.push({ id: uid('L'), name: 'Couche 1', color: '#d8c36a', prof: pf[0].id })
 

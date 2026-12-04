@@ -22,7 +22,7 @@ export interface Param {
   plot?: 'line' | 'linepts' | 'mark'; color?: string; log?: number; sg?: string; other?: 'harm' | 'geo'; pl?: string
 }
 
-export interface Layer { id: string; name: string; color: string; gam?: number; k0?: number; prof: string; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number }
+export interface Layer { id: string; name: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number }
 export interface Stratum { id: string; layerId: string; top: number; base: number }
 export interface Profile { id: string; name: string }
 

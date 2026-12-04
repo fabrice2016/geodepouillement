@@ -315,7 +315,7 @@ export const actions = {
       const l = d.layers.find((x) => x.id === id)
       if (!l) return
       for (const [k, v] of Object.entries(patch)) {
-        if ((v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) && (k === 'gam' || k === 'k0')) delete (l as any)[k]
+        if ((v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) && (k === 'gam' || k === 'k0' || k === 'top' || k === 'base')) delete (l as any)[k]
         else (l as any)[k] = v
       }
     }, { merge: `layer-${id}` })

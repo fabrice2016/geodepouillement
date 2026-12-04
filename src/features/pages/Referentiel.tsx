@@ -1,5 +1,9 @@
 import * as React from 'react'
-import { Plus, Trash2, Copy, Info } from 'lucide-react'
+import { Plus, Trash2, Copy, Info, Layers3 } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { applyProfile, profileLayers, strataFromProfile, sondageDepth, type ApplyMode } from '@/core/applyProfile'
+import { groupsOf } from '@/core/calc'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -36,7 +40,8 @@ function Layers() {
   const project = useProject((s) => s.project)
   const [prof, setProf] = React.useState(project.profiles[0].id)
   const pid = project.profiles.some((p) => p.id === prof) ? prof : project.profiles[0].id
-  const layers = project.layers.filter((l) => l.prof === pid)
+  const layers = profileLayers(project, pid)
+  const [applyOpen, setApplyOpen] = React.useState(false)
   const used = (id: string) => project.sondages.reduce((n, s) => n + s.strata.filter((t) => t.layerId === id).length, 0)
   const edit = useProject.getState().edit
   return (
@@ -56,23 +61,27 @@ function Layers() {
       </CardHeader>
       <CardContent>
         <Table>
-          <TableHeader><TableRow><TableHead className="w-14">Couleur</TableHead><TableHead>Nom</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-36">Nom</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l) => (
               <TableRow key={l.id}>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
                 <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
+                <TableCell><NumInput value={l.top} decimals={2} min={0} placeholder="—" onCommit={(v) => actions.updateLayer(l.id, { top: v ?? undefined })} /></TableCell>
+                <TableCell><NumInput value={l.base} decimals={2} min={0.01} placeholder={l === layers[layers.length - 1] ? 'fond' : '—'} onCommit={(v) => actions.updateLayer(l.id, { base: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.gam} decimals={1} min={5} max={30} placeholder={String(project.par.gam ?? PARD.gam).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { gam: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.k0} decimals={2} min={0.1} max={3} placeholder={String(project.par.k0 ?? PARD.k0).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { k0: v ?? undefined })} /></TableCell>
                 <TableCell className="num text-right text-muted-foreground">{used(l.id)}</TableCell>
                 <TableCell><Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={async () => { const n = used(l.id); if (!n || await confirm(`Supprimer « ${l.name} » ?`, `${n} strate(s) utilisant cette couche seront supprimées.`, { action: 'Supprimer', danger: true })) actions.deleteLayer(l.id) }}><Trash2 /></Button></TableCell>
               </TableRow>
             ))}
-            {!layers.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
+            {!layers.length && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
           </TableBody>
         </Table>
         <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>
-        <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />γ et K₀ vides : valeurs par défaut du projet (grisées). Elles servent au calcul des contraintes effectives le long du sondage.</p>
+        <Button size="sm" className="mt-3 ml-2" disabled={!layers.some((l) => l.top !== undefined || l.base !== undefined) || !project.sondages.length} onClick={() => setApplyOpen(true)}><Layers3 /> Appliquer aux sondages…</Button>
+        <ApplyDialog open={applyOpen} onOpenChange={setApplyOpen} profId={pid} />
+        <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Toit et base : limites de la couche dans le profil (m/TN) ; la dernière couche sans base descend jusqu’au fond du sondage. « Appliquer aux sondages » crée les strates en une fois. γ et K₀ vides : valeurs par défaut du projet (grisées). Elles servent au calcul des contraintes effectives le long du sondage.</p>
       </CardContent>
     </Card>
   )
@@ -149,5 +158,54 @@ function Site() {
         <label className="flex items-start gap-3"><Switch checked={project.ngf} onCheckedChange={(v) => actions.setNgf(v)} className="mt-0.5" /><span><span className="text-sm font-medium">Saisir les niveaux d’eau en m NGF</span><span className="block text-xs text-muted-foreground">Nécessite la cote de tête du sondage. Le stockage reste en profondeur (m/TN).</span></span></label>
       </CardContent>
     </Card>
+  )
+}
+
+function ApplyDialog({ open, onOpenChange, profId }: { open: boolean; onOpenChange: (o: boolean) => void; profId: string }) {
+  const project = useProject((s) => s.project)
+  const groups = groupsOf(project)
+  const [sel, setSel] = React.useState<Set<string>>(new Set())
+  const [mode, setMode] = React.useState<ApplyMode>('empty')
+  const [setGrp, setSetGrp] = React.useState(true)
+  React.useEffect(() => { if (open) setSel(new Set(project.sondages.filter((s) => !s.strata.length).map((s) => s.id))) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const pname = project.profiles.find((p) => p.id === profId)?.name ?? ''
+  const layers = profileLayers(project, profId)
+  const run = () => {
+    let r = { done: 0, skipped: 0 }
+    useProject.getState().edit((d) => { r = applyProfile(d, profId, [...sel], mode, setGrp) })
+    toast.success(`Profil « ${pname} » appliqué à ${r.done} sondage(s)`, { description: r.skipped ? `${r.skipped} ignoré(s) (déjà décrits ou sans limite).` : undefined })
+    onOpenChange(false)
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader><DialogTitle>Appliquer « {pname} » aux sondages</DialogTitle><DialogDescription>Les strates sont créées d’après les toit/base des couches du profil, limitées au fond de chaque sondage.</DialogDescription></DialogHeader>
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="outline" size="sm" className="h-7" onClick={() => setSel(new Set(project.sondages.map((s) => s.id)))}>Tous</Button>
+          <Button variant="outline" size="sm" className="h-7" onClick={() => setSel(new Set(project.sondages.filter((s) => !s.strata.length).map((s) => s.id)))}>Sans strates</Button>
+          <Button variant="outline" size="sm" className="h-7" onClick={() => setSel(new Set())}>Aucun</Button>
+          {groups.map((g) => <Button key={g} variant="outline" size="sm" className="h-7" onClick={() => setSel(new Set(project.sondages.filter((s) => s.grp === g).map((s) => s.id)))}>{g}</Button>)}
+        </div>
+        <div className="max-h-64 space-y-0.5 overflow-y-auto rounded-lg border p-2 scroll-thin">
+          {project.sondages.map((s) => {
+            const n = strataFromProfile(layers, sondageDepth(s))?.length ?? 0
+            return (
+              <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted/50">
+                <Checkbox checked={sel.has(s.id)} onCheckedChange={() => toggle(s.id)} />
+                <span className="font-medium">{s.name}</span>
+                {s.grp && <span className="text-xs text-muted-foreground">{s.grp}</span>}
+                <span className="ml-auto text-xs text-muted-foreground">{s.strata.length ? `${s.strata.length} strate(s) → ${n}` : `aucune → ${n}`} · fond {sondageDepth(s).toFixed(1).replace('.', ',')} m</span>
+              </label>
+            )
+          })}
+        </div>
+        <div className="space-y-2 text-sm">
+          <label className="flex items-center gap-2"><Checkbox checked={mode === 'replace'} onCheckedChange={(v) => setMode(v ? 'replace' : 'empty')} />Remplacer aussi les strates déjà saisies</label>
+          <label className="flex items-center gap-2"><Checkbox checked={setGrp} onCheckedChange={(v) => setSetGrp(!!v)} />Affecter ce profil aux groupes concernés</label>
+        </div>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button><Button disabled={!sel.size} onClick={run}>Appliquer à {sel.size} sondage(s)</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
