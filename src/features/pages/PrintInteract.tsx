@@ -13,7 +13,8 @@ import { Switch } from '@/components/ui/switch'
 import { ok } from '@/core/geocore'
 import { actions, useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
-import { useUI } from '@/store/ui'
+import { CP_INIT, useUI } from '@/store/ui'
+import { FigPicker, NameCombo } from './PrintFigs'
 import { cn, fmtNum } from '@/lib/utils'
 
 /**
@@ -21,7 +22,7 @@ import { cn, fmtNum } from '@/lib/utils'
  * glisser une limite de couche ou la nappe, cliquer une couche, la nappe, un point ou une étiquette d'essai,
  * un en-tête de piste. Les pages portent data-sd, data-z0, data-top et data-mm (mm par mètre).
  */
-type Pop = { k: 'layer'; sd: string; tId: string } | { k: 'nappe'; sd: string } | { k: 'essai'; id: string } | null
+type Pop = { k: 'layer'; sd: string; tId: string } | { k: 'name' | 'fig'; sd: string; tId: string; lid: string } | { k: 'nappe'; sd: string } | { k: 'essai'; id: string } | null
 
 const depthAt = (svg: SVGSVGElement, clientY: number) => {
   const pt = svg.createSVGPoint(); pt.x = 0; pt.y = clientY
@@ -84,7 +85,7 @@ export function usePrintInteract(onTrack: (id: string) => void) {
       const { z } = depthAt(svg, ev.clientY)
       const st = [...sd.strata].sort((a, b) => a.top - b.top)
       const q = st.find((s) => s.layerId === l.getAttribute('data-l') && z >= s.top - 0.01 && z <= s.base + 0.01) ?? st.find((s) => s.layerId === l.getAttribute('data-l'))
-      if (q) setPop({ k: 'layer', sd: sd.id, tId: q.id })
+      if (q) setPop({ k: t.closest('[data-nm]') ? 'name' : 'fig', sd: sd.id, tId: q.id, lid: q.layerId })
       return
     }
     if (t.closest('[data-eqm]')) { useProject.getState().setActive(svg.dataset.sd); useUI.getState().setPage('sondages'); toast.info('Équipement : modifiez-le dans la fiche du sondage') }
@@ -93,12 +94,16 @@ export function usePrintInteract(onTrack: (id: string) => void) {
   return { handlers: { onPointerDown, onPointerMove, onPointerUp, onClick }, dialog }
 }
 
-function PrintPopups({ pop, close }: { pop: Pop; close: () => void }) {
+function PrintPopups({ pop: p0, close }: { pop: Pop; close: () => void }) {
+  const [more, setMore] = React.useState<Pop>(null)
+  React.useEffect(() => { if (!p0) setMore(null) }, [p0])
+  const pop = more ?? p0
   const open = !!pop
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className={pop?.k === 'essai' ? 'max-h-[92vh] max-w-3xl overflow-y-auto scroll-thin' : 'max-w-md'}>
         {pop?.k === 'layer' && <LayerPop sdId={pop.sd} tId={pop.tId} close={close} />}
+        {(pop?.k === 'name' || pop?.k === 'fig') && <LithPop pop={pop} close={close} more={() => setMore({ k: 'layer', sd: pop.sd, tId: pop.tId })} />}
         {pop?.k === 'nappe' && <NappePop sdId={pop.sd} close={close} />}
         {pop?.k === 'essai' && <EssaiPop id={pop.id} close={close} />}
       </DialogContent>
@@ -194,5 +199,31 @@ function PressioCurveMini({ e, R }: { e: Essai; R: RawResult }) {
         </span>
       </div>
     </div>
+  )
+}
+
+/** Nom et figuré d'une lithologie, réglés pour la coupe (même réglage que « 5 · Lithologie et figurés ») */
+function LithPop({ pop, close, more }: { pop: Extract<Pop, { k: 'name' | 'fig' }>; close: () => void; more: () => void }) {
+  const project = useProject((s) => s.project)
+  const lit = useUI((s) => s.cp.lit) ?? {}
+  const L = project.layers.find((l) => l.id === pop.lid)
+  const sd = project.sondages.find((x) => x.id === pop.sd)
+  if (!L || !sd) return <p className="text-sm">Couche introuvable.</p>
+  const lc = lit[L.id] ?? {}
+  const set = (patch: { col?: string; name?: string; fig?: string }) => { const u = useUI.getState(); u.set({ cp: { ...CP_INIT, ...u.cp, lit: { ...(u.cp.lit ?? {}), [L.id]: { ...((u.cp.lit ?? {})[L.id] ?? {}), ...patch } } } }) }
+  const figName = (k: string) => (engine.coupeApi.CP_FIGS as Record<string, { l: string }>)[k]?.l
+  return (
+    <>
+      <DialogHeader><DialogTitle>{pop.k === 'name' ? 'Nom de la couche' : 'Figuré de la lithologie'} · {lc.name ?? L.name}</DialogTitle><DialogDescription>Réglage de la coupe imprimée (le référentiel du projet n’est pas modifié). Choisir un figuré renomme la couche ; à la saisie du nom, des propositions appliquent leur figuré.</DialogDescription></DialogHeader>
+      <div className="grid gap-3">
+        <label className="grid gap-1 text-xs text-muted-foreground">Nom
+          <div className="flex items-center gap-1.5"><NameCombo value={lc.name ?? L.name} color={lc.col || L.color} onType={(v) => set({ name: v })} onPick={(n, k) => set({ name: n, fig: k })}
+            onBlurFig={(n) => { if (!lc.fig || lc.fig === 'none') { const k = engine.coupeApi.cpAutoFig(n); if (k) set({ name: n, fig: k }) } }} /></div></label>
+        <label className="grid gap-1 text-xs text-muted-foreground">Figuré
+          <FigPicker value={lc.fig || 'none'} color={lc.col || L.color} onChange={(v) => set({ fig: v, ...(v !== 'none' && figName(v) ? { name: figName(v) } : {}) })} /></label>
+        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Couleur<input type="color" className="h-8 w-12 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || L.color || '#dddddd'} onChange={(e) => set({ col: e.target.value })} /></label>
+      </div>
+      <DialogFooter className="gap-2 sm:justify-between"><Button size="sm" variant="outline" onClick={more}>Modifier la strate…</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>
+    </>
   )
 }

@@ -62,6 +62,7 @@ export function PrintPage() {
   const pagesHtml = React.useMemo(() => ({ __html: built?.html || '' }), [built])
 
   const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) })
+  const [fitting, setFitting] = React.useState(false)
   const [q, setQ] = React.useState('') // avant tout retour anticipé (règle des hooks)
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
@@ -73,10 +74,20 @@ export function PrintPage() {
   const setG = (k: string, v: unknown) => setC({ g: { ...C.g, [k]: v } })
   const setTk = (id: string, k: string, v: unknown) => setC({ tk: { ...C.tk, [id]: { ...(C.tk[id] ?? {}), [k]: v } } })
   const move = (id: string, d: number) => { const ids = tracks.map((t) => t.id); const i = ids.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setC({ order: ids }) }
-  const fit = () => {
+  const fit = async () => {
+    if (fitting) return
+    setFitting(true)
+    const tick = () => new Promise<void>((r) => setTimeout(r, 0))
+    await tick()
+    // le nombre de pages décroît quand l'échelle augmente : recherche dichotomique (5 constructions au lieu de 21)
     const sc = [10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 2000]
-    for (const s of sc) { try { const r = A().coupeBuild(JSON.parse(JSON.stringify({ ...cfg, scale: s })), false); if (r.pages <= nPick) { setC({ scale: s }); toast.success(`Échelle 1/${s} : une page par coupe`); return } } catch { /* essai suivant */ } }
-    toast.error('Impossible de tenir sur une page')
+    const base = JSON.parse(JSON.stringify(cfg))
+    const fits = (s: number) => { try { useEngineFor(project); return A().coupeBuild({ ...base, scale: s }, false).pages <= nPick } catch { return false } }
+    let lo = 0, hi = sc.length - 1, best = -1
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (fits(sc[mid])) { best = mid; hi = mid - 1 } else lo = mid + 1; await tick() }
+    setFitting(false)
+    if (best < 0) { toast.error('Impossible de tenir sur une page'); return }
+    setC({ scale: sc[best] }); toast.success(`Échelle 1/${sc[best]} : une page par coupe`)
   }
   const exportSvg = () => {
     const nodes = Array.from(document.querySelectorAll('#print-area .cpage svg')) as SVGSVGElement[]
@@ -138,7 +149,7 @@ export function PrintPage() {
           <Button variant="ghost" size="xs" onClick={() => setC({ zoom: 1 })}>Largeur</Button>
           <Button variant="ghost" size="xs" onClick={zoomPage}>Page entière</Button>
         </div>
-        <Button size="sm" variant="outline" onClick={fit} title="Adapte l'échelle de profondeur pour que chaque sondage tienne sur une page"><Maximize2 /> Ajuster sur une page</Button>
+        <Button size="sm" variant="outline" onClick={fit} disabled={fitting} title="Adapte l'échelle de profondeur pour que chaque coupe cochée tienne sur une page"><Maximize2 /> {fitting ? 'Calcul…' : 'Ajuster sur une page'}</Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setC({ hide: !C.hide })}>{C.hide ? <PanelRightOpen /> : <PanelRightClose />}{C.hide ? 'Afficher' : 'Masquer'} le panneau</Button>
       </div>
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
@@ -184,6 +195,7 @@ export function PrintPage() {
               {metaIn('debut', 'Date de début', { type: 'datetime-local', step: 1 })}
               {metaIn('fin', 'Date de fin', { type: 'datetime-local', step: 1 })}
               {metaIn('obs', 'Observation')}
+              <HeadApply act={act} />
               <div className="flex items-center gap-2">{logo ? <img src={logo} alt="Logo" className="h-9 max-w-[110px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
                 <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
                 {logo && <Button size="xs" variant="ghost" onClick={() => ui.set({ printLogo: '' })}>Retirer</Button>}</div>
@@ -247,3 +259,23 @@ export function PrintPage() {
   )
 }
 export type { Sondage }
+
+const HEAD_KEYS: [string, string, boolean][] = [['machine', 'Machine', true], ['outilk', 'Type d’outil', true], ['outil', 'Outil (texte)', true], ['diam', 'Diamètre', true], ['debut', 'Date de début', false], ['fin', 'Date de fin', false], ['obs', 'Observation', false]]
+/** Recopie des renseignements d'en-tête du sondage affiché vers les autres (tous, ou ceux cochés dans la liste) */
+function HeadApply({ act }: { act: Sondage }) {
+  const project = useProject((s) => s.project)
+  const pick = useUI((s) => s.cp.pick)
+  const [keys, setKeys] = React.useState<Set<string>>(new Set(HEAD_KEYS.filter((k) => k[2]).map((k) => k[0])))
+  const checked = project.sondages.filter((s) => s.id !== act.id && pick?.[s.id]).map((s) => s.id)
+  const run = (ids?: string[]) => { const n = actions.copyMeta(act.id, [...keys], ids); toast.success(`En-tête de ${act.name} appliqué à ${n} sondage(s)`, { description: 'Ctrl+Z pour annuler' }) }
+  return (
+    <div className="space-y-2 rounded-lg border border-dashed p-2.5">
+      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Appliquer à d’autres sondages</div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1">{HEAD_KEYS.map(([k, l]) => <label key={k} className="flex items-center gap-1.5 text-xs"><Checkbox checked={keys.has(k)} onCheckedChange={(c) => setKeys((o) => { const n = new Set(o); c ? n.add(k) : n.delete(k); return n })} />{l}</label>)}</div>
+      <div className="flex flex-wrap gap-1.5">
+        <Button size="xs" variant="outline" disabled={!keys.size || project.sondages.length < 2} onClick={() => run()}>À tous les sondages</Button>
+        <Button size="xs" variant="outline" disabled={!keys.size || !checked.length} onClick={() => run(checked)}>Aux {checked.length} coché(s)</Button>
+      </div>
+    </div>
+  )
+}

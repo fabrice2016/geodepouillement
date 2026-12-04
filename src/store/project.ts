@@ -175,6 +175,26 @@ export const actions = {
       }
     }, { merge })
   },
+  /** Recopie des renseignements d'en-tête (machine, outil, diamètre…) d'un sondage vers d'autres ; retourne le nombre de sondages modifiés */
+  copyMeta(fromId: string, keys: string[], toIds?: string[]) {
+    let n = 0
+    useProject.getState().edit((d) => {
+      const src = d.sondages.find((x) => x.id === fromId)
+      if (!src) return
+      for (const s of d.sondages) {
+        if (s.id === fromId || (toIds && !toIds.includes(s.id))) continue
+        for (const k of keys) {
+          if (k === 'outilk') { if (src.outil) s.outil = { ...src.outil }; else delete s.outil; continue }
+          const m = (s.meta ??= {})
+          const v = src.meta?.[k]
+          if (v) m[k] = v; else delete m[k]
+        }
+        if (s.meta && !Object.keys(s.meta).length) delete s.meta
+        n++
+      }
+    })
+    return n
+  },
   setMeta(id: string, key: string, value: string) {
     useProject.getState().edit((d) => {
       const s = d.sondages.find((x) => x.id === id)
