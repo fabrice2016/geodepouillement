@@ -10,6 +10,8 @@ export interface QcItem {
   /** page cible */
   go: 'sondages' | 'mesures' | 'plan'; test?: string
 }
+/** Zone décomprimée (fiche NF P 94-261) : pLM < 0,3 MPa et EM/pLM < 5 */
+const PL_DECOMP = 0.3, EMPL_DECOMP = 5
 const f2 = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
 
 export function runQc(p: Project): QcItem[] {
@@ -41,6 +43,18 @@ export function runQc(p: Project): QcItem[] {
     if (ok(sd.nappe) && sd.nappe < 0) add('err', sd, `profondeur de nappe négative (${f2(sd.nappe)} m)`)
     if (p.ngf && !ok(sd.zt)) add('info', sd, 'cote de tête non renseignée (affichage en repère relatif)')
     if (!ok(sd.x) || !ok(sd.y)) noXY.push(sd)
+    // zones décomprimées : chute conjointe de pLM et de EM/pLM, confirmée si une anomalie de forage (accélération + chute de CR) est au même endroit
+    const anP = paramsOf('forage').find((q) => q.id === 'anom')
+    const fRows = sd.data.forage ?? []
+    const anomNear = (z: number) => !!anP && fRows.some((r) => ok(r.z) && Math.abs(r.z - z) <= 0.5 && pv('forage', anP, r, { proj: p, sd }) === 1)
+    ;(sd.data.pressio ?? []).forEach((r) => {
+      if (!ok(r.z) || !ok(r.Pl) || !ok(r.EM) || r.Pl <= 0) return
+      const ratio = r.EM / r.Pl
+      if (r.Pl < PL_DECOMP && ratio < EMPL_DECOMP) {
+        const conf = anomNear(r.z)
+        add(conf ? 'err' : 'warn', sd, `zone décomprimée ${conf ? 'confirmée' : 'possible'} à ${f2(r.z)} m : pLM = ${f2(r.Pl)} MPa, EM/pLM = ${f2(ratio)}${conf ? ', avec accélération d’avancement du forage' : ' (pas d’anomalie de forage au même endroit)'}`, 'mesures', 'pressio')
+      }
+    })
     const dm = depthMax(sd)
     void dm
     // valeurs extrêmes (> 3,2 σ) dans une strate

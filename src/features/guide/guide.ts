@@ -12,6 +12,11 @@ export const gdCls: (g: any, v: number) => string | null = G.gdCls
 export const gdRf = (rf: number | null) => (!ok(rf) ? null : rf < 1 ? 'sables propres' : rf < 2 ? 'sables limoneux' : rf < 4 ? 'limons' : rf < 8 ? 'argiles' : 'sols organiques / tourbes')
 export const gdEmPl = (r: number | null) => (!ok(r) ? null : r < 8 ? 'inférieur à la plage normalement consolidée (8 à 15)' : r <= 15 ? 'normalement consolidé (8 à 15)' : 'surconsolidé ou altéré (> 15)')
 
+/** EM / pLM (fiche NF P 94-261) : nature et état du terrain d'après le rapport module / pression limite (brute) */
+export const gdEmPlBrut = (r: number | null) => (!ok(r) ? null : r < 5 ? 'sols remaniés, décomprimés ou fontis (< 5 à 7)' : r < 8 ? 'sables et graves lâches, forte compressibilité (5 à 8)' : r <= 12 ? 'argiles normalement consolidées (8 à 16)' : r <= 16 ? 'argiles normalement consolidées (8 à 16) ou sables et graves compacts (> 12)' : 'argiles surconsolidées ou craies saines (> 16)')
+/** Seuils de la fiche pour une zone décomprimée (cloche de fontis remblayée, poche de dissolution) : pLM < 0,3 MPa et EM/pLM < 5 */
+export const PL_DECOMP = 0.3, EMPL_DECOMP = 5
+
 export const GD_VARS: Record<string, { l: string; u: string }> = { pl: { l: 'p*LM', u: 'MPa' }, qc: { l: 'qc (CPT)', u: 'MPa' }, qd: { l: 'qd (DP)', u: 'MPa' }, N: { l: 'NSPT', u: 'coups' }, EM: { l: 'EM', u: 'MPa' } }
 export const GD_CAT: Record<string, string> = { coh: 'Argiles / limons (sols cohérents)', limon: 'Limons', gran: 'Sables / graves (sols granulaires)', craie: 'Craie', marne: 'Marnes', rem: 'Remblais' }
 type K = Record<string, [number, number]>
@@ -59,6 +64,7 @@ export function gdProjet(p: Project, dflt: string): EssaiRow[] {
       const fam = gdFam(layerAt(p, sd, e.z)?.name ?? '', dflt)
       if (e.key === 'pressio' && ok(R.out.Pl) && ok(R.out.p0)) {
         const pl = R.out.Pl, pn = R.out.Pl - R.out.p0, pf = ok(R.out.Pf) ? R.out.Pf - R.out.p0 : null, ex: string[] = []
+        if (ok(R.out.EM) && pl > 0) ex.push(`EM/pLM = ${f2(R.out.EM / pl)} : ${gdEmPlBrut(R.out.EM / pl)}${pl < PL_DECOMP && R.out.EM / pl < EMPL_DECOMP ? ' ⚠ zone décomprimée possible' : ''}`)
         if (ok(R.out.EM) && pn > 0) ex.push(`EM/p*LM = ${f2(R.out.EM / pn)} : ${gdEmPl(R.out.EM / pn)}`)
         if (pf !== null && pf > 0) ex.push(`p*LM/p*fM = ${f2(pn / pf)}${pn / pf >= 1.7 && pn / pf <= 2.0 ? '' : ' (usuel 1,7 à 2,0)'}`)
         add(sd, 'Pressiomètre (pLM)', e.z, fam, pl, 'pmt', ex.join(' · '))
@@ -222,6 +228,11 @@ export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<st
       const [test, pid] = id.split('.')
       const g = gdLire(test, pid, rec[id] ?? [], nm, dflt)
       if (g) lines.push(`Guide ISO 22476, ${g.essai} = ${g.rng} (n = ${g.n}) : ${g.txt}`)
+    }
+    const plb = rec['pressio.Pl'], emb = rec['pressio.EM']
+    if (plb?.length && emb?.length) {
+      const hm = emb.length / emb.reduce((s, x) => s + 1 / x, 0), r = hm / (plb.reduce((s, x) => s + x, 0) / plb.length)
+      lines.push(`Guide ISO 22476, EM / pLM ≈ ${r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} : ${gdEmPlBrut(r)}`)
     }
     const pl = rec['pressio.Pls'], em = rec['pressio.EM']
     if (pl?.length && em?.length) {
