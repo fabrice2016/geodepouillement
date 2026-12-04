@@ -58,10 +58,10 @@ export function gdProjet(p: Project, dflt: string): EssaiRow[] {
       const R = computeEssai(p, e)
       const fam = gdFam(layerAt(p, sd, e.z)?.name ?? '', dflt)
       if (e.key === 'pressio' && ok(R.out.Pl) && ok(R.out.p0)) {
-        const pn = R.out.Pl - R.out.p0, pf = ok(R.out.Pf) ? R.out.Pf - R.out.p0 : null, ex: string[] = []
+        const pl = R.out.Pl, pn = R.out.Pl - R.out.p0, pf = ok(R.out.Pf) ? R.out.Pf - R.out.p0 : null, ex: string[] = []
         if (ok(R.out.EM) && pn > 0) ex.push(`EM/p*LM = ${f2(R.out.EM / pn)} : ${gdEmPl(R.out.EM / pn)}`)
         if (pf !== null && pf > 0) ex.push(`p*LM/p*fM = ${f2(pn / pf)}${pn / pf >= 1.7 && pn / pf <= 2.0 ? '' : ' (usuel 1,7 à 2,0)'}`)
-        add(sd, 'Pressiomètre', e.z, fam, pn, 'pmt', ex.join(' · '))
+        add(sd, 'Pressiomètre (pLM)', e.z, fam, pl, 'pmt', ex.join(' · '))
       }
       if (e.key === 'spt' && ok(R.out.N)) {
         const n60 = ok(e.par.er) ? engine.n60Of(e, R.out.N) : R.out.N
@@ -109,7 +109,7 @@ export function gdCouches(p: Project, dflt: string): LayerRow[] {
         const fmt = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: x < 10 ? 2 : 1 })
         out.push({ sd: sd.name, top: st.top, base: st.base, nm, fam, essai, txt: (grid === 'dp' ? '' : (fam ? GD_FAM[fam] : '') + ' : ') + (a === b ? a : a + ' à ' + b), n: vals.length, v: fmt(lo) + (hi !== lo ? ' à ' + fmt(hi) : '') + ' ' + GD_GRID[grid].u })
       }
-      add('Pressiomètre (p*LM)', es.filter((e) => e.key === 'pressio').map((e) => { const R = computeEssai(p, e); return ok(R.out.Pl) && ok(R.out.p0) ? R.out.Pl - R.out.p0 : null }).filter(ok) as number[], 'pmt')
+      add('Pressiomètre (pLM)', es.filter((e) => e.key === 'pressio').map((e) => computeEssai(p, e).out.Pl).filter(ok) as number[], 'pmt')
       add('SPT (N60)', es.filter((e) => e.key === 'spt').map((e) => engine.n60Of(e, computeEssai(p, e).out.N)).filter(ok) as number[], 'spt')
       ;(['cpt', 'pdg'] as const).forEach((k) => {
         const v: number[] = []
@@ -170,9 +170,9 @@ export function controleCroise(p: Project): CrossGroup[] {
 
 
 /* ---------- lecture « guide ISO 22476 » d'une série de valeurs (synthèses, profils, modèle géotechnique) ---------- */
-/** Paramètre du catalogue → grille du guide : Pl* (pressiomètre), qc (CPT), N60 (SPT), qd (pénétromètre dynamique) */
+/** Paramètre du catalogue → grille du guide : pLM (pressiomètre), qc (CPT), N60 (SPT), qd (pénétromètre dynamique) */
 const GD_PARAM: Record<string, { grid: string; essai: string }> = {
-  'pressio.Pls': { grid: 'pmt', essai: 'p*LM' }, 'cpt.qc': { grid: 'cpt', essai: 'qc' }, 'spt.N60': { grid: 'spt', essai: 'N60' }, 'pdg.qdu': { grid: 'dp', essai: 'qd' },
+  'pressio.Pl': { grid: 'pmt', essai: 'pLM' }, 'cpt.qc': { grid: 'cpt', essai: 'qc' }, 'spt.N60': { grid: 'spt', essai: 'N60' }, 'pdg.qdu': { grid: 'dp', essai: 'qd' },
 }
 const pctl = (a: number[], q: number) => { const v = a.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))] }
 export interface GuideRead { txt: string; essai: string; n: number; rng: string }
@@ -202,7 +202,7 @@ export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<st
       const nm = p.layers.find((l) => l.id === t.layerId)?.name ?? ''
       const key = nm.trim().toLowerCase(); lname.set(key, nm)
       const rec = vals.get(key) ?? {}
-      for (const id of Object.keys(GD_PARAM).concat('pressio.EM')) {
+      for (const id of Object.keys(GD_PARAM).concat('pressio.EM', 'pressio.Pls')) {
         const [test, pid] = id.split('.')
         const P = paramsOf(test).find((q) => q.id === pid)
         if (!P) continue

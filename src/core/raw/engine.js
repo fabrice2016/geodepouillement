@@ -28,17 +28,18 @@ const GEOCORE = (() => {
   const n60 = (N, ER, fc) => ok(N) ? N * ER / 60 * fc : null;                               // N60 = N·(ER/60)·CB·CS·CR
   const qt = (qc, u2, a) => qc + u2 / 1000 * (1 - a);                                        // qt = qc + u2·(1 − a), MPa
   /* ---- Guide d'interprétation ISO 22476 : familles de terrain et grilles de classement (même source pour les deux espaces) ---- */
-  const GD_FAM = { argile:'Argiles et limons', sable:'Sables et graves', craie:'Craies', marne:'Marnes et roches altérées' };
+  const GD_FAM = { argile:'Argiles et limons', sable:'Sables et graves', craie:'Craies', marne:'Marnes et marno-calcaires', roche:'Roches' };
   const gdNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   function gdFam(name, dflt){                                       // famille de terrain d'après le nom de la couche : le premier mot reconnu l'emporte
-    const n = gdNorm(name), RX = { marne:/marn|roche|calcaire|gres|schiste|substratum|rocher/, craie:/craie/, sable:/sabl|grav|galet|ballast|alluvion/, argile:/argil|limon|vase|tourbe|silt|loess/ };
+    const n = gdNorm(name), RX = { roche:/roche|gres|schiste|substratum|rocher|granit|basalte|calcaire/, marne:/marn/, craie:/craie/, sable:/sabl|grav|galet|ballast|alluvion/, argile:/argil|limon|vase|tourbe|silt|loess/ };
     let best = null, bi = 1e9; Object.keys(RX).forEach(f => { const m = n.search(RX[f]); if (m >= 0 && m < bi) { bi = m; best = f; } });
     return best || dflt || null;
   }
   /* grilles : n = noms des classes, t = bornes (une de moins que de classes), u = unité */
   const GD_GRID = {
-    pmt:{ argile:{ n:['mou', 'consistance moyenne', 'raide', 'très raide'], t:[0.4, 1.2, 2.0] }, sable:{ n:['lâche', 'moyennement compact', 'compact', 'très compact'], t:[0.5, 1.5, 2.5] },
-          craie:{ n:['mou', 'moyen', 'raide'], t:[0.7, 3.0] }, marne:{ n:['moyen', 'raide', 'très compact'], t:[1.5, 4.0] }, u:'MPa', l:'p*LM' },
+    pmt:{ argile:{ n:['mou', 'moyennement ferme', 'ferme', 'ferme à très ferme', 'très ferme à dur'], t:[0.7, 1.2, 2.0, 2.5] }, sable:{ n:['lâche', 'moyennement lâche', 'moyennement compact', 'moyennement compact à compact', 'compact'], t:[0.5, 1.0, 2.0, 2.5] },
+          craie:{ n:['molle', 'molle à altérée', 'altérée', 'altérée à compacte', 'compacte'], t:[0.7, 1.0, 2.5, 3.0] }, marne:{ n:['tendre', 'tendre à compacte', 'compacte'], t:[4.0, 4.5] },
+          roche:{ n:['altérée', 'altérée à fragmentée', 'fragmentée ou saine'], t:[4.0, 4.5] }, u:'MPa', l:'pLM' },
     cpt:{ sable:{ n:['très lâche', 'lâche', 'moyennement dense', 'dense', 'très dense'], t:[2.5, 5, 10, 20] }, argile:{ n:['très mou', 'mou', 'ferme', 'raide', 'très raide'], t:[0.5, 1, 2, 4] }, u:'MPa', l:'qc' },
     spt:{ sable:{ n:['très lâche', 'lâche', 'moyennement dense', 'dense', 'très dense'], t:[4, 10, 30, 50] }, argile:{ n:['très mou', 'mou', 'ferme', 'raide', 'très raide', 'dur'], t:[2, 4, 8, 15, 30] }, u:'coups/30 cm', l:'NSPT' },
     dp:{ all:{ n:['meuble', 'moyen', 'compact', 'très compact'], t:[2, 5, 10] }, u:'MPa', l:'qd' }
@@ -1768,7 +1769,7 @@ function labViz(e){
   const v = F(e, R, sd, C);
   return { title:v.title, sub:v.sub || '', W:v.W || 760, H:v.H, g:v.g, aria:v.aria, tc:TYPECOL[e.key], plot:PL ? PL(e, R, sd) : '' };
 }
-const GD_STRIP = { pressio:{ p:'Pn', gk:'pmt' }, cpt:{ p:'qc', gk:'cpt' }, pdg:{ p:'qd', gk:'dp' } };
+const GD_STRIP = { pressio:{ p:'Pl', gk:'pmt' }, cpt:{ p:'qc', gk:'cpt' }, pdg:{ p:'qd', gk:'dp' } };
 const SEUIL_DEF = {
   pdg:{ l:'Pénétromètre dynamique', n:['meuble', 'moyen', 'compact', 'très compact'], p:'qd', P:{ qd:{ l:'qd', u:'MPa', t:[2, 5, 10], d:1, f:r => r.qd }, nd:{ l:'Nd10', u:'coups/10 cm', t:null, d:0, f:r => r.nd }, cr:{ l:'couple', u:'N·m', t:null, d:0, f:r => r.cr } } },
   cpt:{ l:'CPT', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'qc', P:{ qc:{ l:'qc', u:'MPa', t:[1, 5, 15], d:1, f:r => r.qc }, fs:{ l:'fs', u:'MPa', t:null, d:3, f:r => r.fs }, u2:{ l:'u2', u:'kPa', t:null, d:0, f:r => r.u2 }, rf:{ l:'Rf = fs/qc', u:'%', t:[1, 2, 4], d:1, f:r => ok(r.fs) && r.qc > 0 ? r.fs / r.qc * 100 : null } } },

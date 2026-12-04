@@ -11,7 +11,7 @@ export const SEUIL_DEF: Record<string, SeuilDef> = {
   forage: { l: 'Paramètres de forage', n: ['très décomprimé', 'décomprimé', 'compact', 'horizon dur'], p: 'Ir', P: { Ir: { l: 'Ir', u: '', t: [0.3, 0.5, 0.8], d: 2 }, Es: { l: 'Es : énergie spécifique (Teale)', u: 'MJ/m³', t: null, d: 1 }, Rdn: { l: 'Rd net = PO net · CR net / VIA', u: '', t: null, d: 0 }, POn: { l: 'PO net', u: 'bar', t: null, d: 0 }, CRn: { l: 'CR net', u: 'bar', t: null, d: 0 }, CR: { l: 'CR', u: 'bar', t: null, d: 0 }, VIA: { l: 'VIA', u: 'm/h', t: null, d: 0 }, PO: { l: 'PO', u: 'bar', t: null, d: 0 }, PI: { l: 'PI', u: 'bar', t: null, d: 1 }, Id: { l: 'Id', u: '', t: null, d: 1 } } },
 }
 /** Types pour lesquels le classement « guide ISO 22476 » existe, avec la grille et le paramètre associés */
-export const GD_STRIP: Record<string, { p: string; gk: 'pmt' | 'cpt' | 'dp' }> = { pressio: { p: 'Pn', gk: 'pmt' }, cpt: { p: 'qc', gk: 'cpt' }, pdg: { p: 'qd', gk: 'dp' } }
+export const GD_STRIP: Record<string, { p: string; gk: 'pmt' | 'cpt' | 'dp' }> = { pressio: { p: 'Pl', gk: 'pmt' }, cpt: { p: 'qc', gk: 'cpt' }, pdg: { p: 'qd', gk: 'dp' } }
 
 export interface SeuilSetting { mode?: 'guide' | 'perso'; p?: string; n?: string[]; byP?: Record<string, number[] | null> }
 export type SeuilPrefs = Record<string, SeuilSetting>
