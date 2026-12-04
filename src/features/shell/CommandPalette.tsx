@@ -4,7 +4,7 @@ import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { NAV } from './nav'
 import { Ruler, SlidersHorizontal, Moon, FilePlus2, FlaskConical, Download } from 'lucide-react'
-import { loadDemo, newProject, saveProject } from '@/lib/actions'
+import { loadDemo, loadDemoCavites, newProject, saveProject } from '@/lib/actions'
 
 export function CommandPalette() {
   const { cmdOpen, setCmd, setPage, set, theme } = useUI(useShallow((s) => ({ cmdOpen: s.cmdOpen, setCmd: s.setCmd, setPage: s.setPage, set: s.set, theme: s.theme })))
@@ -30,6 +30,7 @@ export function CommandPalette() {
         <CommandGroup heading="Actions">
           <CommandItem value="action nouveau projet" onSelect={run(newProject)}><FilePlus2 /> Nouveau projet vierge</CommandItem>
           <CommandItem value="action charger démonstration exemple" onSelect={run(loadDemo)}><FlaskConical /> Charger la démonstration</CommandItem>
+          <CommandItem value="action charger exemple cavités forage mwd vides" onSelect={run(loadDemoCavites)}><FlaskConical /> Charger l’exemple « forages avec cavités »</CommandItem>
           <CommandItem value="action exporter projet json" onSelect={run(saveProject)}><Download /> Exporter le projet (.json)</CommandItem>
           <CommandItem value="action seuils interprétation paramètres classes compacité" onSelect={run(() => { location.hash = '#/referentiel/seuils' })}><SlidersHorizontal /> Seuils d’interprétation des paramètres</CommandItem>
           <CommandItem value="action thème sombre clair" onSelect={run(() => set({ theme: theme === 'dark' ? 'light' : 'dark' }))}><Moon /> Basculer le thème</CommandItem>

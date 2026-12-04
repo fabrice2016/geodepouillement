@@ -8,7 +8,7 @@ import { Kpi, TextInput } from '@/components/common'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TRACKS, TEST } from '@/core/catalog'
 import { countRows, groupsOf, depthMax } from '@/core/calc'
-import { loadDemo, newProject, openProjectFile } from '@/lib/actions'
+import { loadDemo, loadDemoCavites, newProject, openProjectFile } from '@/lib/actions'
 import { qcOf, useQc } from '@/lib/useQc'
 import { RefPlanButton } from './RefPlanDialog'
 import { actions, useProject } from '@/store/project'
@@ -35,6 +35,7 @@ export function Overview() {
           <StartCard icon={<FileUp />} title="Ouvrir un projet" desc="Reprenez un fichier .json exporté depuis GéoDépouillement." action="Choisir un fichier" onClick={() => fileRef.current?.click()} />
           <StartCard icon={<SquarePlus />} title="Partir de zéro" desc="Créez vos sondages et strates, ou importez des relevés CSV." action="Nouveau projet" onClick={() => { newProject() }} />
         </div>
+        <p className="-mt-4 text-sm text-muted-foreground">Pour tester la détection de cavités sur les paramètres de forage : <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={loadDemoCavites}>charger 5 forages MWD synthétiques avec vides</button>.</p>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openProjectFile(f); e.target.value = '' }} />
         <Card>
           <CardHeader><CardTitle className="text-base">La démarche en 4 étapes</CardTitle><CardDescription>Le menu de gauche suit le même ordre.</CardDescription></CardHeader>

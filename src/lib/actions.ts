@@ -34,6 +34,26 @@ export async function loadDemo() {
   }
 }
 
+/** Jeu d'essai : 5 forages MWD synthétiques avec vides francs, vide bridé, terrain décomprimé et bourrage (voir core/demoCavites.ts) */
+export async function loadDemoCavites() {
+  if (hasWork() && !(await confirm('Charger l’exemple « forages avec cavités » ?', '5 forages synthétiques pour tester la détection de vides. Le projet courant sera remplacé.', { action: 'Charger', danger: true }))) return
+  try {
+    const [{ buildCavitesDemo }, { syncMeasures }] = await Promise.all([import('@/core/demoCavites'), import('@/store/raw')])
+    const r = await fetch(import.meta.env.BASE_URL + 'demo-project.json')
+    const p = normalizeProject(buildCavitesDemo(await r.json()))
+    if (!p) throw new Error('format')
+    const st = useProject.getState()
+    st.load(p)
+    syncMeasures('demo-cavites') // mesures des sondages recalculées depuis les essais bruts retenus
+    useProject.setState({ exportedRev: useProject.getState().rev, past: [] })
+    useUI.getState().set({ groupFilter: '' })
+    toast.success('Exemple chargé : 5 forages MWD avec cavités', { description: 'Ouvrez « Essais bruts » pour voir les vides détectés.' })
+    useUI.getState().setPage('bruts')
+  } catch {
+    toast.error('Impossible de charger l’exemple')
+  }
+}
+
 export async function openProjectFile(file: File) {
   try {
     const p = normalizeProject(JSON.parse(await readText(file)))
