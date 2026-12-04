@@ -2210,7 +2210,7 @@ function coupeSvg(sd, opt){
 function coupeList(C){ return S.proj.sondages.filter(q => C.pick && C.pick[q.id]); }
 function coupeBuild(C, edit){
   let html = '', pages = 0, n = 0;
-  coupeList(C).forEach((sd, i) => { const r = coupeSvg(sd, Object.assign({}, C, { pre:'s' + i + '_', edit:!!edit })); html += r.html; pages += r.pages; n++; });
+  coupeList(C).forEach((sd, i) => { const r = coupeSvg(sd, Object.assign({}, C, { pre:'s' + i + '_', edit:!!edit, scale: (C.scales && C.scales[sd.id]) || C.scale })); html += r.html; pages += r.pages; n++; });
   return { html, pages, n };
 }
 function coupeUnion(C){ const m = {}, l = coupeList(C), act = sdOf(C.sd); (act && !l.includes(act) ? l.concat([act]) : l).forEach(sd => coupeTracks(sd, C.all, C.offE).forEach(t => { if (!m[t.id]) m[t.id] = t; })); return Object.values(m); }

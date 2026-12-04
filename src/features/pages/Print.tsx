@@ -28,7 +28,8 @@ export function PrintPage() {
   const project = useProject((s) => s.project)
   const ui = useUI()
   const C: CoupeCfg = { ...CP_INIT, ...ui.cp }
-  const setC = (patch: Partial<CoupeCfg>) => ui.set({ cp: { ...C, ...patch } })
+  // un réglage manuel d'échelle, de profondeur ou de format annule l'ajustement par coupe
+  const setC = (patch: Partial<CoupeCfg>) => ui.set({ cp: { ...C, ...patch, ...(('scale' in patch || 'zmin' in patch || 'zmax' in patch || 'orient' in patch) && !('scales' in patch) ? { scales: undefined } : {}) } })
   const sds = project.sondages
   const logo = ui.printLogo
   const wrapRef = React.useRef<HTMLDivElement>(null)
@@ -82,12 +83,22 @@ export function PrintPage() {
     // le nombre de pages décroît quand l'échelle augmente : recherche dichotomique (5 constructions au lieu de 21)
     const sc = [10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 2000]
     const base = JSON.parse(JSON.stringify(cfg))
-    const fits = (s: number) => { try { useEngineFor(project); return A().coupeBuild({ ...base, scale: s }, false).pages <= nPick } catch { return false } }
-    let lo = 0, hi = sc.length - 1, best = -1
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (fits(sc[mid])) { best = mid; hi = mid - 1 } else lo = mid + 1; await tick() }
+    const scales: Record<string, number> = {}
+    let fail = 0
+    useEngineFor(project)
+    for (const id of Object.keys(pick)) {
+      // le nombre de pages décroît quand l'échelle augmente : recherche dichotomique de la plus grande échelle (1/x le plus petit) qui tient
+      const fits = (s: number) => { try { return A().coupeBuild({ ...base, pick: { [id]: true }, scales: undefined, scale: s }, false).pages <= 1 } catch { return false } }
+      let lo = 0, hi = sc.length - 1, best = -1
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (fits(sc[mid])) { best = mid; hi = mid - 1 } else lo = mid + 1 }
+      if (best < 0) fail++; else scales[id] = sc[best]
+      await tick()
+    }
     setFitting(false)
-    if (best < 0) { toast.error('Impossible de tenir sur une page'); return }
-    setC({ scale: sc[best] }); toast.success(`Échelle 1/${sc[best]} : une page par coupe`)
+    if (!Object.keys(scales).length) { toast.error('Impossible de tenir sur une page'); return }
+    ui.set({ cp: { ...C, scales, scale: Math.max(...Object.values(scales)) } })
+    const v = [...new Set(Object.values(scales))].sort((a, b) => a - b)
+    toast.success(`Une page par coupe : échelle 1/${v.join(', 1/')} selon la profondeur`, { description: fail ? `${fail} coupe(s) ne tiennent pas sur une page.` : undefined })
   }
   const exportSvg = () => {
     const nodes = Array.from(document.querySelectorAll('#print-area .cpage svg')) as SVGSVGElement[]
@@ -169,7 +180,7 @@ export function PrintPage() {
             {section('print', '1 · Coupes à imprimer', <>
               <div className="flex gap-1.5"><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, true])) })}>Tout cocher</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: {} })}>Aucun</Button><Button size="xs" variant="outline" onClick={() => setC({ pick: Object.fromEntries(sds.map((s) => [s.id, !pick[s.id]])) })}>Inverser</Button></div>
               <div className="max-h-56 space-y-0.5 overflow-y-auto scroll-thin">
-                {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{nTracks[s.id] ?? ''} pistes</span></div>)}
+                {sds.map((s) => <div key={s.id} className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 text-sm', s.id === act.id && 'bg-primary/10')}><Checkbox checked={!!pick[s.id]} onCheckedChange={(c) => setC({ pick: { ...pick, [s.id]: !!c } })} /><button className="flex-1 text-left hover:underline" onClick={() => setC({ sd: s.id })} title="Régler cette coupe (en-tête, essais)">{s.name}</button><span className="text-xs text-muted-foreground">{C.scales?.[s.id] ? `1/${C.scales[s.id]} · ` : ''}{nTracks[s.id] ?? ''} pistes</span></div>)}
               </div>
               <p className="text-xs text-muted-foreground">Coupes imprimées : <b>{nPick}</b> sur {sds.length} · {built?.pages ?? 0} page(s). Cliquer un nom pour régler son en-tête.</p>
               <Button variant="outline" className="w-full" onClick={() => window.print()}><Printer /> Imprimer / PDF ({nPick} coupe{nPick > 1 ? 's' : ''})</Button>

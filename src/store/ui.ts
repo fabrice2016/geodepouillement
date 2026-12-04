@@ -10,6 +10,8 @@ export interface CoupeCfg {
   sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
   g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; fig?: string }>; pick: Record<string, boolean>
   zmin: number | null; zmax: number | null; model: string; hide: boolean; open: Record<string, boolean>; zoom: number; edit: string | null
+  /** échelle ajustée par coupe (« Ajuster sur une page ») : prioritaire sur `scale` */
+  scales?: Record<string, number>
 }
 export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: {}, zmin: null, zmax: null, model: '', hide: false, open: { print: true, scale: true, trk: true }, zoom: 1, edit: null }
 export interface IsoCfg {
