@@ -273,25 +273,28 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
 }
 
 /* ---------- profil pressiométrique du sondage ---------- */
-export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt'; bare?: boolean }) {
+export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt' | 'hyd'; bare?: boolean }) {
   const project = useProject((s) => s.project)
   const setPage = useUI((s) => s.setPage)
   const { line: ln } = useInk()
   const sd = project.sondages.find((s) => s.id === sdId)
-  const spt = kind === 'spt'
+  const spt = kind === 'spt', hyd = kind === 'hyd'
   const seuils = useUI((st) => st.seuils)
   const [seuilOpen, setSeuilOpen] = React.useState(false)
-  const L = depOf(project).essais.filter((x) => x.sd === sdId && x.key === kind).map((x) => { const R = computeEssai(project, x); if (spt && ok(R.out.N)) { const n60 = engine.n60Of(x, R.out.N); R.out = { ...R.out, N60: ok(n60) ? n60 : R.out.N } } return { e: x, R } }).filter((o) => (spt ? ok(o.R.out.N) : ok(o.R.out.EM) || ok(o.R.out.Pl)))
-  const K1 = spt ? 'N' : 'EM', K2 = spt ? 'N60' : 'Pl', F2 = spt ? 1 : 10
+  const key = hyd ? 'w' : kind
+  const L = depOf(project).essais.filter((x) => x.sd === sdId && x.key === key).map((x) => { const R = computeEssai(project, x); if (spt && ok(R.out.N)) { const n60 = engine.n60Of(x, R.out.N); R.out = { ...R.out, N60: ok(n60) ? n60 : R.out.N } } return { e: x, R } }).filter((o) => (spt ? ok(o.R.out.N) : hyd ? ok(o.R.out.w) : ok(o.R.out.EM) || ok(o.R.out.Pl)))
+  // profil hydrique : limites d'Atterberg du même sondage (wL, wP) pour situer la teneur en eau naturelle
+  const AT = hyd ? depOf(project).essais.filter((x) => x.sd === sdId && x.key === 'atterberg' && x.statut !== 'ecarte').map((x) => ({ e: x, R: computeEssai(project, x) })).filter((o) => ok(o.R.out.wL) || ok(o.R.out.wP)) : []
+  const K1 = spt ? 'N' : hyd ? 'w' : 'EM', K2 = spt ? 'N60' : hyd ? '' : 'Pl', F2 = spt ? 1 : 10
   if (!sd || !L.length) return null
-  const W = spt ? 330 : 430, H = 340, ml = 34, mr = spt ? 12 : 104, mt = 26, mb = 24
-  const zs = L.map((o) => o.e.z)
+  const W = spt ? 330 : hyd ? 360 : 430, H = 420, ml = 34, mr = spt || hyd ? 12 : 104, mt = 26, mb = 24
+  const zs = L.concat(AT).map((o) => o.e.z)
   const z0 = Math.max(0, Math.floor(Math.min(...zs) - 1)), z1 = Math.ceil(Math.max(Math.max(...zs) + 1, ...sd.strata.map((q) => q.base)))
-  const vm = Math.max(1, ...L.map((o) => Math.max((o.R.out[K1] as number) || 0, ((o.R.out[K2] as number) || 0) * F2)))
+  const vm = Math.max(1, ...L.map((o) => Math.max((o.R.out[K1] as number) || 0, ((o.R.out[K2] as number) || 0) * F2)), ...AT.map((o) => Math.max((o.R.out.wL as number) || 0, (o.R.out.wP as number) || 0)))
   const xm = (() => { const m = vm * 1.05, p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p })()
   const X = (v: number) => ml + (v / xm) * (W - ml - mr), Y = (z: number) => mt + ((z - z0) / (z1 - z0)) * (H - mt - mb)
-  const line = (key: string, f: number, col: string, dash?: string) => {
-    const P = L.filter((o) => ok(o.R.out[key])).map((o) => ({ x: X((o.R.out[key] as number) * f), y: Y(o.e.z), o })).sort((a, b) => a.y - b.y)
+  const line = (key: string, f: number, col: string, dash?: string, src = L) => {
+    const P = src.filter((o) => ok(o.R.out[key])).map((o) => ({ x: X((o.R.out[key] as number) * f), y: Y(o.e.z), o })).sort((a, b) => a.y - b.y)
     return (
       <g key={key}>
         {P.length > 1 && <polyline fill="none" stroke={col} strokeWidth={1.8} strokeDasharray={dash} points={P.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />}
@@ -303,13 +306,17 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   return (
     <Wrap>
       <div>
-        <p className="mb-1 text-xs text-muted-foreground">{spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai</p>
+        <p className="mb-1 text-xs text-muted-foreground">{hyd ? 'Teneur en eau naturelle et limites d’Atterberg (wL, wP) selon la profondeur' : spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai</p>
         <svg viewBox={`0 0 ${W} ${H}`} className={cn('h-auto w-full', bare ? '' : spt ? 'max-w-[420px]' : 'max-w-[560px]')} role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
           {sd.strata.map((s) => { if (s.base <= z0 || s.top >= z1) return null; const l = project.layers.find((x) => x.id === s.layerId); const ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)); return <g key={s.id}><rect x={ml} y={ya} width={W - ml - mr} height={yb - ya} fill={l?.color ?? '#ddd'} opacity={0.2} />{yb - ya > 16 && <text x={ml + 5} y={ya + 12} fill="hsl(var(--muted-foreground))">{l?.name}</text>}</g> })}
-          {Array.from({ length: Math.floor((z1 - Math.ceil(z0 / 2) * 2) / 2) + 1 }, (_, i) => Math.ceil(z0 / 2) * 2 + i * 2).map((z) => <g key={z}><line x1={ml} x2={W - mr} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ml - 4} y={Y(z) + 3.5} textAnchor="end" fill="hsl(var(--muted-foreground))">{z}</text></g>)}
-          {[0, 0.5, 1].map((t) => <g key={t}><line x1={X(t * xm)} x2={X(t * xm)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(t * xm)} y={H - mb + 13} textAnchor="middle" fill="hsl(var(--muted-foreground))">{fmtNum(t * xm, 0)}</text></g>)}
+          {(() => {
+            // graduations denses : repère majeur tous les 1 m (≤ 20 m), 2 m (≤ 40 m) ou 5 m, trait mineur à mi-pas
+            const maj = z1 - z0 <= 20 ? 1 : z1 - z0 <= 40 ? 2 : 5, mn = maj / 2, N = Math.floor((z1 - z0) / mn + 1e-9)
+            return Array.from({ length: N + 1 }, (_, i) => z0 + i * mn).map((z) => { const M = Math.abs(z / maj - Math.round(z / maj)) < 1e-9; return <g key={z}><line x1={M ? ml - 3 : ml - 1.5} x2={W - mr} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" strokeWidth={M ? 1 : 0.5} opacity={M ? 1 : 0.6} />{M && <text x={ml - 5} y={Y(z) + 3.5} textAnchor="end" fill="hsl(var(--muted-foreground))">{z}</text>}</g> })
+          })()}
+          {Array.from({ length: 11 }, (_, i) => i).map((i) => { const M = i % 2 === 0; return <g key={i}><line x1={X((i / 10) * xm)} x2={X((i / 10) * xm)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" strokeWidth={M ? 1 : 0.5} opacity={M ? 1 : 0.6} />{M && <text x={X((i / 10) * xm)} y={H - mb + 13} textAnchor="middle" fill="hsl(var(--muted-foreground))">{fmtNum((i / 10) * xm, xm < 5 ? 1 : 0)}</text>}</g> })}
           {ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1 && <line x1={ml} x2={W - mr} y1={Y(sd.nappe)} y2={Y(sd.nappe)} stroke={PAL.c3} strokeDasharray="6 4" />}
-          {!spt && (() => {
+          {!spt && !hyd && (() => {
             const g = seuilGet(seuils, 'pressio')
             const vf = (o: { e: Essai; R: RawResult }): number | null => { const q = o.R.out as Record<string, number>; return g.p === 'Pn' ? (ok(q.Pl) && ok(q.p0) ? q.Pl - q.p0 : null) : ok(q[g.p]) ? q[g.p] : null }
             const Q = L.filter((o) => ok(vf(o))).sort((a, b) => a.e.z - b.e.z)
@@ -329,10 +336,10 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
               </g>
             )
           })()}
-          {line(K1, 1, ln('#D96B27'))}{line(K2, F2, ln('#2563eb'), '2 3')}
+          {line(K1, 1, ln(hyd ? '#0e7490' : '#D96B27'))}{!hyd && line(K2, F2, ln('#2563eb'), '2 3')}{hyd && line('wL', 1, ln('#b45309'), '5 3', AT)}{hyd && line('wP', 1, ln('#15803d'), '5 3', AT)}
         </svg>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#D96B27') }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#2563eb') }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span>{!spt && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
-        {!spt && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">{hyd ? <><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#0e7490') }} />w naturelle (%)</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#b45309') }} />wL (%)</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#15803d') }} />wP (%)</span></> : <><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#D96B27') }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#2563eb') }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span></>}{!spt && !hyd && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
+        {!spt && !hyd && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}
       </div>
     </Wrap>
   )

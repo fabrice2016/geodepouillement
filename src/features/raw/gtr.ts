@@ -1,6 +1,7 @@
 import { computeEssai, depOf, engine, type Essai } from '@/core/raw/api'
 import { ok } from '@/core/geocore'
 import type { Project } from '@/core/types'
+import { voisin } from './liaison'
 
 /* Classification GTR 2024 (guide des terrassements routiers, fascicule 2, annexe 1) — règles reprises de l'application d'origine */
 export const GTR_NOM: Record<string, string> = {
@@ -24,12 +25,12 @@ export function gtrClass(p63: number | null, p2m: number | null, dmax: number | 
     if (hasIp && ip! > 12) return { cls: ip! <= 22 ? 'F2' : ip! <= 40 ? 'F3' : ip! <= 55 ? 'F4' : 'F4+', by: 'IP' }
     if (hasV) return { cls: vbs! <= 2.5 ? 'F1' : vbs! <= 6 ? 'F2' : vbs! <= 8 ? 'F3' : 'F4', by: 'VBS' }
     if (hasIp) return { cls: 'F1', by: 'IP' }
-    return { cls: 'F', miss: ['VBS ou IP (Atterberg à ±1,5 m)'] }
+    return { cls: 'F', miss: ['VBS ou IP (Atterberg à ±1,5 m ou dans la même couche)'] }
   }
   if (p63 > 15) {
     if (hasV) return { cls: vbs! <= 1.5 ? 'I1' : 'I2', by: 'VBS' }
     if (hasIp) return { cls: ip! <= 12 ? 'I1' : 'I2', by: 'IP' }
-    return { cls: 'I', miss: ['VBS ou IP (Atterberg à ±1,5 m)'] }
+    return { cls: 'I', miss: ['VBS ou IP (Atterberg à ±1,5 m ou dans la même couche)'] }
   }
   if (!ok(p2m)) return { cls: 'S · G', miss: ['passant à 2 mm'] }
   if (!ok(cu)) return { cls: 'S · G', miss: ['Cu (la courbe doit atteindre 10 %)'] }
@@ -100,14 +101,10 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
   for (const r of rows) if (r.pas >= 95) { dmax = r.d; break }
   const D10 = dAt(10), D60 = dAt(60)
   const cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
-  let at: { ip: number; wL: number; dz: number; z: number } | null = null, wn: { w: number; dz: number; z: number } | null = null
-  depOf(project).essais.filter((x) => x.sd === e.sd).forEach((x) => {
-    const dz = Math.abs(x.z - e.z)
-    if (dz > 1.5) return
-    const o = computeEssai(project, x).out
-    if (x.key === 'atterberg' && ok(o.IP) && (!at || dz < at.dz)) at = { ip: o.IP as number, wL: o.wL as number, dz, z: x.z }
-    if (x.key === 'w' && ok(o.w) && (!wn || dz < wn.dz)) wn = { w: o.w as number, dz, z: x.z }
-  })
+  // Atterberg et teneur en eau naturelle d'un essai voisin du sondage : ±1,5 m, sinon même couche
+  const va = voisin(project, e, 'atterberg', ['IP']), vw = voisin(project, e, 'w', ['w'])
+  const at = va ? { ip: va.out.IP as number, wL: va.out.wL as number, dz: va.dz, z: va.e.z } : null
+  const wn = vw ? { w: vw.out.w as number, dz: vw.dz, z: vw.e.z } : null
   const A = at as { ip: number; wL: number; dz: number; z: number } | null, Wn = wn as { w: number; dz: number; z: number } | null
   const vbs = ok(e.par.vbs) ? (e.par.vbs as number) : null
   const K = gtrClass(p63, p2m, dmax, A ? A.ip : null, vbs, cu)

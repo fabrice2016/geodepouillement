@@ -11,6 +11,8 @@ import { GtrCard } from './GtrCard'
 import { RowsProfile } from './charts'
 import { SpecChart, type Spec } from './SpecChart'
 import { LabViz } from './LabViz'
+import { LiensCard } from './LiensCard'
+import { LAB_LIES } from './liaison'
 import { StrataCard, VProfile } from './VProfile'
 import { CbrViz, ProctorViz, ScissoViz } from './LabExtra'
 import { LAB_REP } from '@/core/raw/api'
@@ -45,6 +47,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
         {C.brut && <TabsTrigger value="releves">Relevés bruts ({e.brut.length})</TabsTrigger>}
         {e.key === 'forage' && <TabsTrigger value="etal">Calage & étalonnage</TabsTrigger>}
         {e.key === 'spt' && <TabsTrigger value="profil">Profil du sondage</TabsTrigger>}
+        {e.key === 'w' && <TabsTrigger value="hyd">Profil hydrique</TabsTrigger>}
         {e.key === 'granulo' && <TabsTrigger value="gtr">Classification GTR</TabsTrigger>}
         {isV && sd && <TabsTrigger value="couches">Couches</TabsTrigger>}
         <TabsTrigger value="controles">Contrôles{flagN ? <span className="ml-1.5 rounded bg-warning/15 px-1.5 text-[11px] font-medium text-warning">{flagN}</span> : null}</TabsTrigger>
@@ -64,6 +67,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
         </div>
 
         {['w', 'granulo', 'atterberg', 'oedo', 'triax', 'boite', 'spt'].includes(e.key) && <LabViz e={e} />}
+        {LAB_LIES.includes(e.key) && <LiensCard e={e} />}
         {e.key === 'cbr' && <CbrViz e={e} R={R} />}
         {e.key === 'proctor' && <ProctorViz e={e} R={R} />}
         {e.key === 'scisso' ? <ScissoViz e={e} R={R} /> : isV ? <Card className="p-3"><VProfile e={e} R={R} /></Card>
@@ -83,6 +87,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
       {C.brut && <TabsContent value="releves" className="mt-0"><Card><CardContent className="p-4"><Releves e={e} /></CardContent></Card></TabsContent>}
       {e.key === 'forage' && <TabsContent value="etal" className="mt-0"><Card className="p-3"><VProfile e={e} R={R} panel="etal" /></Card></TabsContent>}
       {e.key === 'spt' && <TabsContent value="profil" className="mt-0"><ProfilCard e={e} sdId={e.sd} kind="spt" /></TabsContent>}
+      {e.key === 'w' && <TabsContent value="hyd" className="mt-0"><ProfilCard e={e} sdId={e.sd} kind="hyd" /></TabsContent>}
       {e.key === 'granulo' && <TabsContent value="gtr" className="mt-0"><GtrCard id={e.id} /></TabsContent>}
       {isV && sd && <TabsContent value="couches" className="mt-0 max-w-xl"><StrataCard sd={sd} open /></TabsContent>}
       <TabsContent value="controles" className="mt-0 space-y-2">
