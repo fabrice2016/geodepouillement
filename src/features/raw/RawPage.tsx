@@ -1,16 +1,12 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { AlertTriangle, ChevronRight, MoreHorizontal, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2, CheckCheck } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ChevronRight, MoreHorizontal, Layers, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, CheckCircle2, CheckCheck } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -23,9 +19,7 @@ import { rawActions } from '@/store/raw'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
-import { RowsProfile, XYChart } from './charts'
 import { RawCoupe } from './RawCoupe'
-import { GtrCard } from './GtrCard'
 import { PressioBody } from './PressioBody'
 import { GenericBody } from './GenericBody'
 import { OverrideBar, OverridePopover } from './Override'
@@ -188,8 +182,6 @@ function EssaiView({ id }: { id: string }) {
   const C = CAT[e.key]
   const R = computeEssai(project, e)
   const sd = project.sondages.find((s) => s.id === e.sd)
-  const [tab, setTab] = React.useState('resultats')
-  const hasBrut = !!C.brut
   // le sondage de l'essai devient le sondage actif (barre d'état, coupe, mesures)
   React.useEffect(() => { if (e && useProject.getState().project.activeId !== e.sd) useProject.getState().setActive(e.sd) }, [e?.sd]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -226,80 +218,6 @@ function EssaiView({ id }: { id: string }) {
       {e.key === 'pressio' ? <PressioBody e={e} R={R} /> : <GenericBody e={e} R={R} />}
     </div>
   )
-}
-
-/* ---------------------------------------------------------------- résultats */
-function Results({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
-  const C = CAT[e.key]
-  const kpis = R.kpis && R.kpis.length ? R.kpis.map((k) => ({ l: k.l, v: k.v, u: k.u })) : C.sorties.map((s) => ({ l: s.l, v: typeof R.out?.[s.k] === 'number' ? fmtNum(R.out[s.k], s.d) : '–', u: s.u }))
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {kpis.map((k) => <div key={k.l} className="rounded-xl border bg-card p-3"><div className="text-xs text-muted-foreground">{k.l}</div><div className="mt-1 text-xl font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}
-      </div>
-      {R.chips && R.chips.length > 0 && <div className="flex flex-wrap gap-2">{R.chips.map(([a, b]) => <Badge key={a} variant="outline" className="gap-1.5 font-normal">{a} <b>{b}</b></Badge>)}</div>}
-      {R.flags.length > 0 ? (
-        <div className="space-y-2">{R.flags.map((f, i) => (
-          <div key={i} className={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm', f.l === 'err' ? 'border-destructive/40 bg-destructive/5' : f.l === 'warn' ? 'border-warning/40 bg-warning/5' : 'bg-muted/40')}>
-            {f.l === 'err' ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" /> : f.l === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}<span>{f.t}</span></div>))}</div>
-      ) : (e.brut.length > 0 || !C.brut) && <div className="flex items-center gap-2 text-sm text-success"><CheckCircle2 className="h-4 w-4" /> Aucune alerte de contrôle.</div>}
-      <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Courbe</CardTitle></CardHeader><CardContent><Curve e={e} R={R} /></CardContent></Card>
-      {e.key === 'granulo' && <GtrCard id={e.id} />}
-      <Collapsible><CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="text-muted-foreground"><Info /> Hypothèses et points à vérifier ({C.verifier.length})</Button></CollapsibleTrigger>
-        <CollapsibleContent><ul className="mt-2 list-disc space-y-1.5 pl-6 text-xs text-muted-foreground">{C.verifier.map((v, i) => <li key={i}>{v}</li>)}</ul></CollapsibleContent></Collapsible>
-    </div>
-  )
-}
-
-/** Déplace une borne pseudo-élastique (p1 = i1, p2 = i2) sur le point de mesure le plus proche ; passe en mode manuel */
-function moveBorne(e: Essai, pts: any[], which: 'i1' | 'i2', x: number, r1: number, r2: number) {
-  let best = 0, bd = Infinity
-  pts.forEach((p, i) => { const d = Math.abs(p.P - x); if (d < bd) { bd = d; best = i } })
-  const cur1 = r1 ?? 0, cur2 = r2 ?? pts.length - 1
-  const i1 = which === 'i1' ? Math.min(best, cur2 - 1) : cur1
-  const i2 = which === 'i2' ? Math.max(best, cur1 + 1) : cur2
-  if (i1 === cur1 && i2 === cur2) return
-  rawActions.patch(e.id, (d) => { d.bornes.auto = false; d.bornes.i1 = Math.max(0, i1); d.bornes.i2 = Math.min(pts.length - 1, i2) })
-}
-
-function Curve({ e, R }: { e: Essai; R: ReturnType<typeof computeEssai> }) {
-  const C = CAT[e.key]
-  if (e.key === 'pressio' && R.pts?.length) {
-    const pts = R.pts.filter((p: any) => typeof p.P === 'number' && typeof p.V === 'number')
-    const hi = Array.from({ length: Math.max(0, (R.i2 ?? -1) - (R.i1 ?? 0) + 1) }, (_, i) => (R.i1 ?? 0) + i)
-    const v: any[] = []
-    if (typeof R.Pf === 'number') v.push({ x: R.Pf, label: `pf ${fmtNum(R.Pf)}`, color: '#16a34a' })
-    if (typeof R.out?.Pl === 'number') v.push({ x: R.out.Pl, label: `pl ${fmtNum(R.out.Pl)}`, color: '#dc2626' })
-    if (typeof R.p0 === 'number') v.push({ x: R.p0, label: `p0 ${fmtNum(R.p0, 3)}`, color: '#9333ea' })
-    return (
-      <div className="grid gap-4 md:grid-cols-2">
-        <div><div className="mb-1 text-xs text-muted-foreground">Courbe pressiométrique corrigée : V à 60 s · points pseudo-élastiques en plein</div>
-          <XYChart xLabel="p corrigée (MPa)" yLabel="V (cm³)" series={[{ pts: pts.map((p: any) => ({ x: p.P, y: p.V })), color: '#2563eb', hi }]} vlines={v}
-            handles={[
-              { x: R.p1 ?? pts[R.i1 ?? 0]?.P, label: 'p1', color: '#0891b2', onDrag: (x: number) => moveBorne(e, pts, 'i1', x, R.i1, R.i2) },
-              { x: R.p2 ?? pts[R.i2 ?? 0]?.P, label: 'p2', color: '#c026d3', onDrag: (x: number) => moveBorne(e, pts, 'i2', x, R.i1, R.i2) },
-            ].filter((h) => typeof h.x === 'number')} />
-          <p className="mt-1 text-xs text-muted-foreground">Glissez <b className="text-cyan-600">p1</b> et <b className="text-fuchsia-600">p2</b> : ils se calent sur les points de mesure et EM, pf, pl sont recalculés (mode manuel).</p></div>
-        <div><div className="mb-1 text-xs text-muted-foreground">Courbe de fluage : V60 − V30</div>
-          <XYChart xLabel="p corrigée (MPa)" yLabel="Δ V (cm³)" series={[{ pts: pts.filter((p: any) => typeof p.C === 'number').map((p: any) => ({ x: p.P, y: p.C })), color: '#ea580c' }]} vlines={typeof R.Pf === 'number' ? [{ x: R.Pf, label: 'pf', color: '#16a34a' }] : []} /></div>
-      </div>
-    )
-  }
-  const rows = R.rows ?? []
-  if (C.profile || (rows.length && typeof rows[0].z === 'number' && rows.length > 6)) {
-    const cols = Object.keys(rows[0] ?? {}).filter((k) => k !== 'z' && rows.some((r) => typeof r[k] === 'number')).slice(0, 5)
-    const lab = (k: string) => { const s = C.sorties.find((x) => x.k === k); const c = C.brut?.cols.find((x) => x.k === k); return { l: s?.l ?? c?.l ?? k, u: s?.u ?? c?.u } }
-    return <RowsProfile rows={rows} cols={cols.map((k, i) => ({ k, ...lab(k), color: PCOL[i % 5] }))} />
-  }
-  if (e.key === 'granulo') return <XYChart xLabel="diamètre (mm)" yLabel="% passant" logX series={[{ pts: e.brut.filter((r) => typeof r.d === 'number' && typeof r.pas === 'number').sort((a, b) => a.d! - b.d!).map((r) => ({ x: r.d!, y: r.pas! })), color: '#2563eb' }]} />
-  if (e.key === 'oedo') return <XYChart xLabel="σ’v (kPa)" yLabel="indice des vides e" logX series={[{ pts: e.brut.filter((r) => typeof r.sig === 'number' && typeof r.e === 'number').map((r) => ({ x: r.sig!, y: r.e! })), color: '#2563eb' }]} />
-  if (e.key === 'atterberg') return <XYChart xLabel="pénétration (mm)" yLabel="teneur en eau (%)" series={[{ pts: e.brut.filter((r) => typeof r.pen === 'number' && typeof r.w === 'number').map((r) => ({ x: r.pen!, y: r.w! })), color: '#2563eb' }]} vlines={[{ x: e.par.penL ?? 20, label: `lecture ${e.par.penL ?? 20} mm`, color: '#dc2626' }]} hlines={typeof R.out?.wL === 'number' ? [{ y: R.out.wL, label: `wL ${fmtNum(R.out.wL, 1)}`, color: '#dc2626' }] : []} />
-  const bc = C.brut?.cols ?? []
-  if (bc.length >= 2 && e.brut.length > 1) {
-    const [a, b] = bc
-    return <XYChart xLabel={`${a.l} ${a.u}`} yLabel={`${b.l} ${b.u}`} series={[{ pts: e.brut.filter((r) => typeof r[a.k] === 'number' && typeof r[b.k] === 'number').map((r) => ({ x: r[a.k]!, y: r[b.k]! })), color: '#2563eb' }]} />
-  }
-  return <p className="py-6 text-center text-sm text-muted-foreground">Pas de courbe pour cet essai : les résultats sont dans les indicateurs ci-dessus.</p>
 }
 
 /* ---------------------------------------------------------------- relevés */
@@ -361,52 +279,5 @@ export function ChampInput({ e, c, scope }: { e: Essai; c: import('@/core/raw/ap
         <NumInput className="h-9 border-input text-left" value={typeof val === 'number' ? val : parseNum(String(val ?? ''))} decimals={4} placeholder="—" onCommit={(v) => set(v)} />
       )}
     </Field>
-  )
-}
-
-function Params({ e }: { e: Essai }) {
-  const { project } = useVisible()
-  const C = CAT[e.key]
-  const sondes = depOf(project).sondes
-  const isP = e.key === 'pressio'
-  const champs = C.champs.filter((c) => condOk(e, c.si))
-  const calibChamps = C.calib.champs.filter((c) => condOk(e, c.si as any) && (!c.si || Object.entries(c.si).every(([k, v]) => String(e.par?.[k]) === String(v))))
-  return (
-    <div className="space-y-5">
-      <Card><CardHeader className="pb-3"><CardTitle className="text-sm">Réglages de l’essai</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">{champs.map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}{!champs.length && <p className="text-sm text-muted-foreground">Aucun réglage.</p>}</CardContent></Card>
-
-      {isP && (
-        <Card><CardHeader className="pb-3"><CardTitle className="text-sm">Pression initiale et bornes</CardTitle></CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field label="p0 (contrainte horizontale au repos)" hint="Calculé = K0·σ’v0 + u0 d’après le sondage, ou saisi.">
-              <Select value={e.p0?.mode ?? 'calc'} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.p0.mode = v as any })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="calc">Calculé d’après le sondage</SelectItem><SelectItem value="saisi">Saisi</SelectItem></SelectContent></Select>
-            </Field>
-            {e.p0?.mode === 'saisi' && <Field label="p0 saisi (MPa)"><NumInput className="h-9 border-input text-left" value={e.p0.val} decimals={4} onCommit={(v) => rawActions.patch(e.id, (d) => { d.p0.val = v })} /></Field>}
-            <label className="flex items-center gap-2.5 text-sm sm:col-span-2"><Switch checked={e.bornes?.auto !== false} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes.auto = v })} /> Bornes pseudo-élastiques automatiques (ISO 22476‑4, D.5)</label>
-            {e.bornes?.auto === false && <>
-              <Field label="Premier point pseudo-élastique (n°)"><NumInput className="h-9 border-input text-left" value={(e.bornes.i1 ?? 0) + 1} decimals={0} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.bornes.i1 = Math.max(0, v - 1) })} /></Field>
-              <Field label="Dernier point pseudo-élastique (n°)"><NumInput className="h-9 border-input text-left" value={(e.bornes.i2 ?? 0) + 1} decimals={0} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.bornes.i2 = Math.max(0, v - 1) })} /></Field></>}
-            <Field label="Pression de fluage pf imposée (MPa)" hint="Vide = intersection des droites de fluage."><NumInput className="h-9 border-input text-left" value={e.bornes?.pf ?? null} decimals={4} placeholder="auto" onCommit={(v) => rawActions.patch(e.id, (d) => { d.bornes.pf = v })} /></Field>
-          </CardContent></Card>
-      )}
-
-      {!C.gen && (
-        <Card><CardHeader className="pb-3"><CardTitle className="text-sm">Sonde et étalonnage</CardTitle></CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field label="Sonde" hint="L’étalonnage de la sonde prime sur la saisie directe. Les sondes se créent et s’étalonnent dans la page Sondes.">
-              <Select value={e.sonde ?? '__none'} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.sonde = v === '__none' ? null : v })}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="__none">(saisie directe)</SelectItem>{sondes.map((s) => <SelectItem key={s.id} value={s.id}>{s.nom ?? s.name}</SelectItem>)}</SelectContent></Select>
-            </Field>
-            {!e.sonde && calibChamps.map((c) => <ChampInput key={c.k} e={e} c={c} scope="calib" />)}
-            {!e.sonde && C.calib.tables.map((t) => (
-              <Field key={t.k} label={t.l} hint={t.help} className="sm:col-span-2">
-                <Textarea rows={4} className="font-mono text-xs" defaultValue={(e.calib[t.k] ?? []).map((r: number[]) => r.join(';')).join('\n')}
-                  onBlur={(ev) => { const v = ev.target.value.split(/\r?\n/).map((l) => splitCells(l).map(parseNum)).filter((r) => r.length >= 2 && r[0] !== null && r[1] !== null); rawActions.patch(e.id, (d) => { (d.calib as any)[t.k] = v }) }} />
-              </Field>))}
-          </CardContent></Card>
-      )}
-      <div className="hidden"><Wrench /></div>
-    </div>
   )
 }

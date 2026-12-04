@@ -24,7 +24,7 @@ const ROW_H = 36
 const COLORS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04']
 
 export function MesuresPage() {
-  const { project, active, list } = useVisible()
+  const { active, list } = useVisible()
   const [invOpen, setInvOpen] = React.useState(false)
   const { mesuresTest, set, setPage } = useUI(useShallow((s) => ({ mesuresTest: s.mesuresTest, set: s.set, setPage: s.setPage })))
   const [q, setQ] = React.useState('')

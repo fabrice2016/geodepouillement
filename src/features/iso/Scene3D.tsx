@@ -117,7 +117,6 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     const rad = Math.max(0.8, extent / 28)
     const col = (v: number) => { const [r, g, b] = range ? colorOf(v, range.lo, range.hi, log, bands, n) : ramp(0); return new THREE.Color(`rgb(${r},${g},${b})`) }
     const dispose: { dispose: () => void }[] = []
-    const add = <T extends THREE.Object3D>(o: T, parent: THREE.Object3D = scene) => { parent.add(o); return o }
     const grid = new THREE.GridHelper(extent * 3, 12, 0x888888, 0xcccccc); grid.position.y = 0.01
     ;(grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; scene.add(grid)
     const labelEls: { el: HTMLDivElement; v: THREE.Vector3 }[] = []

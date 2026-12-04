@@ -183,7 +183,7 @@ export const defaultDevForm = (M: DevModel): DevForm => {
 
 /* ---------- plan d'import : recalculé à chaque modification du formulaire, et rejoué tel quel à l'import ---------- */
 export function buildDevPlan(M: DevModel, F: DevForm, ctx: ImportCtx): any[] {
-  const { G, lims, calS, csvG, gl, vlOf } = M
+  const { G, lims, calS, csvG } = M
   const cr = !!F.cr, maxJ = +F.cj > 0 ? +F.cj : CAL_JOURS_DEF, out: any[] = []
   const devRows = (t: any) => t.rows.map((q: any) => ({ p: q.pr, v15: q.v15, v30: q.v30, v60: q.v60 }))
   const calInfo = (v: string) => { // nombre de paliers de calibrage et date de calibrage de la sonde choisie, après application des fichiers

@@ -25,7 +25,7 @@ import type { Project, Sondage, Stratum } from '@/core/types'
 
 /** Découpe un libellé en lignes d'au plus n caractères (coupure aux espaces) */
 const wrapTxt = (t: string, n: number) => t.split(/\s+/).reduce<string[]>((a, w) => { const last = a[a.length - 1]; if (last !== undefined && (last + ' ' + w).length <= n) a[a.length - 1] = last + ' ' + w; else a.push(w); return a }, [])
-const AXW = 56, LW = 96, NW = 124, TW = 176, GAP = 10, SNAP = 0.05
+const AXW = 56, LW = 96, NW = 124, GAP = 10, SNAP = 0.05
 
 export function CoupePage() {
   const { project, list, active } = useVisible()

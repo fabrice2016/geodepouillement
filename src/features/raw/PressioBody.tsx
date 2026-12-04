@@ -80,7 +80,6 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
     { k: 'Pf', l: <>p<sub>fM</sub> · Pression de fluage</>, v: out.Pf, d: 2, s: R.pfManuel ? 'Imposée' : 'Intersection droites de fluage', net: ok(out.Pf) && ok(out.p0) ? out.Pf - out.p0 : null, nl: <>p*<sub>fM</sub></>, c: '#1E6091' },
     { k: 'p0', l: <>σ<sub>hs</sub> (p0) · Contrainte</>, v: out.p0, d: 3, s: e.p0?.mode === 'saisi' ? 'Saisie' : 'Calculée (K0, σ′v0, nappe)', c: '#8a948f' },
   ]
-  const chip = (l: string, v: string) => <span key={l} className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs">{l} <b className="num">{v}</b></span>
 
   const extra: [string, string][] = [
     ...(ok(out.Pl) && ok(out.p0) ? [['pLM*', fx(out.Pl - out.p0) + ' MPa'] as [string, string]] : []),
@@ -156,16 +155,6 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
       <TabsContent value="notes" className="mt-0 max-w-3xl"><Notes e={e} /></TabsContent>
       <span className="hidden">{essais.length}{n}</span>
     </Tabs>
-  )
-}
-
-/** Bloc latéral repliable */
-function Fold({ title, badge, defaultOpen = false, children }: { title: string; badge?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
-  return (
-    <Collapsible defaultOpen={defaultOpen} className="rounded-xl border bg-card">
-      <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium [&[data-state=open]>svg]:rotate-180"><span>{title}</span><span className="ml-auto">{badge}</span><ChevronDown className="h-4 w-4 text-muted-foreground transition-transform" /></CollapsibleTrigger>
-      <CollapsibleContent className="border-t px-4 py-3">{children}</CollapsibleContent>
-    </Collapsible>
   )
 }
 
