@@ -3048,7 +3048,7 @@ function parseForageCsv(text, fname){
   });
   const full = meta['Sondage'] || meta['Nom'] || (/ - ([\w+]+)\.csv$/i.exec(fname) || [])[1] || '', m = /^(.+?)(TCF|TC|TF)$/i.exec(full);
   const d = /^(\d\d)\/(\d\d)\/(\d{4})[ T](\d\d):(\d\d)/.exec(meta['Date début'] || '') || (() => { const q = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(meta['Date début'] || ''); return q ? [0, q[3], q[2], q[1], q[4], q[5]] : null; })();
-  const dms = v => { const q = /(\d+)\s*°\s*(\d+)\s*'\s*([\d.,]+)\s*'{0,2}\s*([NSEWO])?/i.exec(String(v || '')); if (!q) { const d = num(v); return d; } const x = +q[1] + q[2] / 60 + +String(q[3]).replace(',', '.') / 3600, h = (q[4] || '').toUpperCase(); return h === 'S' || h === 'W' || h === 'O' ? -x : x; };
+  const dms = v => { const t = String(v || ''), q = /(-?)\s*(\d+)\s*°\s*(\d+)\s*['′’]\s*([\d.,]+)\s*(?:["″”]|['′’]{1,2})?\s*([NSEWO])?/i.exec(t); if (!q) { const d = num(v); return d; } const x = +q[2] + q[3] / 60 + +String(q[4]).replace(',', '.') / 3600, h = (q[5] || '').toUpperCase(); return h === 'S' || h === 'W' || h === 'O' || q[1] === '-' ? -x : x; };
   const iso = v => { const q = /^(\d\d)\/(\d\d)\/(\d{4})[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v || '') || (() => { const w = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v || ''); return w ? [0, w[3], w[2], w[1], w[4], w[5], w[6]] : null; })(); return q ? `${q[3]}-${q[2]}-${q[1]}T${q[4]}:${q[5]}:${q[6] || '00'}` : ''; };
   const info = { machine:meta['Machine'] || '', debut:iso(meta['Date début']), fin:iso(meta['Date fin']), contrat:meta['Contrat'] || '', chantier:meta['Chantier'] || '', longueur:num(meta['Longueur (m)']) };
   const lat = dms(meta['Latitude']), lon = dms(meta['Longitude']), alt = num(meta['Altitude (m)']);
