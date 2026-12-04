@@ -5,7 +5,7 @@ import { exportJson, readText } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { countRows } from '@/core/calc'
-import { queueFiles } from '@/features/pages/Bruts'
+import { importFiles } from './importFiles'
 
 const hasWork = () => {
   const p = useProject.getState().project
@@ -57,7 +57,7 @@ export function saveProject() {
 export const agressQueue: File[] = []
 /**
  * Importe des relevés d'appareil (.txt, .lim, .bor, .csv) ou des PDF : les rapports d'analyses chimiques (agressivité vis-à-vis
- * du béton) vont à la page dédiée ; les autres sont lus par le moteur d'origine en arrière-plan (seul son aperçu s'affiche).
+ * du béton) vont à la page dédiée ; les autres (relevés d'appareils, PV de laboratoire) passent par un aperçu d'import à valider.
  */
 export async function importRawFiles(files: File[]) {
   if (!files.length) return
@@ -65,17 +65,12 @@ export async function importRawFiles(files: File[]) {
   if (pdf.length) {
     const [{ pdfLines }, { parseAls }] = await Promise.all([import('./pdfText'), import('@/core/alsParse')])
     for (const f of pdf) {
-      try { const r = parseAls(await pdfLines(await f.arrayBuffer())); if (r.samples.some((s) => ['SO4', 'BG', 'pH', 'CO2', 'NH4', 'Mg'].some((k) => k in s.vals))) chem.push(f) } catch { /* lu par le moteur */ }
+      try { const r = parseAls(await pdfLines(await f.arrayBuffer())); if (r.samples.some((s) => ['SO4', 'BG', 'pH', 'CO2', 'NH4', 'Mg'].some((k) => k in s.vals))) chem.push(f) } catch { /* lu comme PV de laboratoire */ }
     }
   }
   if (chem.length) { agressQueue.push(...chem); useUI.getState().setPage('agress'); window.dispatchEvent(new Event('gd-agress')) }
   files = files.filter((f) => !chem.includes(f))
   if (!files.length) return
-  queueFiles(files)
-  toast.info(`${files.length} fichier(s) en cours de lecture`, { description: 'Vérifiez l’aperçu proposé, puis validez la création des essais.' })
+  await importFiles(files)
 }
 
-/** Ouvre les coupes de sondage imprimables (PDF / SVG) (page native) */
-export function openPrintableCoupes() {
-  useUI.getState().setPage('print')
-}

@@ -1,11 +1,10 @@
 import type { Draft } from 'immer'
-import { toast } from 'sonner'
 import { DATA_KEYS } from '@/core/catalog'
-import { CAT, depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
+import { depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
 import { useProject } from './project'
 
-const ensureDep = (d: Draft<Project>) => {
+export const ensureDep = (d: Draft<Project>) => {
   if (!d.depouillement) (d as any).depouillement = { app: 'DepouillementEssais', version: 2, essais: [], sondes: [] }
   const dep = d.depouillement as any
   dep.essais ||= []; dep.sondes ||= []
@@ -125,5 +124,3 @@ export const rawActions = {
     return nid
   },
 }
-export const CATKEYS = Object.keys(CAT)
-export const notify = toast

@@ -26,7 +26,7 @@ import { ProfilsPage } from '@/features/pages/Profils'
 import { PrintPage } from '@/features/pages/Print'
 import { IsoPage } from '@/features/pages/Iso'
 import { AgressPage } from '@/features/pages/Agress'
-import { EngineHost } from '@/features/pages/Bruts'
+import { ImportHost } from '@/features/raw/ImportHost'
 import { BrutsPage } from '@/features/raw/BrutsPage'
 import { PageBoundary } from '@/components/PageBoundary'
 
@@ -64,9 +64,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   }, [cmdOpen, setCmd])
 
-  // moteur d'import (cadre invisible) : monté au premier import de fichiers
-  const [engine, setEngine] = React.useState(false)
-  React.useEffect(() => { const on = () => setEngine(true); window.addEventListener('gd-files', on); return () => window.removeEventListener('gd-files', on) }, [])
   const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage, agress: AgressPage }[page]
   return (
     <TooltipProvider delayDuration={250}>
@@ -81,7 +78,7 @@ export default function App() {
           <StatusBar />
         </div>
       </div>
-      {engine && <EngineHost />}
+      <ImportHost />
       <CommandPalette />
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ConfirmHost />

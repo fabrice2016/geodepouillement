@@ -34,7 +34,7 @@ src/core        Noyau métier pur (sans React) : catalogue d'essais, contraintes
 src/store       Zustand : projet (immer + historique + sauvegarde navigateur) et préférences d'interface
 src/components  shadcn/ui (src/components/ui) + composants communs
 src/features    shell (sidebar, topbar, ⌘K) et pages
-public/legacy   Moteur « Essais bruts » d'origine, hébergé dans un cadre isolé (protocole postMessage)
+src/core/raw    Moteur de dépouillement (engine.js) et import natif des relevés d'appareils (devices.ts, devImport.ts) et des PV de laboratoire (labPv.ts)
 ```
 
 - Les projets `.json` de l'ancienne application s'ouvrent tels quels et l'export reste compatible.

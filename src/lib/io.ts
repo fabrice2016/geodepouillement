@@ -3,7 +3,7 @@ import { CATALOG, TEST, fmtP } from '@/core/catalog'
 import { globalSummary, groupsOf, summarizeStratum } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { toLegacyJson } from '@/core/normalize'
-import type { Project, Sondage } from '@/core/types'
+import type { Project } from '@/core/types'
 
 export function download(content: BlobPart, name: string, mime: string) {
   const a = document.createElement('a')
@@ -87,5 +87,4 @@ export function readText(file: File): Promise<string> {
     fr.readAsText(file)
   })
 }
-export const sdByName = (p: Project, name: string): Sondage | undefined => p.sondages.find((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase())
 export { fmtP, TEST }

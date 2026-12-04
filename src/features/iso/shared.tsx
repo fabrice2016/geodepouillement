@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
@@ -45,7 +44,6 @@ export function Legend({ opt, lo, hi, log, bands, n, className }: { opt: ParamOp
     </div>
   )
 }
-export const useDebounced = <T,>(v: T, ms = 120) => { const [d, setD] = React.useState(v); React.useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t) }, [v, ms]); return d }
 
 /** Légende native SVG (exportable) */
 export function SvgLegend({ opt, lo, hi, log, bands, n, x, y }: { opt: ParamOpt; lo: number; hi: number; log: boolean; bands: boolean; n: number; x: number; y: number }) {

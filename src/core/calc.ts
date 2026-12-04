@@ -1,6 +1,6 @@
 import { CATALOG, DATA_KEYS, paramsOf, pv } from './catalog'
 import { ok } from './geocore'
-import type { Ctx, Param, Project, Row, Sondage, Stats, Stratum, TestSpec } from './types'
+import type { Ctx, Param, Project, Row, Sondage, Stats, Stratum } from './types'
 
 const E = 1e-9
 
@@ -126,4 +126,3 @@ export function depthMax(sd: Sondage): number {
 }
 
 export const countRows = (sd: Sondage) => DATA_KEYS.reduce((n, k) => n + (sd.data[k]?.length || 0), 0)
-export const testsWithData = (sd: Sondage): TestSpec[] => CATALOG.filter((t) => sd.data[t.key]?.length)

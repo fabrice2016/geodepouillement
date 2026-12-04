@@ -5,7 +5,6 @@ export const EQ_MAT: Record<string, { l: string; c: string }> = {
   sable: { l: 'Sable et gravier (massif filtrant)', c: '#e8b84a' }, deblais: { l: 'Déblais / remblai', c: '#d9cfbd' },
 }
 export const EQ_TUB: Record<string, string> = { plein: 'Tube plein', crepine: 'Crépine', tete: 'Tube de tête' }
-export const EQ_TUBE_COL = '#2e9e3e'
 /** Couleurs modifiables de l'équipement (mêmes clés et même stockage que les coupes imprimables : « dep.eqcol ») */
 export const EQ_DEF: Record<string, string> = { ciment: '#b9b9b9', bentonite: '#8b6f4e', sable: '#e8b84a', deblais: '#d9cfbd', plein: '#2e9e3e', crepine: '#2e9e3e' }
 export const EQ_COL_LABEL: Record<string, string> = { plein: 'Tube plein', crepine: 'Crépine', ciment: 'Ciment', bentonite: 'Bentonite', sable: 'Massif filtrant', deblais: 'Déblais' }

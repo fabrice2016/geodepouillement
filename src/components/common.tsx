@@ -3,7 +3,6 @@ import { ChevronRight, Info } from 'lucide-react'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { parseNum } from '@/lib/io'
-import { Button } from '@/components/ui/button'
 
 /**
  * En-tête de page compact, identique sur toutes les pages : titre court, aide en bulle (ⓘ), actions à droite.
@@ -123,10 +122,6 @@ export function Field({ label, hint, children, className }: { label: React.React
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
-}
-
-export function IconBtn({ label, children, ...p }: React.ComponentProps<typeof Button> & { label: string }) {
-  return <Button variant="ghost" size="icon-sm" aria-label={label} title={label} {...p}>{children}</Button>
 }
 
 /** Virtualisation minimale pour de longs tableaux (hauteur de ligne fixe) */

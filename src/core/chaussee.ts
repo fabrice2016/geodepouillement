@@ -81,7 +81,6 @@ export const VOIES: Record<Voie, string> = { transit: 'Transit, interurbaine, p�
 export const TRAFICS: Record<Voie, string[]> = { transit: ['T0', 'T1', 'T2', 'T3'], liaison: ['T1', 'T2', 'T3', 'T4'], distribution: ['T3', 'T4', 'T5'], desserte: ['T4', 'T5', 'T6'], tc: ['T0', 'T1', 'T2', 'T3'] }
 export const TRAFIC_TXT: Record<string, string> = { T0: '≥ 750 PL/j/sens', T1: '300 à 750', T2: '150 à 300', T3: '50 à 150', T4: '25 à 50', T5: '10 à 25', T6: '< 10' }
 export const STRUCT_TXT: Record<Struct, string> = { GC: 'Tout grave-ciment', EME: 'Tout EME', GB: 'Tout grave-bitume', GBGNT: 'GB sur GNT', GNT: 'Tout GNT' }
-export const MAT_TXT: Record<string, string> = { BBSG: 'BBSG', GB3: 'GB3', GC: 'GC', EME2: 'EME2', GNT: 'GNT', GNT2: 'GNT2' }
 export interface CorpsOpt { struct: Struct; dec: boolean; layers: Layer[]; total: number; totalZ: number }
 export function corps(voie: Voie, pf: string, trafic: string): CorpsOpt[] {
   return CATALOGUE.filter((r) => r[0] === voie && r[1] === pf && r[3] === trafic).map((r) => {

@@ -59,7 +59,6 @@ export const qt = (qc: number, u2: number, a: number) => qc + (u2 / 1000) * (1 -
 
 /* ---- Guide d'interprétation : familles de terrain et grilles de classement ---- */
 export const GD_FAM = { argile: 'Argiles et limons', sable: 'Sables et graves', craie: 'Craies', marne: 'Marnes et roches altérées' }
-export const gdNorm = (s: string) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 export const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / (a.length || 1)
 export const median = (a: number[]) => {

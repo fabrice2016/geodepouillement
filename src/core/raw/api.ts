@@ -57,6 +57,16 @@ export function useEngineFor(project: Project) {
   if (!prev || prev.layers !== project.layers || prev.par !== project.par || depOf(prev).sondes !== dep.sondes || sondagesMetaChanged(prev, project)) engine.touchAll()
   return engine
 }
+/** État de travail du moteur pendant un import : essais et sondes du lot en cours de construction (newEssai reprend les réglages du dernier essai du sondage, lot compris) */
+export function withWorkingDep<T>(project: Project, dep: { essais: Essai[]; sondes: Sonde[] }, fn: () => T): T {
+  const keep = { proj: S.proj, dep: S.dep }
+  S.proj = { ...project, sondages: project.sondages.map(({ data, ...s }) => ({ ...s, ...data })) }
+  S.dep = { fv: 2, essais: dep.essais, sondes: dep.sondes }
+  engine.touchAll()
+  try { return fn() } finally { S.proj = keep.proj; S.dep = keep.dep; last = null; engine.touchAll() }
+}
+/** Projet « à plat » vu par le moteur (pour les calculs d'essais temporaires) */
+export const engineProject = (project: Project): any => { useEngineFor(project); return S.proj }
 export const computeEssai = (project: Project, e: Essai): RawResult => useEngineFor(project).compute(e)
 
 /** Normalise le bloc « dépouillement » d'un projet importé */

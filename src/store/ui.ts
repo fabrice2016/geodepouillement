@@ -107,7 +107,7 @@ export const useUI = create<UI>((set, get) => ({
 }))
 window.addEventListener('hashchange', () => useUI.setState({ page: pageFromHash() }))
 
-/* Seuils d'interprétation partagés avec le moteur complet (cadre « essais-bruts.html », même origine, clé « dep.seuils ») */
+/* Seuils d'interprétation utilisés par le moteur de dépouillement */
 const LEGACY_SEUILS = 'dep.seuils'
 function syncLegacySeuils(v: Prefs['seuils']) {
   try { const s = JSON.stringify(v ?? {}); if (localStorage.getItem(LEGACY_SEUILS) !== s) localStorage.setItem(LEGACY_SEUILS, s) } catch { /* ignoré */ }

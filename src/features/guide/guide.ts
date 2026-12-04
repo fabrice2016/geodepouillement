@@ -1,4 +1,4 @@
-import { CAT, computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/raw/api'
+import { computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/raw/api'
 import { layerAt, mean, ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
 import { paramsOf, pv } from '@/core/catalog'
@@ -120,7 +120,6 @@ export function gdCouches(p: Project, dflt: string): LayerRow[] {
   )
   return out
 }
-export const _cat = CAT
 
 /* ---------- Contrôle croisé in situ / laboratoire (fiche QA/QC, partie 3) ---------- */
 const GD_QCPL: Record<string, [number, number, string]> = { argile: [2.5, 3.5, 'argiles'], limon: [3, 4, 'limons'], sable: [5, 8, "sables (jusqu'à 10 si denses)"], craie: [3, 5, 'craie'] }
@@ -175,7 +174,6 @@ export function controleCroise(p: Project): CrossGroup[] {
 const GD_PARAM: Record<string, { grid: string; essai: string }> = {
   'pressio.Pls': { grid: 'pmt', essai: 'p*LM' }, 'cpt.qc': { grid: 'cpt', essai: 'qc' }, 'spt.N60': { grid: 'spt', essai: 'N60' }, 'pdg.qdu': { grid: 'dp', essai: 'qd' },
 }
-export const gdHasGrid = (test: string, pid: string) => !!GD_PARAM[`${test}.${pid}`]
 const pctl = (a: number[], q: number) => { const v = a.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))] }
 export interface GuideRead { txt: string; essai: string; n: number; rng: string }
 /** Fourchette de classes du guide pour des valeurs d'un paramètre (10e–90e centile au-delà de 8 valeurs, sinon min–max) ; la grille est choisie d'après le nom de la couche */

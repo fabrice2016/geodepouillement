@@ -33,7 +33,7 @@ GéoDépouillement transforme les données brutes d'une campagne (sondages, pres
 - Interface entièrement en français ; nombres à virgule décimale ; dates jj/mm/aaaa.
 - Les sorties (coupes, tableaux, figures) doivent pouvoir entrer telles quelles dans un rapport Word/PDF imprimé.
 - Aucune donnée de chantier envoyée sur un serveur.
-- Les calculs et rendus de l'ancien fichier HTML (moteur `src/core/raw/engine.js`, `public/legacy/`) font référence : toute évolution les conserve ou les porte à l'identique.
+- Les calculs et rendus de l'ancien fichier HTML (moteur `src/core/raw/engine.js`, lecteurs d'import `src/core/raw/devices.ts`, `devImport.ts`, `labPv.ts`) font référence : toute évolution les conserve ou les porte à l'identique.
 - Stack existante : Vite, React 18, TypeScript, Tailwind, composants shadcn/Radix, zustand, three.js.
 
 ## Evidence on Hand

@@ -118,4 +118,3 @@ export function RowsProfile({ rows, cols, height = 380 }: { rows: Record<string,
     </div>
   )
 }
-export const _r = React

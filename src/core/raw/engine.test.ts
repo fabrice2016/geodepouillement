@@ -15,11 +15,9 @@ describe('moteur des essais bruts', () => {
       byKey[e.key] = (byKey[e.key] || 0) + 1
       if (r.flags?.some((f: any) => /Erreur de calcul/.test(f.t))) bad++
     }
-    console.log(byKey)
     expect(bad).toBe(0)
     const p = demo.depouillement.essais.find((e: any) => e.key === 'pressio')
     const r = eng.compute(p)
-    console.log(Object.keys(r), JSON.stringify(r.out))
     expect(r.out.EM).toBeGreaterThan(0)
   })
 })
