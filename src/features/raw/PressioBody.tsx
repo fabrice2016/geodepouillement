@@ -272,6 +272,9 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
   )
 }
 
+/** Libellé de classe dans une bande de 94 px : police réduite (plancher 6,5 px), puis compression si ça déborde encore */
+const bandFit = (t: string) => { const fs = Math.max(6.5, Math.min(10, 90 / (Math.max(1, t.length) * 0.62))); return { fontSize: fs, ...(t.length * 0.62 * fs > 90 ? { textLength: 90, lengthAdjust: 'spacingAndGlyphs' as const } : {}) } }
+
 /* ---------- profil pressiométrique du sondage ---------- */
 export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt' | 'hyd'; bare?: boolean }) {
   const project = useProject((s) => s.project)
@@ -332,7 +335,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
                 <text x={x0 + w / 2} y={11} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>Couches ({g.P.l})</text>
                 <text x={x0 + w / 2} y={22} textAnchor="middle" fontSize={9}>{g.guide ? 'guide ISO 22476' : 'seuils perso.'}</text>
                 {bands.map((b, i) => { const c = cls(b.v, { top: b.lo, base: b.hi }), ya = Y(Math.max(b.lo, z0)), yb = Y(Math.min(b.hi, z1)), h = yb - ya, dark = c[2] > 1 && c[0] / (c[2] - 1) > 0.45, tc = dark ? '#fff' : '#3a2e18', nm = String(c[1]).split(' : ').pop() as string; const a = [239, 227, 189], bb = [122, 82, 48], t = c[2] > 1 ? c[0] / (c[2] - 1) : 0, col = '#' + a.map((v, k) => Math.round(v + (bb[k] - v) * t).toString(16).padStart(2, '0')).join('')
-                  return h > 1 ? <g key={i}><title>{`${fmtNum(b.lo)} → ${fmtNum(b.hi)} m · ${c[1]} · ${fmtNum(b.v, g.P.d)} ${g.P.u}`}</title><rect x={x0} y={ya} width={w} height={h} fill={col} stroke="hsl(var(--card))" strokeWidth={1.5} />{h > 14 && <text x={x0 + w / 2} y={ya + h / 2 + (h > 28 ? -2 : 4)} textAnchor="middle" fontSize={10} fontWeight={700} style={{ fill: tc }}>{nm.length > 14 ? nm.slice(0, 13) + '…' : nm}</text>}{h > 28 && <text x={x0 + w / 2} y={ya + h / 2 + 10} textAnchor="middle" fontSize={9.5} style={{ fill: tc }}>{fmtNum(b.v, g.P.d)} {g.P.u}</text>}</g> : null })}
+                  return h > 1 ? <g key={i}><title>{`${fmtNum(b.lo)} → ${fmtNum(b.hi)} m · ${c[1]} · ${fmtNum(b.v, g.P.d)} ${g.P.u}`}</title><rect x={x0} y={ya} width={w} height={h} fill={col} stroke="hsl(var(--card))" strokeWidth={1.5} />{h > 14 && <text x={x0 + w / 2} y={ya + h / 2 + (h > 28 ? -2 : 4)} textAnchor="middle" fontWeight={700} {...bandFit(nm)} style={{ fill: tc }}>{nm}</text>}{h > 28 && <text x={x0 + w / 2} y={ya + h / 2 + 10} textAnchor="middle" fontSize={9.5} style={{ fill: tc }}>{fmtNum(b.v, g.P.d)} {g.P.u}</text>}</g> : null })}
               </g>
             )
           })()}
