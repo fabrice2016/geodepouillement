@@ -23,6 +23,7 @@ import { cn, fmtNum } from '@/lib/utils'
 import { toast } from 'sonner'
 import { MapPicker } from '@/features/plan/MapPicker'
 import { isGeoref } from '@/lib/geo'
+import type { Sondage } from '@/core/types'
 
 export function SondagesPage() {
   const project = useProject((s) => s.project)
@@ -137,6 +138,8 @@ function Detail({ id }: { id: string }) {
           </Card>
           {pick && <MapPicker sd={sd} onClose={() => setPick(false)} />}
 
+          {(ok(sd.lat) || ok(sd.lon) || sd.meta?.machine || sd.meta?.debut || sd.meta?.chantier || sd.meta?.contrat || sd.data.forage?.length || Object.keys(sd.data).includes('forage')) && <ForageCard sd={sd} />}
+
           <Card>
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -200,6 +203,40 @@ function Detail({ id }: { id: string }) {
         <Card className="hidden h-fit lg:block"><CardContent className="p-3"><MiniLog sd={sd} layers={project.layers} height={360} /></CardContent></Card>
       </div>
     </div>
+  )
+}
+
+/** Renseignements lus dans l'en-tête des relevés d'enregistreur (machine, dates, chantier, contrat, GPS) : modifiables, et GPS → X, Y du repère */
+function ForageCard({ sd }: { sd: Sondage }) {
+  const project = useProject((s) => s.project)
+  const m = sd.meta ?? {}
+  const geo = isGeoref(project.crs)
+  const hasGps = ok(sd.lat) && ok(sd.lon)
+  const placed = ok(sd.x) && ok(sd.y)
+  const txt = (k: string, label: string, ph = '') => <Field label={label}><Input className="h-9" defaultValue={m[k] ?? ''} key={k + (m[k] ?? '')} placeholder={ph} onBlur={(e) => e.target.value !== (m[k] ?? '') && actions.setMeta(sd.id, k, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></Field>
+  const dt = (k: string, label: string) => <Field label={label}><Input type="datetime-local" className="h-9" value={(m[k] ?? '').slice(0, 16)} onChange={(e) => actions.setMeta(sd.id, k, e.target.value)} /></Field>
+  const apply = (crs?: string) => {
+    const n = actions.applyGps(crs, true)
+    n ? toast.success(`Position calculée pour ${n} sondage(s)${crs ? ' · repère du projet : Lambert-93' : ''}`) : toast.error('Aucune position GPS à convertir')
+  }
+  return (
+    <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-base">Relevé de forage</CardTitle><CardDescription>Lu dans l’en-tête du fichier de l’enregistreur ; modifiable. Alimente l’en-tête des coupes et le plan.</CardDescription></CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {txt('machine', 'Machine')}
+        {txt('chantier', 'Chantier')}
+        {txt('contrat', 'Contrat')}
+        {dt('debut', 'Début')}
+        {dt('fin', 'Fin')}
+        <Field label="Latitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lat} decimals={7} placeholder="non lue" onCommit={(v) => actions.updateSondage(sd.id, { lat: v ?? undefined })} /></Field>
+        <Field label="Longitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lon} decimals={7} placeholder="non lue" onCommit={(v) => actions.updateSondage(sd.id, { lon: v ?? undefined })} /></Field>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
+          {hasGps && geo && <Button size="sm" variant="outline" onClick={() => apply()}><MapPin /> {placed ? 'Recalculer X, Y depuis le GPS' : 'Calculer X, Y depuis le GPS'}</Button>}
+          {hasGps && !geo && <Button size="sm" variant="outline" onClick={() => apply('lambert93')}><MapPin /> Passer le projet en Lambert-93 et positionner</Button>}
+          <span className="text-xs text-muted-foreground">{!hasGps ? 'Aucune position GPS dans le relevé.' : !geo ? 'Le projet est en repère local : le GPS est conservé mais X, Y ne peuvent pas être calculés.' : placed ? 'Position déjà renseignée (X, Y).' : 'X, Y sont vides : le GPS n’a pas encore été converti.'}</span>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

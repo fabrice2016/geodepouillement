@@ -36,6 +36,8 @@ export interface Sondage {
   id: string; name: string
   x?: number; y?: number; zt?: number; grp?: string; nappe?: number
   px?: number; py?: number; nappeDate?: string
+  /** Position GPS d'origine (WGS84, degrés décimaux) lue dans l'en-tête d'un relevé de forage */
+  lat?: number; lon?: number
   strata: Stratum[]
   data: Record<string, Row[]>
   equip?: Equip

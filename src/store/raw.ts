@@ -102,6 +102,12 @@ export const rawActions = {
       if (!left) useProject.getState().edit((d) => { const s = d.sondages.find((q) => q.id === e.sd); if (s) delete s.data[e.key] }, { merge: 'raw-del-' + id })
     }
   },
+  /** Retient d'un coup les essais donnés (un seul enregistrement, annulable d'un bloc) */
+  retainMany(ids: string[]) {
+    const set = new Set(ids)
+    useProject.getState().edit((d) => { const now = new Date().toISOString(); ensureDep(d).essais.forEach((e) => { if (set.has(e.id)) { e.statut = 'retenu'; e.maj = now } }) }, { merge: 'raw-retain-many' })
+    syncMeasures('raw-retain-many')
+  },
   /** Rattache des essais (ex. orphelins d'un sondage supprimé) à un sondage */
   reattach(ids: string[], sdId: string) {
     const set = new Set(ids)

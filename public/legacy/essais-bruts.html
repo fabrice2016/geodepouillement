@@ -3021,17 +3021,38 @@ function parseForageTxt(text, fname){
 }
 /* enregistreur de paramètres de forage au format CSV (« Profondeur (m);Vitesse déplacement… », en-tête Sondage / Date / Longueur dans les premières colonnes).
    Les fichiers suffixés TC (début) et TF ou TCF (fin) sont les étalonnages à vide du sondage : éléments joints à l'enregistrement principal. */
+/* position GPS (WGS84, RGF93 ≈ WGS84) → repère du projet : Lambert-93, coniques conformes CC42 à CC50, WGS84 ; repère local : non converti */
+function lonLatToCrs(crs, lon, lat){
+  if (crs === 'wgs84') return [lon, lat];
+  const A = 6378137, E2 = 0.00669438002290, E = Math.sqrt(E2), R = Math.PI / 180;
+  const m = p => Math.cos(p) / Math.sqrt(1 - E2 * Math.sin(p) ** 2), t = p => Math.tan(Math.PI / 4 - p / 2) / Math.pow((1 - E * Math.sin(p)) / (1 + E * Math.sin(p)), E / 2);
+  let p1, p2, p0, l0 = 3, x0, y0; const c = /^cc(4[2-9]|50)$/.exec(crs);
+  if (crs === 'lambert93') { p1 = 44; p2 = 49; p0 = 46.5; x0 = 700000; y0 = 6600000; } else if (c) { const z = +c[1]; p1 = z - 0.75; p2 = z + 0.75; p0 = z; x0 = 1700000; y0 = (z - 41) * 1000000 + 200000; } else return null;
+  p1 *= R; p2 *= R; p0 *= R; const n = (Math.log(m(p1)) - Math.log(m(p2))) / (Math.log(t(p1)) - Math.log(t(p2))), F = m(p1) / (n * Math.pow(t(p1), n)), r0 = A * F * Math.pow(t(p0), n);
+  const r = A * F * Math.pow(t(lat * R), n), th = n * (lon * R - l0 * R);
+  return [x0 + r * Math.sin(th), y0 + r0 - r * Math.cos(th)];
+}
 function parseForageCsv(text, fname){
-  const meta = {}, rows = [];
-  text.split(/\r?\n/).forEach((raw, i) => {
-    if (i === 0 || !raw.trim()) return; const c = raw.split(';');
+  const meta = {}, rows = []; let H = null;
+  const find = (re, d) => { const k = H ? H.findIndex(h => re.test(h)) : -1; return k >= 0 ? k : d; };
+  let ix = null;
+  text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
+    if (!raw.trim()) return; const c = raw.split(';');
+    if (i === 0) {      // colonnes lues d'après l'en-tête (l'ordre varie selon l'enregistreur) ; à défaut, ordre historique
+      H = c.map(h => h.trim().toLowerCase());
+      ix = { z:find(/^profondeur/, 3), VIA:find(/^vitesse d[ée]placement|^vitesse d.avancement/, 4), PI:find(/injection|^pression \(bar\)/, 5), PO:find(/outil/, 6), PR:find(/retenue/, 7), CR:find(/couple|rotation \(bar\)/, 8) };
+      return; }
     if (c[0] && c[0].trim() && c[1] && c[1].trim()) meta[c[0].trim()] = c[1].trim();
-    if (!/\d/.test(c[3] || '')) return; const z = num(c[3]); if (z === null) return;
-    rows.push({ z, VIA:num(c[4]), PI:num(c[5]), PO:num(c[6]), CR:num(c[8]), PR:num(c[7]) });
+    if (!/\d/.test(c[ix.z] || '')) return; const z = num(c[ix.z]); if (z === null) return;
+    rows.push({ z, VIA:num(c[ix.VIA]), PI:num(c[ix.PI]), PO:num(c[ix.PO]), CR:num(c[ix.CR]), PR:num(c[ix.PR]) });
   });
-  const full = meta['Sondage'] || (/ - ([\w+]+)\.csv$/i.exec(fname) || [])[1] || '', m = /^(.+?)(TCF|TC|TF)$/i.exec(full);
+  const full = meta['Sondage'] || meta['Nom'] || (/ - ([\w+]+)\.csv$/i.exec(fname) || [])[1] || '', m = /^(.+?)(TCF|TC|TF)$/i.exec(full);
   const d = /^(\d\d)\/(\d\d)\/(\d{4})[ T](\d\d):(\d\d)/.exec(meta['Date début'] || '') || (() => { const q = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(meta['Date début'] || ''); return q ? [0, q[3], q[2], q[1], q[4], q[5]] : null; })();
-  return { kind:'forage', fname, proj:meta['Contrat'] || '', sd:m ? m[1] : full, date:d ? `${d[1]}/${d[2]}/${d[3]} ${d[4]}:${d[5]}` : '', ts:d ? +(d[3] + d[2] + d[1] + d[4] + d[5]) : 0, rows, cal:m ? (m[2].toUpperCase() === 'TC' ? 'd' : 'f') : '', main:!m, csv:true };
+  const dms = v => { const q = /(\d+)\s*°\s*(\d+)\s*'\s*([\d.,]+)\s*'{0,2}\s*([NSEWO])?/i.exec(String(v || '')); if (!q) { const d = num(v); return d; } const x = +q[1] + q[2] / 60 + +String(q[3]).replace(',', '.') / 3600, h = (q[4] || '').toUpperCase(); return h === 'S' || h === 'W' || h === 'O' ? -x : x; };
+  const iso = v => { const q = /^(\d\d)\/(\d\d)\/(\d{4})[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v || '') || (() => { const w = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v || ''); return w ? [0, w[3], w[2], w[1], w[4], w[5], w[6]] : null; })(); return q ? `${q[3]}-${q[2]}-${q[1]}T${q[4]}:${q[5]}:${q[6] || '00'}` : ''; };
+  const info = { machine:meta['Machine'] || '', debut:iso(meta['Date début']), fin:iso(meta['Date fin']), contrat:meta['Contrat'] || '', chantier:meta['Chantier'] || '', longueur:num(meta['Longueur (m)']) };
+  const lat = dms(meta['Latitude']), lon = dms(meta['Longitude']), alt = num(meta['Altitude (m)']);
+  return { kind:'forage', fname, info, lat:ok(lat) ? lat : null, lon:ok(lon) ? lon : null, alt:ok(alt) && alt !== 0 ? alt : null, proj:meta['Contrat'] || '', sd:m ? m[1] : full, date:d ? `${d[1]}/${d[2]}/${d[3]} ${d[4]}:${d[5]}` : '', ts:d ? +(d[3] + d[2] + d[1] + d[4] + d[5]) : 0, rows, cal:m ? (m[2].toUpperCase() === 'TC' ? 'd' : 'f') : '', main:!m, csv:true };
 }
 async function readDeviceFile(f){
   const u8 = new Uint8Array(await f.arrayBuffer());
@@ -3096,8 +3117,16 @@ async function importDeviceFiles(files){
   for (const f of files) { try { const it = await readDeviceFile(f); if (it) items.push(it); else bad.push(f.name); } catch (x) { bad.push(f.name + ' (' + x.message + ')'); } }
   { const seen = new Set(); items = items.filter(i => { if (i.kind !== 'lim' || !i.uid) return true; const k = i.sect + '|' + i.uid + '|' + i.serial; if (seen.has(k)) { dups.push(i.fname); return false; } seen.add(k); return true; }); }   // même enregistrement fourni deux fois
   const vides = [];
-  { const keep = new Map(); items.forEach(i => { if (i.kind === 'forage' && i.csv && i.main && i.rows.length) { const o = keep.get(i.sd); if (!o || i.rows.length > o.rows.length) keep.set(i.sd, i); } });   // même sondage enregistré plusieurs fois : on garde le plus long
-    items = items.filter(i => { if (i.kind !== 'forage' || !i.csv) return true; if (!i.rows.length) { vides.push(i.fname); return false; } if (i.main && keep.get(i.sd) !== i) { dups.push(i.fname); return false; } return true; }); }
+  /* même sondage enregistré en plusieurs fichiers : par ordre chronologique, un enregistrement qui repart à une profondeur donnée (reprise après tubage, outil changé…) prolonge ou remplace la suite du précédent ;
+     un enregistrement plus court, entièrement contenu dans le précédent, est un doublon */
+  const joined = [];
+  { const by = new Map(); items.forEach(i => { if (i.kind === 'forage' && i.csv && i.main && i.rows.length) { if (!by.has(i.sd)) by.set(i.sd, []); by.get(i.sd).push(i); } });
+    const drop = new Set(), zmx = r => Math.max(...r.map(x => x.z)), zmn = r => Math.min(...r.map(x => x.z));
+    by.forEach(L => { if (L.length < 2) return; L.sort((a, b) => a.ts - b.ts); const base = L[0]; let top = zmx(base.rows);
+      L.slice(1).forEach(q => { drop.add(q); const z0 = zmn(q.rows), zm = zmx(q.rows); if (zm <= top + 1e-9) { dups.push(q.fname); return; }
+        const cut = base.rows.filter(r => r.z < z0 - 1e-9).length; base.rows = base.rows.filter(r => r.z < z0 - 1e-9).concat(q.rows); top = zm; (base.parts = base.parts || [base.fname]).push(q.fname);
+        joined.push(`${q.sd} : ${cut ? 'reprise à ' + fx(z0, 2) + ' m (' + (q.fname.match(/T(\d\d_\d\d)/) || [, ''])[1].replace('_', 'h') + ')' : 'enregistrement remplacé'}`); }); });
+    items = items.filter(i => { if (i.kind !== 'forage' || !i.csv) return true; if (!i.rows.length) { vides.push(i.fname); return false; } return !drop.has(i); }); }
   if (!items.length && vides.length) { toast('Enregistrement(s) vide(s) : ' + vides.join(', ') + '.'); return; }
   const xt = n => '.' + ((/\.(\w+)$/.exec(n || '') || [])[1] || 'lim').toLowerCase();
   const pres = items.filter(i => i.kind === 'pressio'), forg = items.filter(i => i.kind === 'forage'), limAll = items.filter(i => i.kind === 'lim'), lims = limAll.filter(i => i.sect !== 'ground'), csvs = items.filter(i => i.kind === 'csv');
@@ -3129,7 +3158,8 @@ async function importDeviceFiles(files){
   const dflt = v => { const s = exFor(v); return s ? s.id : v; };
 
   /* ---- groupes affichés (un par fichier) ---- */
-  const warn = []; if (dups.length) warn.push('Doublon(s) ignoré(s) : ' + esc(dups.join(', ')));
+  const warn = []; if (joined.length) warn.push('Reprise(s) de forage fusionnée(s) : ' + esc(joined.join(' · ')));
+  if (dups.length) warn.push('Doublon(s) ignoré(s) : ' + esc(dups.join(', ')));
   if (vides.length) warn.push('Enregistrement(s) vide(s) ignoré(s) : ' + esc(vides.join(', ')));
   if (bad.length) warn.push('Format non reconnu : ' + esc(bad.join(', ')));
   const G = [];
@@ -3262,7 +3292,7 @@ async function importDeviceFiles(files){
   if (!r || r.btn !== 'ok') return;
 
   /* ---- application du plan ---- */
-  const F = r.f, plan = buildPlan(F), made = new Map(), rep = { new:0, rep:0, ign:0, keep:0, reset:0, sondes:0, forage:0, cal:0, etal:0, sd:[] };
+  const F = r.f, plan = buildPlan(F), made = new Map(), rep = { new:0, rep:0, ign:0, keep:0, reset:0, sondes:0, forage:0, cal:0, etal:0, meta:0, pos:0, loc:0, alt:0, sd:[] };
   if (F.cj > 0) calJoursSet(+F.cj);
   const sdOfName = nm => {
     nm = String(nm || '').trim(); if (!nm) return null; let sd = findSd(nm);
@@ -3302,22 +3332,33 @@ async function importDeviceFiles(files){
     if (!ok(so.pm) && ok(l.fiche.pmBar)) so.pm = +(l.fiche.pmBar / 10).toFixed(4);
     if (dateIso(dateMs(l.date))) so.calDate = dateIso(dateMs(l.date)); rep.cal++;
   });
-  plan.filter(en => en.kind === 'f' && en.status !== 'ign').forEach(en => {
+  /* en-tête du relevé (position GPS, altitude, machine, dates, contrat) → sondage, champs vides seulement ; un étalonnage ne donne ni les dates ni le commentaire */
+  const forageInfo = (sd, q, main) => {
+    if (ok(q.lat) && ok(q.lon) && !ok(sd.lat) && !ok(sd.lon)) { sd.lat = +(+q.lat).toFixed(7); sd.lon = +(+q.lon).toFixed(7); }   // GPS d'origine conservé (WGS84), converti dès que le repère du projet est géoréférencé
+    if (ok(q.lat) && ok(q.lon) && !ok(sd.x) && !ok(sd.y)) { const xy = lonLatToCrs(S.proj.crs || 'local', q.lon, q.lat); if (xy) { sd.x = +xy[0].toFixed(S.proj.crs === 'wgs84' ? 6 : 2); sd.y = +xy[1].toFixed(S.proj.crs === 'wgs84' ? 6 : 2); rep.pos++; } else rep.loc++; }
+    if (ok(q.alt) && !ok(sd.zt)) { sd.zt = q.alt; rep.alt++; }
+    const I = q.info || {}; sd.meta = sd.meta || {}; let n = 0; [['machine', I.machine], ['chantier', I.chantier], ['contrat', I.contrat], ...(main ? [['debut', I.debut], ['fin', I.fin]] : [])].forEach(([k, v]) => { if (v && !sd.meta[k]) { sd.meta[k] = v; n++; } });
+    const ob = [I.chantier ? 'Chantier ' + I.chantier : '', I.contrat ? 'Contrat ' + I.contrat : ''].filter(Boolean).join(' · '); if (ob && !sd.meta.obs) { sd.meta.obs = ob; n++; }
+    if (n) rep.meta++;
+  };
+  plan.filter(en => en.kind === 'f' && en.status !== 'ign').sort((x, y) => (y.ro === 'ess') - (x.ro === 'ess')).forEach(en => {
     const sd = sdOfName(en.nm); if (!sd) { rep.ign++; return; }
     const q = G.find(g => g.t === 'f' && 'f' + g.k + '.0' === en.id).q;
-    if (en.ro === 'ess') { const { e, isNew } = getE(sd, 'forage', 0); if (isNew || !en.same) { e.brut = q.rows.slice(); e.com = `Import ${q.fname}${q.date ? ' · ' + q.date : ''}`; } touch(e); rep[isNew ? 'new' : 'rep']++; rep.forage++; return; }
+    if (en.ro === 'ess') { const { e, isNew } = getE(sd, 'forage', 0); if (isNew || !en.same) { e.brut = q.rows.slice(); e.com = `Import ${q.fname}${q.date ? ' · ' + q.date : ''}`; } touch(e); rep[isNew ? 'new' : 'rep']++; rep.forage++;
+      forageInfo(sd, q, true); { const I = q.info || {}; if (isNew || !en.same) e.com += (ok(I.longueur) ? ' · longueur ' + fx(I.longueur, 2) + ' m' : '') + (I.machine ? ' · machine ' + I.machine : ''); }
+      return; }
     const { e } = getE(sd, 'forage', 0); e.etal = e.etal || {}; const had = !!e.etal[en.ro]; e.etal[en.ro] = { fname:q.fname, name:q.sd, date:q.date, rows:q.rows.slice() };
       /* valeurs d'étalonnage à vide = médiane de l'enregistrement (hors les 5 premiers cm, régime transitoire), sans écraser une valeur saisie à la main */
       const mdn = k => { const v = q.rows.filter(r => r.z >= 0.1 && ok(r[k])).map(r => r[k]).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
       ['VIA', 'PO', 'CR', 'PI'].forEach(k => { const f = 'c' + k + en.ro, m = mdn(k); if (m !== null && (!ok(e.par[f]) || had)) e.par[f] = +m.toFixed(k === 'VIA' ? 0 : 2); });
-      touch(e); rep.etal++;
+      forageInfo(sd, q, false); touch(e); rep.etal++;
   });
   if (rep.cal && !first) { S.view = 'sondes'; S.selSonde = (made.get(F.so_l0) || {}).id || S.selSonde; }
   if (first) { S.selE = first.id; S.selSd = first.sd; S.view = 'essai'; }
   if (!S.selSd && S.proj.sondages.length) S.selSd = S.proj.sondages[0].id;
   save(); renderAll();
   const nE = rep.new + rep.rep;
-  toast(`${nE} essai(s) importé(s) (${rep.new} nouveau(x), ${rep.rep} remplacé(s)${rep.keep ? ', bornes manuelles conservées sur ' + rep.keep : ''}${rep.reset ? ', remises en automatique sur ' + rep.reset : ''})${rep.ign ? ', ' + rep.ign + ' ignoré(s)' : ''}${rep.cal ? ', ' + rep.cal + ' calibrage(s) ' + (lims[0] ? xt(lims[0].fname) : '.lim') : ''}${rep.etal ? ', ' + rep.etal + ' étalonnage(s) de forage' : ''}${rep.sondes ? ', ' + rep.sondes + ' sonde(s) créée(s)' : ''}${rep.sd.length ? ', sondage(s) créé(s) : ' + rep.sd.join(', ') : ''}.`);
+  toast(`${nE} essai(s) importé(s) (${rep.new} nouveau(x), ${rep.rep} remplacé(s)${rep.keep ? ', bornes manuelles conservées sur ' + rep.keep : ''}${rep.reset ? ', remises en automatique sur ' + rep.reset : ''})${rep.ign ? ', ' + rep.ign + ' ignoré(s)' : ''}${rep.cal ? ', ' + rep.cal + ' calibrage(s) ' + (lims[0] ? xt(lims[0].fname) : '.lim') : ''}${rep.etal ? ', ' + rep.etal + ' étalonnage(s) de forage' : ''}${rep.meta ? ', machine et dates reprises pour ' + rep.meta + ' sondage(s)' : ''}${rep.pos ? ', position GPS reprise pour ' + rep.pos + ' sondage(s)' : ''}${rep.loc ? ', position GPS non reprise (repère du projet local : choisir Lambert-93 dans Sondages)' : ''}${rep.alt ? ', altitude reprise pour ' + rep.alt + ' sondage(s)' : ''}${rep.sondes ? ', ' + rep.sondes + ' sonde(s) créée(s)' : ''}${rep.sd.length ? ', sondage(s) créé(s) : ' + rep.sd.join(', ') : ''}.`);
 }
 
 /* ---------- PV de laboratoire (PDF) : lecture du texte, reconnaissance du type d'essai, aperçu puis création des essais ---------- */

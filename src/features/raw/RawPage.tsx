@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { AlertTriangle, ChevronRight, MoreHorizontal, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, ChevronRight, MoreHorizontal, Layers, CircleAlert, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, Wrench, CheckCircle2, CheckCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
@@ -81,6 +81,9 @@ export function RawNative() {
             <ToggleGroupItem value="revoir" className="flex-1">À revoir {counts.revoir}</ToggleGroupItem>
             <ToggleGroupItem value="retenu" className="flex-1">Retenus {counts.retenu}</ToggleGroupItem>
           </ToggleGroup>
+          {(() => { const todo = all.filter((e) => ids.has(e.sd) && e.statut === 'revoir' && match(e)); return todo.length > 0 && (
+            <Button size="sm" variant="outline" className="w-full" onClick={() => { rawActions.retainMany(todo.map((e) => e.id)); toast.success(`${todo.length} essai(s) retenu(s)${counts.ecarte ? ' · les essais écartés restent écartés' : ''}`) }}><CheckCheck /> Retenir tous les essais à revoir ({todo.length})</Button>
+          ) })()}
           <div className="flex items-center gap-2">
             <Select value={typ || '__all'} onValueChange={(v) => setTyp(v === '__all' ? '' : v)}><SelectTrigger className="h-8 flex-1 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="__all">Tous les types d’essai</SelectItem>{types.map((k) => <SelectItem key={k} value={k}>{CAT[k].label} ({all.filter((e) => e.key === k && ids.has(e.sd)).length})</SelectItem>)}</SelectContent></Select>

@@ -21,6 +21,7 @@ import { gdRf } from '@/features/guide/guide'
 import { RefBadge } from '@/components/common'
 import type { Sondage } from '@/core/types'
 import { useInk } from '@/lib/ink'
+import { crsLabel, isGeoref, toLonLat } from '@/lib/geo'
 
 type Row = Record<string, number | null | boolean>
 interface Col { l: string; u: string; f: (r: Row) => number | null; vl?: number[] }
@@ -277,6 +278,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
 
       {panel === 'etal' && <aside className="space-y-3">
         {kind === 'forage' && M && <MwdCard M={M as Record<string, any>} e={e} />}
+        {kind === 'forage' && <RecordCard sd={sd} rows={rows} crs={project.crs} hasPR={!!M?.hasPR} />}
         {kind === 'forage' && (
           <SideCard title="Étalonnage début / fin de forage" defaultOpen summary={(ok(e.par.zCd) || ok(e.par.zCf) ? `début ${ok(e.par.zCd) ? fmtNum(e.par.zCd) + ' m' : '—'} · fin ${ok(e.par.zCf) ? fmtNum(e.par.zCf) + ' m' : '—'}` : 'valeurs saisies ou à pointer sur le tracé') + (eKeys.length ? ` · ${eKeys.length} enregistrement(s) importé(s)` : '')}>
               <p className="text-xs text-muted-foreground">Choisissez la phase puis cliquez sur le tracé à la profondeur où l’outil est à vide, ou saisissez la profondeur.</p>
@@ -310,6 +312,37 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
         )}
       </aside>}
     </div>
+  )
+}
+
+/** Enregistrement : renseignements lus dans l'en-tête du relevé (machine, dates, position, contrat) et contrôles d'acquisition de la doctrine DDTM 76 / 27 */
+function RecordCard({ sd, rows, crs, hasPR }: { sd?: Sondage; rows: Row[]; crs: string; hasPR: boolean }) {
+  const m = sd?.meta ?? {}, zs = rows.map((r) => r.z as number), zmax = Math.max(...zs), n = rows.length
+  const t0 = m.debut ? Date.parse(m.debut) : NaN, t1 = m.fin ? Date.parse(m.fin) : NaN, dur = Number.isFinite(t0) && Number.isFinite(t1) && t1 > t0 ? (t1 - t0) / 1000 : null
+  const hm = (sec: number) => `${Math.floor(sec / 3600) ? Math.floor(sec / 3600) + ' h ' : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')} min`
+  const fd = (v?: string) => { const d = v ? new Date(v) : null; return d && Number.isFinite(d.getTime()) ? d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—' }
+  const ll = sd && ok(sd.x) && ok(sd.y) && isGeoref(crs) ? toLonLat(crs, sd.x as number, sd.y as number) : null
+  const pas = n > 1 ? ((zmax - Math.min(...zs)) / (n - 1)) * 100 : null
+  const L: [string, React.ReactNode][] = [
+    ['Machine', m.machine || '—'],
+    ['Début → fin', `${fd(m.debut)} → ${fd(m.fin)}`],
+    ['Durée · avancement moyen', dur ? `${hm(dur)} · ${fmtNum((zmax / dur) * 3600, 1)} m/h (pauses comprises)` : '—'],
+    ['Profondeur enregistrée', `${fmtNum(zmax)} m`],
+    ['Position', sd && ok(sd.x) && ok(sd.y) ? `${fmtNum(sd.x as number, isGeoref(crs) && crs !== 'wgs84' ? 2 : 6)} ; ${fmtNum(sd.y as number, isGeoref(crs) && crs !== 'wgs84' ? 2 : 6)} (${crsLabel(crs).split(' (')[0]})${ll ? ` · ${fmtNum(ll[1], 5)} °N, ${fmtNum(ll[0], 5)} °E` : ''}` : 'non renseignée'],
+    ['Cote de tête', sd && ok(sd.zt) ? `${fmtNum(sd.zt as number, 2)} m NGF` : 'non renseignée : nivellement à faire'],
+    ['Contrat / observation', m.obs || '—'],
+  ]
+  const ctl: { ok: boolean; t: string }[] = [
+    { ok: pas === null || pas <= 2.05, t: pas === null ? '' : `Pas d’enregistrement ${fmtNum(pas, 1)} cm${pas <= 2.05 ? ' (≤ 2 cm exigé)' : ' : supérieur aux 1 à 2 cm exigés'}` },
+    { ok: hasPR, t: hasPR ? 'Pression de retenue enregistrée (5 paramètres)' : 'Pression de retenue absente : exigée par la DDTM (4 à 5 paramètres)' },
+    { ok: !!sd && ok(sd.x) && ok(sd.y), t: sd && ok(sd.x) && ok(sd.y) ? 'Tête de sondage positionnée' : 'Position de la tête à renseigner (X, Y)' },
+    { ok: !!sd && ok(sd.zt), t: sd && ok(sd.zt) ? 'Cote NGF de la tête renseignée' : 'Cote NGF de la tête à renseigner' },
+  ].filter((c) => c.t)
+  return (
+    <SideCard title="Enregistrement" sub="en-tête du relevé" summary={`${m.machine || 'machine ?'} · ${fmtNum(zmax)} m`}>
+      <Table><TableBody className="text-xs">{L.map(([k, v]) => <TableRow key={k}><TableCell className="py-1 text-muted-foreground">{k}</TableCell><TableCell className="py-1 text-right">{v}</TableCell></TableRow>)}</TableBody></Table>
+      <ul className="space-y-1 text-[11px]">{ctl.map((c) => <li key={c.t} className={'flex gap-1.5 ' + (c.ok ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400')}>{c.ok ? '✓' : <AlertTriangle className="mt-px h-3 w-3 shrink-0" />}<span>{c.t}</span></li>)}</ul>
+    </SideCard>
   )
 }
 

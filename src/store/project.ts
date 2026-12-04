@@ -3,7 +3,7 @@ import { produce, type Draft } from 'immer'
 import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
-import { convertCrs } from '@/lib/geo'
+import { convertCrs, fromLonLat, isGeoref } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
 
@@ -309,6 +309,24 @@ export const actions = {
       if (convert && d.planImg) for (const q of [d.planImg.a, d.planImg.b]) { const c = convertCrs(d.crs, crs, q.x, q.y); if (c) { const dec = crs === 'wgs84' ? 7 : 2; q.x = +c[0].toFixed(dec); q.y = +c[1].toFixed(dec) } } // le calage du plan de masse suit le repère
       d.crs = crs
     })
+  },
+  /** Convertit la position GPS lue (lat/lon) en X, Y du repère ; `crs` change d'abord le repère du projet. Renvoie le nombre de sondages positionnés. */
+  applyGps(crs?: string, force = false): number {
+    let n = 0
+    useProject.getState().edit((d) => {
+      if (crs && crs !== d.crs) {
+        d.sondages.forEach((s) => { if (ok(s.x) && ok(s.y)) { const c = convertCrs(d.crs, crs, s.x as number, s.y as number); if (c) { const dec = crs === 'wgs84' ? 7 : 2; s.x = +c[0].toFixed(dec); s.y = +c[1].toFixed(dec) } } })
+        d.crs = crs
+      }
+      if (!isGeoref(d.crs)) return
+      const dec = d.crs === 'wgs84' ? 7 : 2
+      d.sondages.forEach((s) => {
+        if (!ok(s.lat) || !ok(s.lon) || (!force && (ok(s.x) || ok(s.y)))) return
+        const c = fromLonLat(d.crs, s.lon as number, s.lat as number)
+        if (c) { s.x = +c[0].toFixed(dec); s.y = +c[1].toFixed(dec); n++ }
+      })
+    })
+    return n
   },
   setPlanImg(img: Project['planImg']) { useProject.getState().edit((d) => { if (img) d.planImg = img; else delete d.planImg }) },
   setNgf(v: boolean) { useProject.getState().edit((d) => { d.ngf = v }) },

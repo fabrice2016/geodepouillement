@@ -51,7 +51,7 @@ export function normalizeProject(s: any): Project | null {
       if (rows.length) data[k] = rows
     }
     const o: Sondage = { id: sd.id || uid('S'), name: String(sd.name || 'SP'), strata, data }
-    for (const k of ['x', 'y', 'zt', 'nappe', 'px', 'py'] as const) if (sd[k] !== null && sd[k] !== undefined && sd[k] !== '' && ok(+sd[k])) o[k] = +sd[k]
+    for (const k of ['x', 'y', 'zt', 'nappe', 'px', 'py', 'lat', 'lon'] as const) if (sd[k] !== null && sd[k] !== undefined && sd[k] !== '' && ok(+sd[k])) o[k] = +sd[k]
     if (sd.grp != null && String(sd.grp).trim()) o.grp = String(sd.grp).trim()
     if (sd.nappeDate) o.nappeDate = String(sd.nappeDate)
     if (sd.equip && typeof sd.equip === 'object') {
