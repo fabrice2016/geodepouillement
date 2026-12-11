@@ -13,8 +13,11 @@ export function FitSvg({ children, fit = true, max = 1.8, className }: { childre
     if (!vb || !vb.width || !vb.height) return
     if (!fit) { sv.style.width = ''; sv.style.height = ''; sv.style.margin = ''; return }
     const cs = getComputedStyle(el)
-    const aw = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-    const ah = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+    // clientWidth/Height sont arrondis au pixel : avec des marges fractionnaires (zoom du navigateur, taille de base ≠ 16 px),
+    // le SVG pouvait dépasser d'une fraction de pixel, faire apparaître les barres de défilement, rapetisser, les faire
+    // disparaître… et vibrer sans fin. Un pixel de marge rompt la boucle.
+    const aw = Math.floor(el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) - 1
+    const ah = Math.floor(el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) - 1
     if (aw <= 0 || ah <= 0) return
     // ajusté à la hauteur ; si la largeur imposerait un texte trop petit, on garde la hauteur et on fait défiler horizontalement
     let s = Math.min(aw / vb.width, ah / vb.height, max)
