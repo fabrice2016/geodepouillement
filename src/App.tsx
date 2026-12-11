@@ -36,6 +36,8 @@ export default function App() {
   const { page, theme, setCmd, cmdOpen, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
   const projectName = useProject((s) => s.project.name)
   React.useEffect(() => applyDensity(density), [density])
+  // ouvert dans AppGeo : la synthèse géotechnique alimente son dossier de calcul (module chargé à part, après l'affichage)
+  React.useEffect(() => { if (window.parent === window) return; const t = setTimeout(() => { void import('@/features/appgeo/publier').then((m) => m.demarrer()) }, 1500); return () => clearTimeout(t) }, [])
   React.useEffect(() => { document.title = `${PAGE_TITLE[page]} — ${projectName} — GéoDépouillement` }, [page, projectName])
   React.useEffect(() => {
     applyTheme(theme)
