@@ -105,6 +105,7 @@ export function AgressPage() {
       <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) read(f); e.target.value = '' }} />
 
       <LabSynth project={project} list={list} />
+      <h2 className="pt-1 text-base font-semibold">Agressivité vis-à-vis du béton <span className="font-normal text-muted-foreground">· NF EN 206</span></h2>
       {!nSol && !nEau ? (
         <EmptyState icon={<Droplets />} title="Aucun essai au laboratoire" description="Importez un rapport de laboratoire (PDF) : les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
           <Button onClick={() => fileRef.current?.click()}><FileUp /> Importer des rapports PDF</Button>
