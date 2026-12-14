@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown, Copy, Droplets, FileUp, Loader2, Mountain, Table2, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Droplets, FileUp, FlaskConical, Loader2, Mountain, Table2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,7 +17,8 @@ import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { LabSynth } from './LabSynth'
-import { agressQueue } from '@/lib/actions'
+import { agressQueue, importRawFiles } from '@/lib/actions'
+import { TEST } from '@/core/catalog'
 import { cn, fmtNum } from '@/lib/utils'
 
 const KEY: Record<Milieu, string> = { sol: 'agsol', eau: 'ageau' }
@@ -55,6 +56,9 @@ export function AgressPage() {
     take(); window.addEventListener('gd-agress', take); return () => window.removeEventListener('gd-agress', take)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const nSol = list.reduce((n, s) => n + (s.data.agsol?.length ?? 0), 0), nEau = list.reduce((n, s) => n + (s.data.ageau?.length ?? 0), 0)
+  // autres essais de laboratoire (identification, mécanique) : la page entière est vide quand il n'y a ni ces essais ni d'analyse d'agressivité
+  const nLab = list.reduce((n, s) => n + Object.entries(s.data).filter(([k]) => TEST[k]?.tab === 'labo' && k !== 'agsol' && k !== 'ageau').reduce((m, [, r]) => m + (r?.length ?? 0), 0), 0)
+  const vide = !nLab && !nSol && !nEau
 
   const read = async (files: File[]) => {
     setBusy(true)
@@ -102,8 +106,16 @@ export function AgressPage() {
           <Button variant="outline" onClick={() => { useUI.getState().set({ mesuresTest: 'agsol' }); useUI.getState().setPage('mesures') }}><Table2 /> Saisie manuelle</Button>
           <Button variant={nSol || nEau ? 'default' : 'outline'} onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
         </>} />
-      <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) read(f); e.target.value = '' }} />
+      <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) void importRawFiles(f); e.target.value = '' }} />
 
+      {vide ? (
+        <EmptyState icon={<FlaskConical />} title="Aucun essai de laboratoire" description="Importez vos PV et rapports de laboratoire (PDF) : identification (teneur en eau, granulométrie, Atterberg, VBS), mécanique (œdomètre, cisaillement) et analyses chimiques d’agressivité. Les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »).">
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
+            <Button variant="outline" onClick={() => useUI.getState().setPage('mesures')}><Table2 /> Saisie manuelle</Button>
+          </div>
+        </EmptyState>
+      ) : (<>
       <LabSynth project={project} list={list} />
       {!nSol && !nEau ? (
         <EmptyState icon={<Droplets />} title="Aucun essai au laboratoire" description="Importez un rapport de laboratoire (PDF) : les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
@@ -113,6 +125,7 @@ export function AgressPage() {
         <ResultTable m="sol" project={project} list={list} />
         <ResultTable m="eau" project={project} list={list} />
         <LayerSummary project={project} list={list} />
+      </>)}
       </>)}
       <Thresholds />
 
