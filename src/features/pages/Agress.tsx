@@ -118,7 +118,7 @@ export function AgressPage() {
       ) : (<>
       <LabSynth project={project} list={list} />
       {!nSol && !nEau ? (
-        <EmptyState icon={<Droplets />} title="Aucun essai au laboratoire" description="Importez un rapport de laboratoire (PDF) : les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
+        <EmptyState icon={<Droplets />} title="Aucune analyse chimique" description="Agressivité des sols et des eaux vis-à-vis du béton (NF EN 206) : importez le rapport d’analyses (PDF) ; les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
           <Button onClick={() => fileRef.current?.click()}><FileUp /> Importer des rapports PDF</Button>
         </EmptyState>
       ) : (<>
