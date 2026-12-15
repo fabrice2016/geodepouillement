@@ -18,18 +18,16 @@ import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage } from '@/core/types'
 import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
+import { gridPos } from '@/core/placer'
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
 
 /** Position d'un sondage (m) ; implantation automatique en grille si non renseignée */
 export const posOf = (p: Project, sd: Sondage) => {
-  // grille automatique : un ouvrage par rangée, sondages côte à côte ; les sondages sans groupe à la suite
-  const grps = groupsOf(p)
-  const gi = sd.grp ? grps.indexOf(sd.grp) : grps.length
-  const k = p.sondages.filter((s) => (s.grp ? grps.indexOf(s.grp) : grps.length) === gi).indexOf(sd)
   const given = ok(sd.x) && ok(sd.y), m = given && p.crs === 'wgs84' ? toPlanXY(p.crs, sd.x as number, sd.y as number) : null // WGS84 : tracé en mètres (Lambert-93)
-  return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : (k % 6) * 25, y: m ? m[1] : ok(sd.y) ? (sd.y as number) : gi * 30 + Math.floor(k / 6) * 20, auto: !given }
+  const g = gridPos(p, sd) // grille automatique si non renseigné
+  return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : g.x, y: m ? m[1] : ok(sd.y) ? (sd.y as number) : g.y, auto: !given }
 }
 
 const MAXK = 80 // zoom maximal (× l'ajustement initial)

@@ -3,6 +3,7 @@ import { produce, type Draft } from 'immer'
 import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
+import { placerAutour, type Placement } from '@/core/placer'
 import { convertCrs, fromLonLat, isGeoref } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
 import { loadCurrent, saveCurrent } from '@/lib/persist'
@@ -356,6 +357,13 @@ export const actions = {
   },
   setRefPlan(prevus: string, annules: string) { useProject.getState().edit((d) => { if (prevus.trim() || annules.trim()) d.refPlan = { prevus, annules }; else delete d.refPlan }) },
   setAdresse(a: string, geo?: Project['adresseGeo']) { useProject.getState().edit((d) => { if (a.trim()) d.adresse = a.trim(); else delete d.adresse; if (geo && a.trim()) d.adresseGeo = geo; else delete d.adresseGeo }) },
+  /** Place les sondages sans coordonnées autour de l'adresse géocodée du projet (annulable) */
+  placerAutourAdresse(): Placement {
+    const g = useProject.getState().project.adresseGeo
+    let r: Placement = { n: 0, erreur: 'Aucune adresse géocodée.' }
+    if (g) useProject.getState().edit((d) => { r = placerAutour(d as Project, g.lon, g.lat) })
+    return r
+  },
   setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
   /** Change le repère ; `convert` recalcule les coordonnées des sondages (repères géoréférencés seulement) */
   setCrs(crs: string, convert: boolean) {

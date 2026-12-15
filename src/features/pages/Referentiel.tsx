@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plus, Trash2, Copy, Info, Layers3, MapPin } from 'lucide-react'
+import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/checkbox'
 import { applyProfile, profileLayers, strataFromProfile, sondageDepth, type ApplyMode } from '@/core/applyProfile'
@@ -142,6 +142,12 @@ function Site() {
   const [convert, setConvert] = React.useState(true)
   const [geoMsg, setGeoMsg] = React.useState('')
   const g = project.adresseGeo
+  const sansXY = project.sondages.filter((s) => !(ok(s.x) && ok(s.y))).length
+  const placer = () => {
+    const r = actions.placerAutourAdresse()
+    if (r.erreur) toast.error('Placement impossible', { description: r.erreur })
+    else toast.success(`${r.n} sondage${r.n > 1 ? 's' : ''} placé${r.n > 1 ? 's' : ''} autour de l’adresse`, { description: (r.crs ? 'Repère passé en Lambert-93. ' : '') + 'Grille automatique recentrée sur le point ; Ctrl+Z pour annuler.' })
+  }
   const pos = g && isGeoref(project.crs) && project.crs !== 'wgs84' ? fromLonLat(project.crs, g.lon, g.lat) : null
   /** Enregistre l'adresse puis la géocode (Géoplateforme IGN) : le meilleur résultat devient la position du site */
   const localiser = async (v: string) => {
@@ -159,7 +165,8 @@ function Site() {
       <CardHeader><CardTitle className="text-base">Projet</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <Field label="Nom du projet"><TextInput className="h-9 border-input" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} /></Field>
-        <Field label="Adresse du site" hint="Commune, adresse ou lieu-dit : reprise par le « Rapport risques naturels » de la page Aperçu."><div className="space-y-1.5"><TextInput className="h-9 border-input" value={project.adresse ?? ''} placeholder="ex. Route d’Épreville, 76110 Mentheville" onCommit={localiser} ariaLabel="Adresse du site" />{geoMsg ? <p className="text-xs text-destructive">{geoMsg}</p> : project.adresseGeo ? <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /><span>Localisé : <b className="font-medium text-foreground">{project.adresseGeo.label}</b> · {project.adresseGeo.lat.toFixed(5).replace('.', ',')} N, {project.adresseGeo.lon.toFixed(5).replace('.', ',')} E{pos ? ` · ${crsLabel(project.crs).split(' (')[0]} X ${Math.round(pos[0]).toLocaleString('fr-FR')} · Y ${Math.round(pos[1]).toLocaleString('fr-FR')}` : ''}</span></p> : null}</div></Field>
+        <Field label="Adresse du site" hint="Commune, adresse ou lieu-dit : reprise par le « Rapport risques naturels » de la page Aperçu."><div className="space-y-1.5"><TextInput className="h-9 border-input" value={project.adresse ?? ''} placeholder="ex. Route d’Épreville, 76110 Mentheville" onCommit={localiser} ariaLabel="Adresse du site" />{geoMsg ? <p className="text-xs text-destructive">{geoMsg}</p> : project.adresseGeo ? <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /><span>Localisé : <b className="font-medium text-foreground">{project.adresseGeo.label}</b> · {project.adresseGeo.lat.toFixed(5).replace('.', ',')} N, {project.adresseGeo.lon.toFixed(5).replace('.', ',')} E{pos ? ` · ${crsLabel(project.crs).split(' (')[0]} X ${Math.round(pos[0]).toLocaleString('fr-FR')} · Y ${Math.round(pos[1]).toLocaleString('fr-FR')}` : ''}</span></p> : null}
+          {project.adresseGeo && sansXY > 0 && <Button variant="outline" size="sm" onClick={placer}><Crosshair /> Placer {sansXY} sondage{sansXY > 1 ? 's' : ''} sans coordonnées autour de ce point</Button>}</div></Field>
         <Field label="Repère des coordonnées" hint={isGeoref(project.crs) ? 'Les fonds de carte du plan d’implantation (IGN, OpenStreetMap, Géorisques, BRGM) sont disponibles.' : 'Choisissez un repère géoréférencé pour afficher un fond de carte sous le plan d’implantation.'}>
           <Select value={CRS_LIST.some((c) => c.id === project.crs) ? project.crs : 'local'} onValueChange={(v) => {
             const has = project.sondages.some((s) => ok(s.x) && ok(s.y)), can = has && isGeoref(project.crs) && isGeoref(v)
