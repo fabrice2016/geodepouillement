@@ -40,7 +40,7 @@ export const OVERLAYS: TileSrc[] = [
   { id: 'rga', label: 'Retrait-gonflement des argiles', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'ALEARG') },
   { id: 'cavites', label: 'Cavités souterraines', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'CAVITE_LOCALISEE') },
   { id: 'mvt', label: 'Mouvements de terrain', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'MVT_LOCALISE') },
-  { id: 'nappe', label: 'Remontées de nappe', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'REMNAPPE') },
+  { id: 'nappe', label: 'Remontées de nappe', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'REMNAPPE_FR') },
   { id: 'seisme', label: 'Zonage sismique', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'risq_zonage_sismique') },
   { id: 'radon', label: 'Potentiel radon', group: 'Géorisques', credit: GR, maxZ: 19, url: wms('https://www.georisques.gouv.fr/services', 'RADON') },
 ]

@@ -11,6 +11,7 @@ import { countRows, groupsOf, depthMax } from '@/core/calc'
 import { loadDemo, loadDemoCavites, newProject, openProjectFile } from '@/lib/actions'
 import { qcOf, useQc } from '@/lib/useQc'
 import { RefPlanButton } from './RefPlanDialog'
+import { GeorisquesButton } from '@/features/georisques/GeorisquesReport'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
@@ -91,7 +92,7 @@ function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 flex-1 max-w-xl"><label className="mb-1 block text-xs font-medium text-muted-foreground">Nom du projet</label>
           <TextInput className="h-10 border-input bg-card text-lg font-semibold" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} ariaLabel="Nom du projet" /></div>
-        <Button variant="outline" onClick={() => setPage('synthese')}>Voir la synthèse <ArrowRight /></Button>
+        <div className="flex flex-wrap items-center gap-2"><GeorisquesButton /><Button variant="outline" onClick={() => setPage('synthese')}>Voir la synthèse <ArrowRight /></Button></div>
       </div>
 
       <ProgressCard project={project} qc={qc} />

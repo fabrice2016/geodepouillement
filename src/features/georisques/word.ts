@@ -1,0 +1,93 @@
+import { bbox, CARTES, planIgn, sections, type CarteDef, type Rapport } from './georisques'
+
+/** Charte du rapport de référence (Technosol) */
+const TEAL = '169DAD', TEXTE = '3C3C3B', FONT = 'Arial'
+
+const loadImg = (url: string) => new Promise<HTMLImageElement>((ok, ko) => {
+  const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ko(new Error('image')); i.src = url
+})
+
+/** Compose la carte (fond + couches + repère « Site d'étude ») en PNG */
+async function carteBytes(r: Rapport, def: CarteDef): Promise<Uint8Array | null> {
+  try {
+    const b = bbox(r.lieu.lon, r.lieu.lat, def.r)
+    const urls = [...(def.base ? [planIgn(b)] : []), ...def.layers.map((l) => l(b))]
+    const imgs = await Promise.all(urls.map(loadImg))
+    const c = document.createElement('canvas'); c.width = c.height = 640
+    const g = c.getContext('2d')!
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 640)
+    imgs.forEach((i) => g.drawImage(i, 0, 0, 640, 640))
+    g.strokeStyle = '#000'; g.lineWidth = 3
+    g.beginPath(); g.moveTo(200, 180); g.lineTo(313, 313); g.stroke()
+    g.strokeRect(310, 310, 20, 20)
+    g.fillStyle = '#fff'; g.fillRect(40, 128, 170, 50); g.strokeRect(40, 128, 170, 50)
+    g.fillStyle = '#000'; g.font = 'bold 24px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Site d’étude', 125, 154)
+    const blob: Blob = await new Promise((ok, ko) => c.toBlob((x) => (x ? ok(x) : ko(new Error('png'))), 'image/png'))
+    return new Uint8Array(await blob.arrayBuffer())
+  } catch { return null }
+}
+
+const dataUrl = (u: string) => {
+  const m = /^data:image\/(png|jpe?g|gif|bmp);base64,(.+)$/.exec(u)
+  if (!m) return null
+  const bin = atob(m[2]); const data = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i)
+  return { type: (m[1] === 'jpeg' ? 'jpg' : m[1]) as 'png' | 'jpg' | 'gif' | 'bmp', data }
+}
+
+/** Export Word (.docx) du rapport de risques naturels, selon la charte du rapport de référence */
+export async function exportWord(r: Rapport, ed: { geol: string; hydro: string }, projet: string, logo = '') {
+  const D = await import('docx')
+  const { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType, Header, Footer, PageNumber, BorderStyle, TabStopType } = D
+  const run = (text: string, o: { bold?: boolean; color?: string; size?: number; italics?: boolean } = {}) => new TextRun({ text, font: FONT, color: o.color ?? TEXTE, size: o.size ?? 22, bold: o.bold, italics: o.italics })
+  const p = (t: string) => {
+    const dash = /^\s*[-–—]\s+/.test(t)
+    return new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 100 }, indent: dash ? { left: 360 } : undefined, children: dash ? [run('—  ', { bold: true, color: TEAL }), run(t.replace(/^\s*[-–—]\s+/, ''))] : [run(t)] })
+  }
+  const h1 = (t: string) => new Paragraph({ spacing: { before: 120, after: 240 }, children: [run(t, { bold: true, color: TEAL, size: 38 })] })
+  const h2 = (t: string) => new Paragraph({ spacing: { before: 280, after: 120 }, keepNext: true, children: [run(t, { bold: true, color: TEAL, size: 28 })] })
+  const h3 = (t: string) => new Paragraph({ spacing: { before: 200, after: 100 }, indent: { left: 600 }, keepNext: true, children: [run(t.toUpperCase(), { bold: true, color: '000000' })] })
+  const carte = async (def: CarteDef) => {
+    const data = await carteBytes(r, def)
+    const km = ((2 * def.r * Math.cos((r.lieu.lat * Math.PI) / 180)) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+    return data ? [
+      new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120 }, children: [new ImageRun({ type: 'png', data, transformation: { width: 380, height: 380 } })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(`${def.legende} · emprise ≈ ${km} km · ${def.credit}`, { color: TEAL, size: 18 })] }),
+    ] : [p(`${def.legende} : carte indisponible lors de l’export.`)]
+  }
+  const secs = sections(r)
+  const cp = /\b\d{5}\b/.exec(r.lieu.label)?.[0]
+  const kids: InstanceType<typeof Paragraph>[] = [
+    h1('6.   CONTEXTE GÉOLOGIQUE ET RISQUES NATURELS'),
+    h2('6.1   Géologie'), ...ed.geol.split('\n').map(p), ...(await carte(CARTES.geol)),
+    h2('6.2   Contexte hydrogéologique'), ...ed.hydro.split('\n').map(p),
+    h2('6.3   Risques naturels'),
+  ]
+  for (const [i, s] of secs.entries()) {
+    kids.push(h3(`6.3.${i + 1}.   ${s.titre}`), ...s.texte.map(p))
+    if (s.id in CARTES) kids.push(...(await carte(CARTES[s.id as keyof typeof CARTES])))
+    kids.push(new Paragraph({ spacing: { after: 120 }, children: [run(`Source : ${s.source}`, { color: '777777', size: 16 })] }))
+  }
+  if (r.echecs.length) kids.push(p(`Sources non joignables lors de la consultation : ${r.echecs.join(', ')}.`))
+  kids.push(new Paragraph({ spacing: { before: 240 }, border: { top: { style: BorderStyle.SINGLE, size: 6, color: TEAL, space: 4 } }, children: [run(`Informations issues de bases publiques (Géorisques, BRGM, IGN), localisées au point géocodé « ${r.lieu.label} » : elles sont indicatives et doivent être confrontées à la parcelle réelle, aux documents d’urbanisme (PPR, PLU) et à la visite de site.`, { color: '777777', size: 16 })] }))
+
+  const lg = dataUrl(logo)
+  const hdrLine = (t: string) => new Paragraph({ alignment: AlignmentType.RIGHT, children: [run(t, { color: TEAL, size: 18 })] })
+  const header = new Header({ children: [
+    ...(lg ? [new Paragraph({ children: [new ImageRun({ type: lg.type, data: lg.data, transformation: { width: 90, height: 40 } })] })] : []),
+    hdrLine(`${projet} – ${(r.lieu.commune || r.lieu.label).toUpperCase()}${cp ? ` (${cp})` : ''}`),
+    hdrLine(r.lieu.label.toUpperCase()),
+    new Paragraph({ alignment: AlignmentType.RIGHT, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: TEAL, space: 4 } }, children: [run(r.lieu.context, { color: TEAL, size: 18 })] }),
+  ] })
+  const footer = new Footer({ children: [new Paragraph({
+    tabStops: [{ type: TabStopType.RIGHT, position: 9300 }],
+    children: [run(`Rapport ${projet} du ${r.date}`, { size: 16 }), new TextRun({ children: ['\tPage ', PageNumber.CURRENT, ' sur ', PageNumber.TOTAL_PAGES], font: FONT, size: 16, color: TEAL })],
+  })] })
+  const blob = await Packer.toBlob(new Document({
+    creator: 'GéoDépouillement', title: 'Contexte géologique et risques naturels',
+    styles: { default: { document: { run: { font: FONT, size: 22, color: TEXTE } } } },
+    sections: [{ properties: { page: { margin: { top: 1700, bottom: 1200, left: 1300, right: 1300, header: 500, footer: 500 } } }, headers: { default: header }, footers: { default: footer }, children: kids }],
+  }))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = `Risques naturels - ${r.lieu.commune || r.lieu.label}.docx`
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
