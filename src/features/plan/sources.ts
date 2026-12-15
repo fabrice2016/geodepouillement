@@ -33,6 +33,7 @@ export const OVERLAYS: TileSrc[] = [
   { id: 'ombrage', label: 'Estompage du relief (MNT)', group: 'IGN – topographie et relief', credit: IGN, maxZ: 17, url: wms(IGNR, 'ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW') },
   { id: 'lidar', label: 'Relief LiDAR HD (ombré)', group: 'IGN – topographie et relief', credit: IGN + ' LiDAR HD', maxZ: 19, url: wms(IGNR, 'IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW') },
   { id: 'ocsge', label: 'Occupation du sol (OCS GE 2021-2023)', group: 'IGN – topographie et relief', credit: IGN + ' OCS GE', maxZ: 19, url: wms(IGNR, 'OCSGE.COUVERTURE.2021-2023') },
+  { id: 'geol-scan', label: 'Carte géologique 1/50 000 scannée, non vectorisée (BRGM)', group: 'Géologie', credit: '© BRGM', maxZ: 18, url: wms('https://geoservices.brgm.fr/geologie', 'GEOLOGIE', true) },
   { id: 'geol', label: 'Carte géologique 1/50 000 (BRGM)', group: 'Géologie', credit: '© BRGM', maxZ: 16, url: wms('https://geoservices.brgm.fr/geologie', 'SCAN_H_GEOL50') },
   { id: 'camino', label: 'Cadastre minier (concessions)', group: 'Géologie', credit: IGN, maxZ: 19, url: wms(IGNV, 'CAMINO') },
   { id: 'failles', label: 'Failles et déformations récentes', group: 'Géologie', credit: '© BRGM', maxZ: 19, url: wms(BRGMR, 'NEOPAL_FAILLE') },

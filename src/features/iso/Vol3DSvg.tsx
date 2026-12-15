@@ -26,6 +26,7 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
   const [cam, setCam] = React.useState({ az: -35, el: 28, zoom: 1, px: 0, py: 0 })
   const drag = React.useRef<{ x: number; y: number; c: typeof cam; pan: boolean } | null>(null)
   const raf = React.useRef(0)
+  const [moving, setMoving] = React.useState(false)
   React.useEffect(() => {
     const el = box.current!; const on = () => setSize({ W: Math.max(320, el.clientWidth), H: Math.max(380, el.clientHeight) })
     on(); const ro = new ResizeObserver(on); ro.observe(el); return () => ro.disconnect()
@@ -141,6 +142,11 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
     return { x: W / 2 + cam.px + k * x1_ * f, y: H / 2 + cam.py - k * up * f, d }
   }
   const hidden = new Set(cfg.volHide)
+  // matière : grain multiplicatif (bruit étiré à l'horizontale sur les parois = lits des strates), puis éclairage de la face
+  const mf = (id: string, slope: number, fx: number, fy: number, amp: number) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}" color-interpolation-filters="sRGB">`
+    + (moving ? '' : `<feTurbulence type="fractalNoise" baseFrequency="${fx} ${fy}" numOctaves="3" seed="11" result="n"/><feColorMatrix in="n" type="matrix" values="${amp} 0 0 0 ${(1 - amp * 0.5).toFixed(3)}  ${amp} 0 0 0 ${(1 - amp * 0.5).toFixed(3)}  ${amp} 0 0 0 ${(1 - amp * 0.5).toFixed(3)}  0 0 0 0 1" result="g"/><feComposite in="SourceGraphic" in2="g" operator="arithmetic" k1="1" k2="0" k3="0" k4="0"/>`)
+    + `<feComponentTransfer><feFuncR type="linear" slope="${slope}"/><feFuncG type="linear" slope="${slope}"/><feFuncB type="linear" slope="${slope}"/></feComponentTransfer></filter>`
+  const fx = mf('v3wD', 0.78, 0.012, 0.22, 0.55) + mf('v3wL', 0.97, 0.012, 0.22, 0.55) + mf('v3top', 1.06, 0.35, 0.35, 0.45)
   const lay = (id: string) => project.layers.find((l) => l.id === id)
   const lc = (id: string) => lay(id)?.color ?? '#ccc'
   const vlab = (v: number) => fmtNum(Math.abs(v) < 1e-9 ? 0 : cfg.ngf ? v : -v, 0)
@@ -150,6 +156,7 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
   parts.push(`<polygon points="${[[gx0, gy0], [gx1, gy0], [gx1, gy1], [gx0, gy1]].map((q) => pt(pr(q[0], q[1], top))).join(' ')}" fill="#e9eff6" stroke="#b7c4d4"/>`)
   for (let v = Math.ceil(gx0 / gs) * gs; v < gx1; v += gs) parts.push(`<polyline points="${pt(pr(v, gy0, top))} ${pt(pr(v, gy1, top))}" stroke="#cfd9e5" fill="none"/>`)
   for (let v = Math.ceil(gy0 / gs) * gs; v < gy1; v += gs) parts.push(`<polyline points="${pt(pr(gx0, v, top))} ${pt(pr(gx1, v, top))}" stroke="#cfd9e5" fill="none"/>`)
+  if (order.length && P.length > 1) { const sh = [[ax0, ay0], [ax1, ay0], [ax1, ay1], [ax0, ay1]].map((q) => pr(q[0], q[1], bot)), ox = Math.min(W, H) * 0.035, oy = Math.min(W, H) * 0.012; parts.push(`<polygon points="${sh.map((q) => pt({ ...q, x: q.x + ox, y: q.y + oy })).join(' ')}" fill="#0f172a" fill-opacity=".30" filter="url(#v3blur)"/>`) }
   const nn = pr(cx, gy1, top); parts.push(`<text x="${nn.x}" y="${nn.y - 5}" text-anchor="middle" font-size="12" font-weight="700" fill="#1f2937">N ↑</text>`)
   // règle des cotes
   const rs = niceStep((top - bot) / 5), ra = pr(gx0, gy0, top), rb = pr(gx0, gy0, bot)
@@ -183,17 +190,17 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
       const c = N[j][i], q = ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as [number, number][]).map(([ii, jj]) => { const v_ = vis(N[jj][ii]); return pr(X_(ii), Y_(jj), v_ ? v_.e0 : N[jj][ii].h) }), id0 = vis(c)?.id
       if (!id0) continue
       const rv = fv ? fv((X_(i) + X_(i + 1)) / 2, (Y_(j) + Y_(j + 1)) / 2, id0, 0) : null, fc = fv ? (rv ? fT!(rv.v) : '#ddd') : lc(id0)
-      topF.push({ d: (q[0].d + q[2].d) / 2, g: `<polygon points="${q.map(pt).join(' ')}" fill="${fc}" stroke="#fff" stroke-opacity=".3" stroke-width=".5">${rv ? `<title>${lay(id0)?.name} · ${fmtNum(rv.v, 2)} ${opt?.unit ?? ''} (proche de ${rv.sd})</title>` : ''}</polygon>` })
+      topF.push({ d: (q[0].d + q[2].d) / 2, g: `<polygon points="${q.map(pt).join(' ')}" fill="${fc}" stroke="${fc}" stroke-width=".7">${rv ? `<title>${lay(id0)?.name} · ${fmtNum(rv.v, 2)} ${opt?.unit ?? ''} (proche de ${rv.sd})</title>` : ''}</polygon>` })
     }
     const near = (a: Q, b: Q) => a.d < b.d
     const wy0 = pr(cx, ay0, zm), wy1 = pr(cx, ay1, zm), wx0 = pr(ax0, cy, zm), wx1 = pr(ax1, cy, zm)
     const walls = [near(wy0, wy1) ? { fix: 'y', v: ay0, j: 0 } : { fix: 'y', v: ay1, j: ng }, near(wx0, wx1) ? { fix: 'x', v: ax0, i: 0 } : { fix: 'x', v: ax1, i: ng }] as { fix: 'x' | 'y'; v: number; i?: number; j?: number }[]
-    const wl: { d: number; g: string }[] = []
     const hmax = Math.max(...P.map((p) => p.h))
-    walls.forEach((w) => {
+    const wls: { d: number; g: string }[][] = [[], []], wext: string[] = ['', '']
+    walls.forEach((w, wi) => {
+      const wl = wls[wi], PW = (k2: number, e: number) => (w.fix === 'y' ? pr(X_(k2), w.v, e) : pr(w.v, Y_(k2), e)), nodeAt = (kk: number) => (w.fix === 'y' ? N[w.j!][kk] : N[kk][w.i!])
       for (let kk = 0; kk < ng; kk++) {
-        const A = w.fix === 'y' ? N[w.j!][kk] : N[kk][w.i!], B = w.fix === 'y' ? N[w.j!][kk + 1] : N[kk + 1][w.i!]
-        const P_ = (k2: number, e: number) => (w.fix === 'y' ? pr(X_(k2), w.v, e) : pr(w.v, Y_(k2), e))
+        const A = nodeAt(kk), B = nodeAt(kk + 1), P_ = PW
         new Set(A.L.concat(B.L).map((l) => l.id).filter((id) => !hidden.has(id))).forEach((id) => {
           const a = A.L.find((l) => l.id === id), b = B.L.find((l) => l.id === id), a_ = (a || b)!, b_ = (b || a)!
           if (fv) {
@@ -210,9 +217,23 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
           wl.push({ d: pts.reduce((t, z) => t + z.d, 0) / 4, g: `<polygon points="${pts.map(pt).join(' ')}" fill="${lc(id)}" stroke="${lc(id)}" stroke-width=".6"/>` })
         })
       }
+      // contacts entre couches (traits fins sombres), arête haute lumineuse, arêtes verticales
+      let ex = ''
+      order.filter((id) => !hidden.has(id)).forEach((id) => {
+        let seg: string[] = []; const flush = () => { if (seg.length > 1) ex += `<polyline points="${seg.join(' ')}" fill="none" stroke="#0f172a" stroke-opacity=".32" stroke-width="1"/>`; seg = [] }
+        for (let kk = 0; kk <= ng; kk++) { const l = nodeAt(kk).L.find((q) => q.id === id); if (l && l.e1 > bot + 1e-6) seg.push(pt(PW(kk, l.e1))); else flush() }
+        flush()
+      })
+      const tl: string[] = []; for (let kk = 0; kk <= ng; kk++) tl.push(pt(PW(kk, nodeAt(kk).h)))
+      ex += `<polyline points="${tl.join(' ')}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-linejoin="round"/>`
+      ex += `<polyline points="${pt(PW(0, nodeAt(0).h))} ${pt(PW(0, bot))}" stroke="#0f172a" stroke-opacity=".4"/><polyline points="${pt(PW(ng, nodeAt(ng).h))} ${pt(PW(ng, bot))}" stroke="#0f172a" stroke-opacity=".4"/>`
+      wext[wi] = ex
     })
-    items.push({ d: 1e9, g: `<g opacity="${cfg.vop}">${wl.sort((a, b) => b.d - a.d).map((x) => x.g).join('')}</g>` })
-    items.push({ d: 1e9 - 1, g: `<g opacity="${cfg.vop}">${topF.sort((a, b) => b.d - a.d).map((x) => x.g).join('')}</g>` })
+    // la paroi vue à gauche est à l'ombre, celle de droite est éclairée
+    const wsx = walls.map((w) => (w.fix === 'y' ? pr(cx, w.v, zm) : pr(w.v, cy, zm)).x), dark = wsx[0] <= wsx[1] ? 0 : 1
+    const grp = (wi: number) => `<g opacity="${cfg.vop}"><g filter="url(#${wi === dark ? 'v3wD' : 'v3wL'})">${wls[wi].sort((a, b) => b.d - a.d).map((x) => x.g).join('')}</g>${wext[wi]}</g>`
+    items.push({ d: 1e9, g: grp(dark) + grp(1 - dark) })
+    items.push({ d: 1e9 - 1, g: `<g opacity="${cfg.vop}"><g filter="url(#v3top)">${topF.sort((a, b) => b.d - a.d).map((x) => x.g).join('')}</g></g>` })
   }
   items.sort((a, b) => b.d - a.d)
   // surface de la nappe (polygone trié par angle)
@@ -231,11 +252,11 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
     for (let q = 0; q <= 4; q++) { const y = by + bh - (q / 4) * bh; leg += `<line x1="${bx + 14}" x2="${bx + 18}" y1="${y}" y2="${y}" stroke="#4a5a6d"/><text x="${bx + 20}" y="${y + 3}" font-size="10" fill="#4a5a6d">${vA(q / 4)}</text>` }
     leg += `<text x="${bx - 2}" y="${by - 8}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1f2937">Paramètre — ${opt?.param.l ?? ''}${opt?.unit ? ` (${opt.unit})` : ''}${lg ? ' · log' : ''}</text>`
   }
-  const html = `<rect width="${W}" height="${H}" fill="#f7f9fc"/><defs><linearGradient id="v3body" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#334155" stop-opacity=".45"/><stop offset="22%" stop-color="#fff" stop-opacity=".8"/><stop offset="45%" stop-color="#fff" stop-opacity=".08"/><stop offset="78%" stop-color="#94a3b8" stop-opacity=".25"/><stop offset="100%" stop-color="#1e293b" stop-opacity=".5"/></linearGradient></defs>`
+  const html = `<defs><radialGradient id="v3bg" cx="50%" cy="42%" r="78%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#dfe6ef"/></radialGradient><filter id="v3blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${Math.max(6, Math.min(W, H) * 0.02).toFixed(1)}"/></filter>${fx}</defs><rect width="${W}" height="${H}" fill="url(#v3bg)"/><defs><linearGradient id="v3body" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#334155" stop-opacity=".45"/><stop offset="22%" stop-color="#fff" stop-opacity=".8"/><stop offset="45%" stop-color="#fff" stop-opacity=".08"/><stop offset="78%" stop-color="#94a3b8" stop-opacity=".25"/><stop offset="100%" stop-color="#1e293b" stop-opacity=".5"/></linearGradient></defs>`
     + parts.join('') + items.map((i) => i.g).join('') + water + leg
     + `<text x="${W - 8}" y="14" text-anchor="end" font-size="10" fill="#6b7280">${cfg.ngf ? 'Cotes NGF' : 'Profondeurs'} · exagération ×${ve} · glisser : tourner · Maj+glisser : déplacer · molette : zoom · double-clic : réinitialiser</text>`
 
-  const onDown = (e: React.PointerEvent) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, c: cam, pan: e.shiftKey || e.button === 2 } }
+  const onDown = (e: React.PointerEvent) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, c: cam, pan: e.shiftKey || e.button === 2 }; setMoving(true) }
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current; if (!d) return
     const ddx = e.clientX - d.x, ddy = e.clientY - d.y
@@ -244,7 +265,7 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
   }
   return (
     <div ref={box} className="relative h-[calc(100vh-15rem)] min-h-[460px] w-full select-none overflow-hidden rounded-xl border bg-[#f7f9fc]" style={{ touchAction: 'none', cursor: drag.current ? 'grabbing' : 'grab' }}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null }} onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null; setMoving(false) }} onContextMenu={(e) => e.preventDefault()}
       onDoubleClick={() => setCam({ az: -35, el: 28, zoom: 1, px: 0, py: 0 })}>
       <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg" style={{ fontFamily: 'Inter, Arial, sans-serif' }} dangerouslySetInnerHTML={{ __html: html }} />
     </div>

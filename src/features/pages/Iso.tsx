@@ -25,6 +25,7 @@ import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 
 const Scene3D = React.lazy(() => import('@/features/iso/Scene3D'))
+const VolumeReal = React.lazy(() => import('@/features/iso/VolumeReal'))
 
 function Sec({ id, title, cfg, set, children, hint }: { id: string; title: string; cfg: IsoCfg; set: (p: Partial<IsoCfg>) => void; children: React.ReactNode; hint?: string }) {
   return (
@@ -76,7 +77,7 @@ export function IsoPage() {
   const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
   const view = cfg.view
   const fitH = fit && box && box.h > 200 ? box.h : undefined, fitW = fit && box && box.w > 300 ? box.w : undefined
-  const vol2d = view === '3d' && cfg.v3 === 'vol'
+  const real = view === '3d' && cfg.v3 === 'vol' && cfg.vreal, vol2d = view === '3d' && cfg.v3 === 'vol' && !cfg.vreal
   const exp = (f: 'svg' | 'png') => {
     if (vol2d) { exportSvg(vol3.current?.svg() ?? null, 'volume_3d', f, project); return }
     if (view === '3d') { const u = scene.current?.png(); if (!u) return; fetch(u).then((r) => r.blob()).then((b) => download(b, `${slug(project.name)}_3d_${stamp()}.png`, 'image/png')); return }
@@ -103,6 +104,7 @@ export function IsoPage() {
           : !opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
             : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} />}</FitSvg>
             : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
+            : real ? <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><VolumeReal project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>
             : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />
             : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>
@@ -174,7 +176,12 @@ export function IsoPage() {
               <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['cont', 'Contours continus (isolignes)'], ['curves', 'Courbes de valeurs']]} /></Row>
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
-                <Sw label="Afficher les tubes des sondages" v={cfg.tubes} on={(b) => set({ tubes: b })} />
+                <Row label="Style du rendu"><Sel v={cfg.vreal ? 'real' : 'tech'} on={(v) => set({ vreal: v === 'real' })} opts={[['tech', 'Technique (SVG, exportable)'], ['real', 'Réaliste (WebGL : matières, ombres)']]} /></Row>
+                {cfg.vreal && <>
+                  {cfg.vcol === 'layer' && <Sw label="Terrain en herbe (sinon sol de la 1re couche)" v={cfg.vgrass} on={(b) => set({ vgrass: b })} />}
+                  <p className="text-[11px] text-muted-foreground">Matières déduites du nom des couches (sable, argile, grave, remblai, roche). Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. Export PNG uniquement.</p>
+                </>}
+                {!cfg.vreal && <Sw label="Afficher les tubes des sondages" v={cfg.tubes} on={(b) => set({ tubes: b })} />}
                 <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>
                 {false && cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par couche']]} /></Row>}
                 {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{true ? 'Valeur interpolée dans chaque couche selon la position relative (toit → base) : 3 sondages les plus proches (1/d²), ou 4 en IDW ; mode « par couche » = moyenne de la couche. Réglages dans « Champ de valeurs ».' : cfg.vfield === 'layer' ? 'Valeur interpolée couche par couche (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
