@@ -15,7 +15,7 @@ export interface SceneApi { view: (k: 'iso' | 'front' | 'side' | 'top') => void;
 
 export default function Scene3D({ project, list, opt, cfg, api }: { project: Project; list: Sondage[]; opt?: ParamOpt; cfg: IsoCfg; api: React.MutableRefObject<SceneApi | null> }) {
   const mount = React.useRef<HTMLDivElement>(null)
-  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene; dirty?: boolean; placed?: boolean; root?: THREE.Group; labels?: { el: HTMLDivElement; v: THREE.Vector3 }[]; anim?: (() => void) | null }>({})
+  const st = React.useRef<{ cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; d?: number; maxD?: number; ve?: number; gl?: THREE.WebGLRenderer; sc?: THREE.Scene; dirty?: boolean; placed?: boolean; root?: THREE.Group; labels?: { el: HTMLDivElement; v: THREE.Vector3; dy?: number }[]; anim?: (() => void) | null }>({})
   const [info, setInfo] = React.useState<{ i: number | null; az: number | null; Vsat: number; allZt: boolean } | null>(null)
   const log = !!opt?.param.log
   const filt = React.useMemo(() => ({ layer: cfg.layer || undefined, slice: cfg.slice ? { z: cfg.sz, h: cfg.sh } : undefined }), [cfg.layer, cfg.slice, cfg.sz, cfg.sh])
@@ -65,6 +65,8 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     })
   }, [vol, sampler, range, log, bands, n, cfg.pal, cfg.palRev])
 
+  const veB = cfg.wFlow || cfg.wAnim ? cfg.ve : 1 // échelle verticale « cuite » dans la géométrie
+
   // scène, caméra et contrôles : créés une seule fois ; l'image n'est redessinée que si quelque chose change
   React.useEffect(() => {
     const el = mount.current!
@@ -90,7 +92,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       s.dirty = false
       renderer.render(scene, cam)
       const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight
-      ;(s.labels ?? []).forEach(({ el: e, v }) => { tmp.copy(v).project(cam); e.style.display = tmp.z < 1 ? 'block' : 'none'; e.style.left = `${(tmp.x * 0.5 + 0.5) * W}px`; e.style.top = `${(-tmp.y * 0.5 + 0.5) * H}px` })
+      ;(s.labels ?? []).forEach(({ el: e, v, dy }) => { tmp.copy(v); tmp.y = tmp.y * (s.root?.scale.y ?? 1) + (dy ?? 0); tmp.project(cam); e.style.display = tmp.z < 1 ? 'block' : 'none'; e.style.left = `${(tmp.x * 0.5 + 0.5) * W}px`; e.style.top = `${(-tmp.y * 0.5 + 0.5) * H}px` })
     }
     loop()
     const ro = new ResizeObserver(() => { const W = el.clientWidth, H = el.clientHeight; renderer.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); st.current.dirty = true })
@@ -105,7 +107,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     if (!S0.sc || !S0.cam || !S0.ctl) return
     const root = new THREE.Group(); S0.sc.add(root)
     const scene = root
-    const ve = cfg.ve
+    const ve = veB
     let anim: (() => void) | null = null
     const cx = pos.reduce((a, p) => a + p.x, 0) / (pos.length || 1), cy = pos.reduce((a, p) => a + p.y, 0) / (pos.length || 1)
     const extent = Math.max(30, ...pos.map((p) => Math.hypot(p.x - cx, p.y - cy)))
@@ -119,7 +121,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     const dispose: { dispose: () => void }[] = []
     const grid = new THREE.GridHelper(extent * 3, 12, 0x888888, 0xcccccc); grid.position.y = 0.01
     ;(grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; scene.add(grid)
-    const labelEls: { el: HTMLDivElement; v: THREE.Vector3 }[] = []
+    const labelEls: { el: HTMLDivElement; v: THREE.Vector3; dy?: number }[] = [] // dy : décalage vertical en unités de scène, non exagéré
     const host = document.createElement('div'); host.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'; el.appendChild(host)
     const hidden = new Set(cfg.volHide)
     const mode = cfg.v3
@@ -136,7 +138,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
           const m = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, hgt, 16), new THREE.MeshLambertMaterial({ color: l?.color ?? '#ccc', transparent: op < 1, opacity: op, depthWrite: op >= 1 }))
           m.position.y = (Y(s, t.top) + Y(s, t.base)) / 2; g.add(m); dispose.push(m.geometry, m.material as THREE.Material)
         })
-        if (mode === 'vol' && cfg.vcol !== 'param' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.45, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 0.5, Y(s, p.z), 0); g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
+        if (mode === 'vol' && cfg.vcol !== 'param' && opt && range) data[i].forEach((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.45, 12, 10), new THREE.MeshLambertMaterial({ color: col(p.v) })); m.position.set(rad * 0.5, Y(s, p.z), 0); m.userData.unY = true; g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
       } else if (mode === 'tubes') {
         const pts = data[i]
         const bot = depthMax(s)
@@ -156,7 +158,7 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       if (cfg.names) {
         const lab = document.createElement('div'); lab.textContent = s.name
         lab.style.cssText = 'position:absolute;font:600 11px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-100%);white-space:nowrap'
-        host.appendChild(lab); labelEls.push({ el: lab, v: new THREE.Vector3(x - cx, (ztop(s) - zref) * ve + 1.5, -(y - cy)) })
+        host.appendChild(lab); labelEls.push({ el: lab, v: new THREE.Vector3(x - cx, (ztop(s) - zref) * ve, -(y - cy)), dy: 1.5 })
       }
     })
 
@@ -191,15 +193,15 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         const eg2 = new THREE.BufferGeometry(); eg2.setAttribute('position', new THREE.Float32BufferAttribute(ev, 3))
         const em = new THREE.LineBasicMaterial({ color: 0x1f2937, transparent: true, opacity: 0.55 }); scene.add(new THREE.LineSegments(eg2, em)); dispose.push(eg2, em)
         // nord (y croissant = −z de la scène) et axe vertical gradué au coin avant gauche
-        const mk = (txt: string, v: THREE.Vector3, css = '') => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'position:absolute;font:700 12px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-50%);white-space:nowrap;' + css; host.appendChild(d); labelEls.push({ el: d, v }) }
+        const mk = (txt: string, v: THREE.Vector3, css = '', dy = 0) => { const d = document.createElement('div'); d.textContent = txt; d.style.cssText = 'position:absolute;font:700 12px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff;transform:translate(-50%,-50%);white-space:nowrap;' + css; host.appendChild(d); labelEls.push({ el: d, v, dy }) }
         const topMax = Math.max(...Array.from(top)), botMin = Math.min(...Array.from(bot))
-        mk('N ↑', new THREE.Vector3(0, (topMax - zref) * ve + 2, -(g.y0 + g.ny * g.step - cy) - g.step * 3))
+        mk('N ↑', new THREE.Vector3(0, (topMax - zref) * ve, -(g.y0 + g.ny * g.step - cy) - g.step * 3), '', 2)
         const ax = g.x0 - cx - g.step * 2, az = -(g.y0 - cy) + g.step * 2
         const al = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, (topMax - zref) * ve, az), new THREE.Vector3(ax, (botMin - zref) * ve, az)])
         const am = new THREE.LineBasicMaterial({ color: 0x374151 }); scene.add(new THREE.Line(al, am)); dispose.push(al, am)
         const span = topMax - botMin, tstep = span > 40 ? 10 : span > 15 ? 5 : 2
         for (let e = Math.ceil(botMin / tstep) * tstep; e <= topMax + 1e-6; e += tstep) mk(`${fmtNum(cfg.ngf ? e : Math.abs(e), 0)} —`, new THREE.Vector3(ax, (e - zref) * ve, az), 'font-weight:500;font-size:11px;color:#4b5563;transform:translate(-100%,-50%)')
-        mk(cfg.ngf ? 'm NGF' : 'm/TN', new THREE.Vector3(ax, (topMax - zref) * ve + 4, az), 'font-weight:600;font-size:10px;color:#6b7280')
+        mk(cfg.ngf ? 'm NGF' : 'm/TN', new THREE.Vector3(ax, (topMax - zref) * ve, az), 'font-weight:600;font-size:10px;color:#6b7280', 4)
       }
 
       // nappe : surface piézométrique, volume d'eau, écoulement
@@ -290,9 +292,10 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     }
 
     const d = extent * 2.6 + maxD
-    if (!S0.placed) { S0.cam.position.set(d * 0.8, d * 0.6, d * 0.9); S0.ctl.target.set(0, -maxD * ve * 0.4, 0); S0.ctl.update(); S0.placed = true }
+    if (!S0.placed) { S0.cam.position.set(d * 0.8, d * 0.6, d * 0.9); S0.ctl.target.set(0, -maxD * cfg.ve * 0.4, 0); S0.ctl.update(); S0.placed = true }
     S0.root = root
-    S0.d = d; S0.maxD = maxD; S0.ve = ve; S0.labels = labelEls; S0.anim = anim; S0.dirty = true
+    root.scale.y = cfg.ve / veB; root.traverse((o) => { if (o.userData.unY) o.scale.y = veB / cfg.ve })
+    S0.d = d; S0.maxD = maxD; S0.ve = cfg.ve; S0.labels = labelEls; S0.anim = anim; S0.dirty = true
     if (water) setInfo({ i: water.plane?.i ?? null, az: water.plane?.az ?? null, Vsat: water.Vsat, allZt: list.filter((s) => ok(s.nappe)).every((s) => ok(s.zt)) }); else setInfo(null)
     return () => {
       S0.anim = null; S0.labels = []
@@ -301,7 +304,16 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
       if (host.parentNode === el) el.removeChild(host)
       S0.dirty = true
     }
-  }, [project, list, opt, data, range, vol, water, sampler, pos, cfg.v3, cfg.ve, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev, cfg.vfield, volCols, cfg.wSurf, cfg.wVol, cfg.wFlow, cfg.wAnim]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, list, opt, data, range, vol, water, sampler, pos, cfg.v3, veB, cfg.xray, cfg.cw, cfg.ngf, cfg.names, cfg.volHide, cfg.fop, cfg.fdist, cfg.fmode, cfg.nlev, cfg.sz, cfg.sh, cfg.layer, cfg.pal, cfg.palRev, cfg.vfield, volCols, cfg.wSurf, cfg.wVol, cfg.wFlow, cfg.wAnim]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // exagération verticale : appliquée à l'échelle Y de la scène (sans reconstruction), sauf pour les flux d'eau, construits à l'échelle réelle
+  React.useEffect(() => {
+    const S0 = st.current
+    if (!S0.root) return
+    S0.root.scale.y = cfg.ve / veB; S0.ve = cfg.ve
+    S0.root.traverse((o) => { if (o.userData.unY) o.scale.y = veB / cfg.ve })
+    S0.dirty = true
+  }, [cfg.ve, veB])
 
   // opacité des couches : réglée sur les matériaux existants, sans reconstruire la scène
   React.useEffect(() => {
