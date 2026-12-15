@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { groupColor, groupsOf } from '@/core/calc'
+import { iconOf, TYPE_LABEL } from './sondIcon'
 import { DATA_KEYS, TEST } from '@/core/catalog'
 import { ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
@@ -170,8 +171,10 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
   const legend = [...groups.map((g) => ({ g, n: gcount(g), col: groupColor(project, g) })), ...(pts.some((p) => !p.s.grp) ? [{ g: '', n: pts.filter((p) => !p.s.grp).length, col: groupColor(project, undefined) }] : [])]
   const anyAuto = pts.some((p) => p.auto)
   const tk = cfg.tests ? INSITU.map((k) => ({ t: { key: k, label: TEST[k].label, col: testColor(k) }, n: pts.filter((p) => testsOf(p.s).some((x) => x.key === k)).length })).filter((x) => x.n > 0) : []
-  const nL = legend.length + (anyAuto ? 1 : 0), LH = (tk.length ? 17.3 + 5.2 * (nL + tk.length) : 10.9 + 5.2 * nL) * k // hauteur exacte du cadre de légende
-  const LWd = Math.max(60, 12 + 1.7 * Math.max(...legend.map((l) => (l.g || 'Sondages').length + 6), ...tk.map((x) => x.t.label.length + 6), anyAuto ? 32 : 0, 22)) * k
+  const ty = Object.values(pts.reduce<Record<string, { t: string; href: string; wide: boolean; n: number }>>((a, p) => { const ic = iconOf(p.s); if (ic) (a[ic.type] ??= { ...ic, t: ic.type, n: 0 }).n++; return a }, {}))
+  const oT = ty.length ? 6 + 5.2 * ty.length : 0 // place prise par la rubrique « types de sondage »
+  const nL = legend.length + (anyAuto ? 1 : 0), LH = (tk.length ? 17.3 + 5.2 * (nL + tk.length) + oT : 10.9 + 5.2 * nL + oT) * k // hauteur exacte du cadre de légende
+  const LWd = Math.max(60, 12 + 1.7 * Math.max(...legend.map((l) => (l.g || 'Sondages').length + 6), ...tk.map((x) => x.t.label.length + 6), ...ty.map((x) => TYPE_LABEL[x.t].length + 8), anyAuto ? 32 : 0, 22)) * k
   const rows = pts.slice(0, 32)
   const colsT = [['Sondage', 0], ['X (m)', 24], ['Y (m)', 48], ['Z (m)', 74], ['Prof. (m)', 92]] as const
   return (
@@ -184,9 +187,9 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
               const col = groupColor(project, p.s.grp), px = X(p.x), py = Y(p.y), r = 2.4 * k
               return (
                 <g key={p.s.id} transform={`translate(${px},${py})`}>
-                  <circle r={r + 0.6 * k} fill="#fff" stroke="#000" strokeWidth={0.3} />
-                  <circle r={r} fill={col} stroke="#000" strokeWidth={0.25 * k} />
-                  <path d={`M${-r} 0H${r}M0 ${-r}V${r}`} stroke="#fff" strokeWidth={0.45 * k} />
+                  {(() => { const ic = iconOf(p.s); return ic
+                    ? <><circle r={r + 0.9 * k} fill="#fff" stroke={col} strokeWidth={0.7 * k} /><image href={ic.href} x={-r * (ic.wide ? 1.15 : 0.95)} y={-r * 0.95} width={r * (ic.wide ? 2.3 : 1.9)} height={r * 1.9} /></>
+                    : <><circle r={r + 0.6 * k} fill="#fff" stroke="#000" strokeWidth={0.3} /><circle r={r} fill={col} stroke="#000" strokeWidth={0.25 * k} /><path d={`M${-r} 0H${r}M0 ${-r}V${r}`} stroke="#fff" strokeWidth={0.45 * k} /></> })()}
                   {p.auto && <circle r={r + 2 * k} fill="none" stroke="#000" strokeWidth={0.3 * k} strokeDasharray={`${0.8 * k} ${0.8 * k}`} />}
                   {cfg.names && <text x={r + 1.6 * k} y={-r} fontSize={3.8 * k} fontWeight={700} fill="#000" stroke="#fff" strokeWidth={1 * k} paintOrder="stroke">{p.s.name}</text>}
                   {cfg.tests && testsOf(p.s).map((t, i) => <rect key={t.key} x={r + 1.6 * k + i * 2.5 * k} y={-r + 1 * k} width={2 * k} height={2 * k} fill={t.col} stroke="#000" strokeWidth={0.2 * k} />)}
@@ -199,10 +202,13 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
               <g transform={`translate(${3 * k},${mh - LH - 3 * k})`}>
                 <rect width={LWd} height={LH} fill="#fff" fillOpacity={0.94} stroke="#0f172a" strokeWidth={0.35} />
                 <text x={3 * k} y={6 * k} fontSize={4 * k} fontWeight={700}>LÉGENDE</text>
-                {legend.map((l, i) => <g key={l.g} transform={`translate(${6 * k},${(11.6 + i * 5.2) * k})`}><circle r={1.9 * k} fill={l.col} stroke="#000" strokeWidth={0.25 * k} /><path d={`M${-1.9 * k} 0H${1.9 * k}M0 ${-1.9 * k}V${1.9 * k}`} stroke="#fff" strokeWidth={0.4 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.2 * k}>{l.g || 'Sondages'} ({l.n})</text></g>)}
-                {tk.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + 2.6) * k} fontSize={3 * k} fontWeight={700} fill="#475569">ESSAIS IN SITU RÉALISÉS</text>}
-                {tk.map((x, i) => <g key={x.t.key} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + 6.4 + i * 5.2) * k})`}><rect x={-1.8 * k} y={-1.8 * k} width={3.6 * k} height={3.6 * k} fill={x.t.col} stroke="#000" strokeWidth={0.25 * k} /><text x={5 * k} y={1.2 * k} fontSize={3.1 * k}>{x.t.label} ({x.n})</text></g>)}
+                {legend.map((l, i) => <g key={l.g} transform={`translate(${6 * k},${(11.6 + i * 5.2) * k})`}><circle r={1.9 * k} fill="#fff" stroke={l.col} strokeWidth={0.7 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.2 * k}>{l.g || 'Sondages'} ({l.n})</text></g>)}
                 {anyAuto && <g transform={`translate(${6 * k},${(11.6 + legend.length * 5.2) * k})`}><circle r={1.9 * k} fill="none" stroke="#000" strokeWidth={0.3 * k} strokeDasharray={`${0.7 * k} ${0.7 * k}`} /><text x={5 * k} y={1.3 * k} fontSize={3.2 * k}>Position indicative (non relevée)</text></g>}
+                {ty.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + 2.6) * k} fontSize={3 * k} fontWeight={700} fill="#475569">TYPES DE SONDAGE</text>}
+                {ty.map((x, i) => <g key={x.t} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + 6.4 + i * 5.2) * k})`}><image href={x.href} x={-2.5 * k * (x.wide ? 1.2 : 1)} y={-2.5 * k} width={5 * k * (x.wide ? 1.2 : 1)} height={5 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.1 * k}>{TYPE_LABEL[x.t]} ({x.n})</text></g>)}
+                {tk.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + oT + 2.6) * k} fontSize={3 * k} fontWeight={700} fill="#475569">ESSAIS IN SITU RÉALISÉS</text>}
+                {tk.map((x, i) => <g key={x.t.key} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + oT + 6.4 + i * 5.2) * k})`}><rect x={-1.8 * k} y={-1.8 * k} width={3.6 * k} height={3.6 * k} fill={x.t.col} stroke="#000" strokeWidth={0.25 * k} /><text x={5 * k} y={1.2 * k} fontSize={3.1 * k}>{x.t.label} ({x.n})</text></g>)}
+                
               </g>
             )}
             {cfg.table && (

@@ -19,6 +19,7 @@ import type { Project, Sondage } from '@/core/types'
 import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
 import { gridPos } from '@/core/placer'
+import { iconOf, TYPE_LABEL } from '@/features/plan/sondIcon'
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
@@ -107,6 +108,7 @@ export function PlanPage() {
   }
   if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<MapPin />} title="Aucun sondage à placer" description="Ajoutez des sondages (page Sondages & strates) pour les voir sur le plan." /></div>
 
+  const types = Object.values(pts.reduce<Record<string, { t: string; href: string; n: number }>>((a, p) => { const ic = iconOf(p.s); if (ic) (a[ic.type] ??= { t: ic.type, href: ic.href, n: 0 }).n++; return a }, {}))
   const gridStep = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find((s) => s * base.sc * view.k >= 60) ?? 1000
   const gx: number[] = [], gy: number[] = []
   const wmin = inv(0, H), wmax = inv(W, 0)
@@ -141,9 +143,11 @@ export function PlanPage() {
               return (
                 <g key={p.s.id} transform={`translate(${X(p.x)},${Y(p.y)})`} onPointerDown={(e) => onDown(e, p.s.id)} onDoubleClick={() => setPage('coupe')} style={{ cursor: 'move' }}>
                   {isA && <circle r={13} fill={col} fillOpacity={0.18} stroke={col} />}
-                  <circle r={6.5} fill={col} stroke="hsl(var(--background))" strokeWidth={2} />
+                  {(() => { const ic = iconOf(p.s); return ic
+                    ? <><circle r={15} fill="#fff" stroke={col} strokeWidth={2.5} /><image href={ic.href} x={ic.wide ? -12 : -10} y={-10} width={ic.wide ? 24 : 20} height={20} style={{ pointerEvents: 'none' }} /></>
+                    : <circle r={6.5} fill={col} stroke="hsl(var(--background))" strokeWidth={2} /> })()}
                   {p.auto && <circle r={9} fill="none" stroke="hsl(var(--muted-foreground))" strokeDasharray="2 2" />}
-                  {planLabels && <text y={-12} textAnchor="middle" fontSize={11} fontWeight={isA ? 700 : 500} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{p.s.name}</text>}
+                  {planLabels && <text y={iconOf(p.s) ? -19 : -12} textAnchor="middle" fontSize={11} fontWeight={isA ? 700 : 500} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{p.s.name}</text>}
                 </g>
               )
             })}
@@ -171,6 +175,7 @@ export function PlanPage() {
           {groups.length > 0 && (
             <Card><CardContent className="space-y-1.5 p-4"><div className="text-xs font-medium text-muted-foreground">Groupes</div>
               {groups.map((g) => <div key={g} className="flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ background: groupColor(project, g) }} />{g}<span className="ml-auto text-xs text-muted-foreground">{project.sondages.filter((s) => s.grp === g).length}</span></div>)}
+              {types.length > 0 && <div className="mt-1 space-y-1 border-t pt-2"><div className="text-xs font-medium text-muted-foreground">Types</div>{types.map(({ t, href, n }) => <div key={t} className="flex items-center gap-2 text-sm"><img src={href} alt="" className="h-5 w-5 object-contain" />{TYPE_LABEL[t]}<span className="ml-auto text-xs text-muted-foreground">{n}</span></div>)}</div>}
               <div className="pt-1 text-[11px] text-muted-foreground">○ pointillé = position automatique</div></CardContent></Card>
           )}
         </div>}
