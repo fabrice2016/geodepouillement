@@ -53,6 +53,10 @@ export interface PlanImg { name: string; src: string; w: number; h: number; a: P
 
 export interface Project {
   name: string
+  /** Adresse ou lieu du site (rapport des risques naturels, fond de plan) */
+  adresse?: string
+  /** Position géocodée de l'adresse (WGS84), Géoplateforme IGN */
+  adresseGeo?: { label: string; context: string; lon: number; lat: number; insee: string; commune: string }
   profiles: Profile[]
   layers: Layer[]
   sondages: Sondage[]

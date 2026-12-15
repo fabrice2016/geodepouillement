@@ -1,4 +1,4 @@
-import { bbox, CARTES, planIgn, sections, type CarteDef, type Rapport } from './georisques'
+import { avecCarteInond, bbox, sourcesComplementaires, CARTES, hydroAuto, planIgn, sections, type CarteDef, type Rapport } from './georisques'
 
 /** Charte du rapport de référence (Technosol) */
 const TEAL = '169DAD', TEXTE = '3C3C3B', FONT = 'Arial'
@@ -17,6 +17,19 @@ async function carteBytes(r: Rapport, def: CarteDef): Promise<Uint8Array | null>
     const g = c.getContext('2d')!
     g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 640)
     imgs.forEach((i) => g.drawImage(i, 0, 0, 640, 640))
+    /* légendes : encadré blanc en bas à gauche, comme à l'écran */
+    if (def.leg?.length) {
+      const k = (def.echelleLeg ?? 0.75) * 1.52, pad = 6, gap = 8, maxW = 600
+      const L = await Promise.all(def.leg.map((l) => loadImg(l.url).catch(() => null)))
+      const items = def.leg.map((l, i) => ({ im: L[i], y0: l.y0 ?? 0, hh: (l.y1 ?? l.h) - (l.y0 ?? 0), w: l.w * k, h: ((l.y1 ?? l.h) - (l.y0 ?? 0)) * k })).filter((q) => q.im)
+      let x = 0, y = 0, rowH = 0, W = 0
+      const placed = items.map((q) => { if (x + q.w > maxW && x > 0) { x = 0; y += rowH + gap; rowH = 0 } const r = { ...q, x, y }; x += q.w + gap; rowH = Math.max(rowH, q.h); W = Math.max(W, x - gap); return r })
+      const H = y + rowH, ox = 10, oy = 630 - H - 2 * pad
+      if (placed.length) {
+        g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(ox, oy, W + 2 * pad, H + 2 * pad); g.strokeStyle = '#999'; g.lineWidth = 1; g.strokeRect(ox, oy, W + 2 * pad, H + 2 * pad)
+        placed.forEach((q) => g.drawImage(q.im!, 0, q.y0, q.im!.width, q.hh, ox + pad + q.x, oy + pad + q.y, q.w, q.h))
+      }
+    }
     g.strokeStyle = '#000'; g.lineWidth = 3
     g.beginPath(); g.moveTo(200, 180); g.lineTo(313, 313); g.stroke()
     g.strokeRect(310, 310, 20, 20)
@@ -37,7 +50,7 @@ const dataUrl = (u: string) => {
 /** Export Word (.docx) du rapport de risques naturels, selon la charte du rapport de référence */
 export async function exportWord(r: Rapport, ed: { geol: string; hydro: string }, projet: string, logo = '') {
   const D = await import('docx')
-  const { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType, Header, Footer, PageNumber, BorderStyle, TabStopType } = D
+  const { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType, Header, Footer, PageNumber, BorderStyle, TabStopType, ExternalHyperlink } = D
   const run = (text: string, o: { bold?: boolean; color?: string; size?: number; italics?: boolean } = {}) => new TextRun({ text, font: FONT, color: o.color ?? TEXTE, size: o.size ?? 22, bold: o.bold, italics: o.italics })
   const p = (t: string) => {
     const dash = /^\s*[-–—]\s+/.test(t)
@@ -52,6 +65,7 @@ export async function exportWord(r: Rapport, ed: { geol: string; hydro: string }
     return data ? [
       new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120 }, children: [new ImageRun({ type: 'png', data, transformation: { width: 380, height: 380 } })] }),
       new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(`${def.legende} · emprise ≈ ${km} km · ${def.credit}`, { color: TEAL, size: 18 })] }),
+      ...(def.noteLeg ? [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(def.noteLeg, { color: '777777', size: 16, italics: true })] })] : []),
     ] : [p(`${def.legende} : carte indisponible lors de l’export.`)]
   }
   const secs = sections(r)
@@ -59,13 +73,18 @@ export async function exportWord(r: Rapport, ed: { geol: string; hydro: string }
   const kids: InstanceType<typeof Paragraph>[] = [
     h1('6.   CONTEXTE GÉOLOGIQUE ET RISQUES NATURELS'),
     h2('6.1   Géologie'), ...ed.geol.split('\n').map(p), ...(await carte(CARTES.geol)),
-    h2('6.2   Contexte hydrogéologique'), ...ed.hydro.split('\n').map(p),
+    h2('6.2   Contexte hydrogéologique'), ...ed.hydro.split('\n').map(p), ...hydroAuto(r).map(p), ...(avecCarteInond(r) ? await carte(CARTES.inond) : []),
     h2('6.3   Risques naturels'),
   ]
   for (const [i, s] of secs.entries()) {
     kids.push(h3(`6.3.${i + 1}.   ${s.titre}`), ...s.texte.map(p))
     if (s.id in CARTES) kids.push(...(await carte(CARTES[s.id as keyof typeof CARTES])))
     kids.push(new Paragraph({ spacing: { after: 120 }, children: [run(`Source : ${s.source}`, { color: '777777', size: 16 })] }))
+  }
+  const liens = sourcesComplementaires(r)
+  if (liens.length) {
+    kids.push(h3('Sources complémentaires à consulter'))
+    for (const l of liens) kids.push(new Paragraph({ spacing: { after: 80 }, indent: { left: 360 }, children: [run('—  ', { bold: true, color: TEAL }), run(`${l.theme} : `, { bold: true, size: 20 }), new ExternalHyperlink({ link: l.url, children: [new TextRun({ text: l.label, font: FONT, size: 20, color: TEAL, underline: {} })] })] }))
   }
   if (r.echecs.length) kids.push(p(`Sources non joignables lors de la consultation : ${r.echecs.join(', ')}.`))
   kids.push(new Paragraph({ spacing: { before: 240 }, border: { top: { style: BorderStyle.SINGLE, size: 6, color: TEAL, space: 4 } }, children: [run(`Informations issues de bases publiques (Géorisques, BRGM, IGN), localisées au point géocodé « ${r.lieu.label} » : elles sont indicatives et doivent être confrontées à la parcelle réelle, aux documents d’urbanisme (PPR, PLU) et à la visite de site.`, { color: '777777', size: 16 })] }))

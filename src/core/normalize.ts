@@ -93,6 +93,11 @@ export function normalizeProject(s: any): Project | null {
   if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y } }
   const rp = s.refPlan
   if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
+  if (typeof s.adresse === 'string' && s.adresse.trim()) {
+    proj.adresse = s.adresse.trim()
+    const g = s.adresseGeo
+    if (g && Number.isFinite(+g.lon) && Number.isFinite(+g.lat)) proj.adresseGeo = { label: String(g.label ?? ''), context: String(g.context ?? ''), lon: +g.lon, lat: +g.lat, insee: String(g.insee ?? ''), commune: String(g.commune ?? '') }
+  }
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
   return proj
 }
@@ -105,6 +110,7 @@ export function toLegacyJson(p: Project) {
     activeId: p.activeId, ngf: p.ngf, crs: p.crs, geo: p.geo, par: p.par, gprof: p.gprof, gniv: p.gniv, fv: 2,
     ...(p.planImg ? { planImg: p.planImg } : {}),
     ...(p.refPlan ? { refPlan: p.refPlan } : {}),
+    ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }
 }

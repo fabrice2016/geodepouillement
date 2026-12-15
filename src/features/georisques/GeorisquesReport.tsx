@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
-import { bbox, CARTES, collect, geocode, planIgn, sections, type CarteDef, type Lieu, type Rapport } from './georisques'
+import { avecCarteInond, bbox, sourcesComplementaires, CARTES, collect, geocode, hydroAuto, planIgn, sections, type CarteDef, type Lieu, type Rapport } from './georisques'
 
 /** Bouton « Rapport risques naturels » : à partir du nom d'un lieu, réunit géologie, risques naturels et cavités dans un rapport imprimable. */
 export function GeorisquesButton() {
@@ -33,12 +33,13 @@ function Carte({ lieu, def }: { lieu: Lieu; def: CarteDef }) {
       <div className="relative mx-auto aspect-square w-full max-w-[420px] overflow-hidden bg-white" style={{ border: `1px solid ${CHARTE.teal}` }}>
         {base && <img src={planIgn(b)} alt="" className="absolute inset-0 h-full w-full" />}
         {layers.map((l, i) => <img key={i} src={l(b)} alt="" className="absolute inset-0 h-full w-full" />)}
+        {def.leg && <div className="absolute bottom-1 left-1 flex max-w-[95%] flex-wrap items-end gap-1.5 border border-neutral-400 bg-white/90 p-1">{def.leg.map((l, i) => { const k = def.echelleLeg ?? 0.75, y0 = l.y0 ?? 0, y1 = l.y1 ?? l.h; return <div key={i} style={{ width: l.w * k, height: (y1 - y0) * k, overflow: 'hidden' }}><img src={l.url} alt="Légende" style={{ width: l.w * k, height: l.h * k, marginTop: -y0 * k, maxWidth: 'none' }} /></div> })}</div>}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full"><line x1="24" y1="27" x2="48.5" y2="48.5" stroke="#000" strokeWidth="0.6" vectorEffect="non-scaling-stroke" /></svg>
         <span className="absolute left-1/2 top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 border-2 border-black" />
         <span className="absolute border-2 border-black bg-white px-1.5 py-0.5 text-[11px] font-bold text-black" style={{ left: '6%', top: '20%' }}>Site d’étude</span>
         <span className="absolute bottom-1 right-1 rounded bg-white/85 px-1 text-[9px] text-neutral-700">{credit}</span>
       </div>
-      <figcaption className="mt-1 text-center text-[11px]" style={{ color: CHARTE.teal }}>{legende} · emprise ≈ {km} km</figcaption>
+      <figcaption className="mt-1 text-center text-[11px]" style={{ color: CHARTE.teal }}>{legende} · emprise ≈ {km} km{def.noteLeg && <span className="mt-0.5 block italic" style={{ color: '#777' }}>{def.noteLeg}</span>}</figcaption>
     </figure>
   )
 }
@@ -80,7 +81,7 @@ function RapportView({ r, ed, projet, logo }: { r: Rapport; ed: Edit; projet: st
         <Texte t={ed.geol} />
         <Carte lieu={lieu} def={CARTES.geol} />
       </section>
-      <section className="break-inside-avoid"><H2>6.2&nbsp;&nbsp; Contexte hydrogéologique</H2><Texte t={ed.hydro} /></section>
+      <section className="break-inside-avoid"><H2>6.2&nbsp;&nbsp; Contexte hydrogéologique</H2><Texte t={ed.hydro} />{hydroAuto(r).map((t, k) => <p key={k} style={{ margin: '4px 0' }}>{t}</p>)}{avecCarteInond(r) && <Carte lieu={lieu} def={CARTES.inond} />}</section>
       <H2>6.3&nbsp;&nbsp; Risques naturels</H2>
       {secs.map((s, i) => (
         <section key={s.id} className="break-inside-avoid">
@@ -91,6 +92,12 @@ function RapportView({ r, ed, projet, logo }: { r: Rapport; ed: Edit; projet: st
         </section>
       ))}
       {r.echecs.length > 0 && <p className="rounded border border-amber-400 bg-amber-50 p-2 text-xs text-amber-900">Sources non joignables lors de la consultation : {r.echecs.join(', ')}.</p>}
+      {sourcesComplementaires(r).length > 0 && (
+        <section className="break-inside-avoid">
+          <h3 style={{ color: '#000', fontSize: 13.5, fontWeight: 700, textTransform: 'uppercase', margin: '14px 0 4px' }}>Sources complémentaires à consulter</h3>
+          {sourcesComplementaires(r).map((l) => <p key={l.url} style={{ margin: '3px 0 3px 14px', fontSize: 12 }}><span style={{ color: CHARTE.teal, fontWeight: 700 }}>—</span>&nbsp; <b style={{ fontWeight: 600 }}>{l.theme}</b> : <a href={l.url} target="_blank" rel="noreferrer" style={{ color: CHARTE.teal, textDecoration: 'underline', wordBreak: 'break-word' }}>{l.label}</a></p>)}
+        </section>
+      )}
       <p style={{ marginTop: 14, borderTop: `1px solid ${CHARTE.teal}`, paddingTop: 6, fontSize: 10.5, color: '#777' }}>Informations issues de bases publiques (Géorisques, BRGM, IGN), localisées au point géocodé « {lieu.label} » : elles sont indicatives et doivent être confrontées à la parcelle réelle, aux documents d’urbanisme (PPR, PLU) et à la visite de site.</p>
     </div>
   )
@@ -102,7 +109,7 @@ const HYDRO0 = 'Le niveau de la nappe est à renseigner d’après les relevés 
 function GeorisquesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const projet = useProject((s) => s.project.name)
   const logo = useUI((s) => s.printLogo)
-  const [q, setQ] = React.useState('')
+  const [q, setQ] = React.useState(() => useProject.getState().project.adresse ?? '')
   const [found, setFound] = React.useState<Lieu[]>([])
   const [lieu, setLieu] = React.useState<Lieu | null>(null)
   const [rap, setRap] = React.useState<Rapport | null>(null)
@@ -113,6 +120,8 @@ function GeorisquesDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const [word, setWord] = React.useState(false)
   const ac = React.useRef<AbortController | null>(null)
   React.useEffect(() => () => ac.current?.abort(), [])
+  /** Adresse du projet déjà géocodée : le rapport se lance directement à l'ouverture */
+  React.useEffect(() => { const g = useProject.getState().project.adresseGeo; if (g) { setFound([g]); void lancer(g) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const chercher = async () => {
     if (!q.trim()) return

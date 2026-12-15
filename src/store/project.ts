@@ -355,6 +355,7 @@ export const actions = {
     }, { merge: 'par' })
   },
   setRefPlan(prevus: string, annules: string) { useProject.getState().edit((d) => { if (prevus.trim() || annules.trim()) d.refPlan = { prevus, annules }; else delete d.refPlan }) },
+  setAdresse(a: string, geo?: Project['adresseGeo']) { useProject.getState().edit((d) => { if (a.trim()) d.adresse = a.trim(); else delete d.adresse; if (geo && a.trim()) d.adresseGeo = geo; else delete d.adresseGeo }) },
   setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
   /** Change le repère ; `convert` recalcule les coordonnées des sondages (repères géoréférencés seulement) */
   setCrs(crs: string, convert: boolean) {
