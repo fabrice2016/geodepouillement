@@ -61,12 +61,12 @@ function MapArea({ x, y, w, h, cx, cy, den, bg, planImg, project, pc, grid, k, c
       <g clipPath={`url(#mc${id})`}>
         {planImg && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(a, b) => toPlanXY(project.crs, a, b)} f={frame} />}
         {geoBg && <Basemap bg={bg} f={frame} />}
-        {grid && <g fontFamily={FONT} fontSize={2.6 * k} fill="#111">
+        {grid && <g fontFamily={FONT} fontSize={3.0 * k} fill="#111">
           {gx.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={0} y2={h} stroke="#000" strokeOpacity={0.3} strokeWidth={0.3 * k} strokeDasharray={`${2 * k} ${1.5 * k}`} /><text x={X(v) + 1} y={h - 1.5 * k} {...halo}>{`X=${fr(Math.round(v))}`}</text></g>)}
           {gy.map((v) => <g key={'y' + v}><line y1={Y(v)} y2={Y(v)} x1={0} x2={w} stroke="#000" strokeOpacity={0.3} strokeWidth={0.3 * k} strokeDasharray={`${2 * k} ${1.5 * k}`} /><text transform={`translate(${3.4 * k},${Y(v) - 1}) rotate(-90)`} {...halo}>{`Y=${fr(Math.round(v))}`}</text></g>)}
         </g>}
         {children({ X, Y, sc })}
-        {cr && credit !== false && <text x={w - 1.5} y={h - 1.2} textAnchor="end" fontFamily={FONT} fontSize={2.3 * k} fill="#111" stroke="#fff" strokeWidth={0.8 * k} paintOrder="stroke">{cr}</text>}
+        {cr && credit !== false && <text x={w - 1.5} y={h - 1.2} textAnchor="end" fontFamily={FONT} fontSize={2.8 * k} fill="#111" stroke="#fff" strokeWidth={0.8 * k} paintOrder="stroke">{cr}</text>}
       </g>
       <rect width={w} height={h} fill="none" stroke="#000" strokeWidth={0.4} />
     </g>
@@ -78,12 +78,12 @@ const ScaleBar = ({ x, y, sc, k, right }: { x: number; y: number; sc: number; k:
   const seg = 4, sw = (L * sc) / seg
   const lab = (m: number) => (m >= 1000 ? `${fmtNum(m / 1000, 0)} km` : `${fmtNum(m, 0)} m`)
   return (
-    <g transform={`translate(${right ? x - L * sc - 12 * k : x},${y})`} fontFamily={FONT} fontSize={2.7 * k}>
+    <g transform={`translate(${right ? x - L * sc - 12 * k : x},${y})`} fontFamily={FONT} fontSize={3.1 * k}>
       <rect x={-2 * k} y={-5.5 * k} width={L * sc + 14 * k} height={10.5 * k} fill="#fff" fillOpacity={0.85} />
       {Array.from({ length: seg }, (_, i) => <rect key={i} x={i * sw} y={0} width={sw} height={1.8 * k} fill={i % 2 ? '#fff' : '#000'} stroke="#000" strokeWidth={0.25} />)}
       <text x={0} y={-1.2 * k} textAnchor="middle">0</text>
       <text x={L * sc} y={-1.2 * k} textAnchor="middle">{lab(L)}</text>
-      <text x={0} y={5 * k} fontSize={2.4 * k}>échelle graphique</text>
+      <text x={0} y={5 * k} fontSize={2.9 * k}>échelle graphique</text>
     </g>
   )
 }
@@ -97,8 +97,9 @@ const North = ({ x, y, k }: { x: number; y: number; k: number }) => (
 
 /** Cartouche : indice, libellé, dates et intervenants, chantier, repère, échelle, logo */
 const ACC = '#3398a8'
+const CART_H = 36 // hauteur du cartouche (mm) : la même pour le cartouche et pour la place réservée sous les cartes
 function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: number; H: number; M: number; k: number; cfg: PPCfg; project: Project; title: string; scaleTxt: string; logo: string }) {
-  const CH = 32 * k, x0 = M, y0 = H - M - CH, w = W - 2 * M, LW = 56 * k, BAR = 2 * k
+  const CH = CART_H * k, x0 = M, y0 = H - M - CH, w = W - 2 * M, LW = 56 * k, BAR = 2 * k
   const xs = x0 + BAR, lw = w - LW - BAR
   const r1 = 5 * k, r2 = 8.5 * k, yr3 = y0 + r1 + r2, r3 = CH - r1 - r2
   const fr0 = [0.07, 0.4, 0.13, 0.13, 0.14, 0.13]
@@ -109,8 +110,8 @@ function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: num
   const t = (v: string, n = 70) => (v.length > n ? v.slice(0, n - 1) + '…' : v)
   const crs = project.crs === 'local' ? 'Repère local' : crsLabel(planCrs(project.crs)).replace(/\s*\(.*\)/, '')
   const half = xs + lw * 0.5
-  const info: [string, string][] = [['N° DE DOSSIER', cfg.dossier || '—'], ['SYSTÈME DE COORDONNÉES', crs], ['ÉCHELLE', scaleTxt], ['FORMAT', `${cfg.fmt} · ${cfg.ori === 'l' ? 'paysage' : 'portrait'}`]]
-  const lab = { fontSize: 2.3 * k, fill: '#64748b', letterSpacing: 0.25 * k } as const
+  const info: [string, string][] = [['N° DE DOSSIER', cfg.dossier || '—'], ['COORDONNÉES', crs], ['ÉCHELLE', scaleTxt], ['FORMAT', `${cfg.fmt} · ${cfg.ori === 'l' ? 'paysage' : 'portrait'}`]]
+  const lab = { fontSize: 2.8 * k, fill: '#334155', fontWeight: 700, letterSpacing: 0.1 * k } as const
   return (
     <g fontFamily={FONT}>
       <rect x={x0} y={y0} width={w} height={CH} fill="#fff" stroke="#0f172a" strokeWidth={0.6} />
@@ -120,16 +121,16 @@ function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: num
       <line x1={xs + lw} x2={xs + lw} y1={y0} y2={y0 + CH} stroke="#0f172a" strokeWidth={0.5} />
       {cx.slice(1, -1).map((v, i) => <line key={i} x1={v} x2={v} y1={y0} y2={yr3} {...ln} />)}
       {labels.map((l, i) => <text key={l} x={cx[i] + 1.4 * k} y={y0 + r1 - 1.6 * k} {...lab}>{l}</text>)}
-      {vals.map((v, i) => <text key={i} x={i === 1 ? (cx[i] + cx[i + 1]) / 2 : cx[i] + 1.4 * k} textAnchor={i === 1 ? 'middle' : 'start'} y={y0 + r1 + r2 / 2 + (i === 1 ? 2 : 1.1) * k} fontSize={i === 1 ? 5.2 * k : 3.2 * k} fontWeight={i === 1 || i === 0 ? 700 : 400} fill="#0f172a" letterSpacing={i === 1 ? 0.3 * k : 0}>{t(v, i === 1 ? 38 : 22)}</text>)}
+      {vals.map((v, i) => <text key={i} x={i === 1 ? (cx[i] + cx[i + 1]) / 2 : cx[i] + 1.4 * k} textAnchor={i === 1 ? 'middle' : 'start'} y={y0 + r1 + r2 / 2 + (i === 1 ? 2 : 1.1) * k} fontSize={i === 1 ? 5.2 * k : 3.6 * k} fontWeight={700} fill="#0f172a" letterSpacing={i === 1 ? 0.3 * k : 0}>{t(v, i === 1 ? 38 : 22)}</text>)}
       <text x={xs + 2 * k} y={yr3 + 4 * k} {...lab}>CHANTIER</text>
       <text x={xs + 2 * k} y={yr3 + 9 * k} fontSize={4.2 * k} fontWeight={700} fill="#0f172a">{t(cfg.chantier || project.name, 52)}</text>
       <text x={xs + 2 * k} y={yr3 + 14 * k} {...lab}>ADRESSE</text>
-      <text x={xs + 2 * k} y={yr3 + 18.4 * k} fontSize={3.3 * k} fill="#0f172a">{t(cfg.adresse || '—', 70)}</text>
+      <text x={xs + 2 * k} y={yr3 + 18.4 * k} fontSize={3.7 * k} fill="#0f172a">{t(cfg.adresse || project.adresse || project.adresseGeo?.label || '—', 70)}</text>
       <line x1={half} x2={half} y1={yr3 + 2 * k} y2={y0 + CH - 2 * k} {...ln} />
       {info.map(([l, v], i) => {
         const col = i % 2, row = Math.floor(i / 2)
         const bx = half + 3 * k + col * lw * 0.25, by = yr3 + 4 * k + row * (r3 - 2) / 2
-        return <g key={l}><text x={bx} y={by} {...lab}>{l}</text><text x={bx} y={by + 4.4 * k} fontSize={3.2 * k} fontWeight={600} fill="#0f172a">{t(v, col ? 18 : 26)}</text></g>
+        return <g key={l}><text x={bx} y={by} {...lab}>{l}</text><text x={bx} y={by + 4.4 * k} fontSize={3.6 * k} fontWeight={700} fill="#0f172a">{t(v, col ? 18 : 26)}</text></g>
       })}
       <rect x={xs + lw} y={y0} width={LW} height={CH} fill="#fff" />
       {logo ? <image href={logo} x={xs + lw + 3 * k} y={y0 + 3 * k} width={LW - 6 * k} height={CH - 6 * k} preserveAspectRatio="xMidYMid meet" />
@@ -160,7 +161,7 @@ const bboxOf = (pts: Pt[]) => {
 }
 
 function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { bg: PlanBg; logo: string; k: number; W: number; H: number }) {
-  const M = 7 * k, CH = 30 * k, mx = M, my = M, mw = W - 2 * M, mh = H - 2 * M - CH
+  const M = 7 * k, CH = CART_H * k, mx = M, my = M, mw = W - 2 * M, mh = H - 2 * M - CH
   const b = bboxOf(pts)
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2
   const need = (span: number, size: number) => (Math.max(span, 30) * 1000) / (size * 0.78) // dénominateur minimal pour que l'emprise tienne
@@ -174,7 +175,7 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
   const ty = Object.values(pts.reduce<Record<string, { t: string; href: string; wide: boolean; n: number }>>((a, p) => { const ic = iconOf(p.s); if (ic) (a[ic.type] ??= { ...ic, t: ic.type, n: 0 }).n++; return a }, {}))
   const oT = ty.length ? 6 + 5.2 * ty.length : 0 // place prise par la rubrique « types de sondage »
   const nL = legend.length + (anyAuto ? 1 : 0), LH = (tk.length ? 17.3 + 5.2 * (nL + tk.length) + oT : 10.9 + 5.2 * nL + oT) * k // hauteur exacte du cadre de légende
-  const LWd = Math.max(60, 12 + 1.7 * Math.max(...legend.map((l) => (l.g || 'Sondages').length + 6), ...tk.map((x) => x.t.label.length + 6), ...ty.map((x) => TYPE_LABEL[x.t].length + 8), anyAuto ? 32 : 0, 22)) * k
+  const LWd = Math.max(60, 12 + 2.3 * Math.max(...legend.map((l) => (l.g || 'Sondages').length + 6), ...tk.map((x) => x.t.label.length + 6), ...ty.map((x) => TYPE_LABEL[x.t].length + 8), anyAuto ? 32 : 0, 22)) * k
   const rows = pts.slice(0, 32)
   const colsT = [['Sondage', 0], ['X (m)', 24], ['Y (m)', 48], ['Z (m)', 74], ['Prof. (m)', 92]] as const
   return (
@@ -202,21 +203,21 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
               <g transform={`translate(${3 * k},${mh - LH - 3 * k})`}>
                 <rect width={LWd} height={LH} fill="#fff" fillOpacity={0.94} stroke="#0f172a" strokeWidth={0.35} />
                 <text x={3 * k} y={6 * k} fontSize={4 * k} fontWeight={700}>LÉGENDE</text>
-                {legend.map((l, i) => <g key={l.g} transform={`translate(${6 * k},${(11.6 + i * 5.2) * k})`}><circle r={1.9 * k} fill="#fff" stroke={l.col} strokeWidth={0.7 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.2 * k}>{l.g || 'Sondages'} ({l.n})</text></g>)}
-                {anyAuto && <g transform={`translate(${6 * k},${(11.6 + legend.length * 5.2) * k})`}><circle r={1.9 * k} fill="none" stroke="#000" strokeWidth={0.3 * k} strokeDasharray={`${0.7 * k} ${0.7 * k}`} /><text x={5 * k} y={1.3 * k} fontSize={3.2 * k}>Position indicative (non relevée)</text></g>}
-                {ty.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + 2.6) * k} fontSize={3 * k} fontWeight={700} fill="#475569">TYPES DE SONDAGE</text>}
-                {ty.map((x, i) => <g key={x.t} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + 6.4 + i * 5.2) * k})`}><image href={x.href} x={-2.5 * k * (x.wide ? 1.2 : 1)} y={-2.5 * k} width={5 * k * (x.wide ? 1.2 : 1)} height={5 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.1 * k}>{TYPE_LABEL[x.t]} ({x.n})</text></g>)}
-                {tk.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + oT + 2.6) * k} fontSize={3 * k} fontWeight={700} fill="#475569">ESSAIS IN SITU RÉALISÉS</text>}
-                {tk.map((x, i) => <g key={x.t.key} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + oT + 6.4 + i * 5.2) * k})`}><rect x={-1.8 * k} y={-1.8 * k} width={3.6 * k} height={3.6 * k} fill={x.t.col} stroke="#000" strokeWidth={0.25 * k} /><text x={5 * k} y={1.2 * k} fontSize={3.1 * k}>{x.t.label} ({x.n})</text></g>)}
+                {legend.map((l, i) => <g key={l.g} transform={`translate(${6 * k},${(11.6 + i * 5.2) * k})`}><circle r={1.9 * k} fill="#fff" stroke={l.col} strokeWidth={0.7 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.7 * k} fontWeight={700}>{l.g || 'Sondages'} ({l.n})</text></g>)}
+                {anyAuto && <g transform={`translate(${6 * k},${(11.6 + legend.length * 5.2) * k})`}><circle r={1.9 * k} fill="none" stroke="#000" strokeWidth={0.3 * k} strokeDasharray={`${0.7 * k} ${0.7 * k}`} /><text x={5 * k} y={1.3 * k} fontSize={3.7 * k} fontWeight={700}>Position indicative (non relevée)</text></g>}
+                {ty.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + 2.6) * k} fontSize={3.3 * k} fontWeight={700} fill="#475569">TYPES DE SONDAGE</text>}
+                {ty.map((x, i) => <g key={x.t} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + 6.4 + i * 5.2) * k})`}><image href={x.href} x={-2.5 * k * (x.wide ? 1.2 : 1)} y={-2.5 * k} width={5 * k * (x.wide ? 1.2 : 1)} height={5 * k} /><text x={5 * k} y={1.3 * k} fontSize={3.7 * k} fontWeight={700}>{TYPE_LABEL[x.t]} ({x.n})</text></g>)}
+                {tk.length > 0 && <text x={3 * k} y={(11.6 + nL * 5.2 + oT + 2.6) * k} fontSize={3.3 * k} fontWeight={700} fill="#475569">ESSAIS IN SITU RÉALISÉS</text>}
+                {tk.map((x, i) => <g key={x.t.key} transform={`translate(${6 * k},${(11.6 + nL * 5.2 + oT + 6.4 + i * 5.2) * k})`}><rect x={-1.8 * k} y={-1.8 * k} width={3.6 * k} height={3.6 * k} fill={x.t.col} stroke="#000" strokeWidth={0.25 * k} /><text x={5 * k} y={1.2 * k} fontSize={3.7 * k} fontWeight={700}>{x.t.label} ({x.n})</text></g>)}
                 
               </g>
             )}
             {cfg.table && (
               <g transform={`translate(${3 * k},${3 * k})`}>
                 <rect width={112 * k} height={(8 + rows.length * 4.2) * k} fill="#fff" fillOpacity={0.93} stroke="#000" strokeWidth={0.3} />
-                {colsT.map(([h, dx]) => <text key={h} x={(2 + dx) * k} y={5 * k} fontSize={3 * k} fontWeight={700}>{h}</text>)}
-                {rows.map((p, i) => [p.s.name, fmtNum(p.x, 2), fmtNum(p.y, 2), ok(p.s.zt) ? fmtNum(p.s.zt as number, 2) : '—', fmtNum(Math.max(0, ...p.s.strata.map((t) => t.base)), 1)].map((c, j) => <text key={i + '-' + j} x={(2 + colsT[j][1]) * k} y={(9 + i * 4.2) * k} fontSize={2.9 * k}>{c}</text>))}
-                {pts.length > rows.length && <text x={2 * k} y={(9 + rows.length * 4.2) * k} fontSize={2.7 * k}>… {pts.length - rows.length} autre(s) sondage(s)</text>}
+                {colsT.map(([h, dx]) => <text key={h} x={(2 + dx) * k} y={5 * k} fontSize={3.4 * k} fontWeight={700}>{h}</text>)}
+                {rows.map((p, i) => [p.s.name, fmtNum(p.x, 2), fmtNum(p.y, 2), ok(p.s.zt) ? fmtNum(p.s.zt as number, 2) : '—', fmtNum(Math.max(0, ...p.s.strata.map((t) => t.base)), 1)].map((c, j) => <text key={i + '-' + j} x={(2 + colsT[j][1]) * k} y={(9 + i * 4.2) * k} fontSize={3.3 * k}>{c}</text>))}
+                {pts.length > rows.length && <text x={2 * k} y={(9 + rows.length * 4.2) * k} fontSize={3.1 * k}>… {pts.length - rows.length} autre(s) sondage(s)</text>}
               </g>
             )}
           </g>
@@ -229,7 +230,7 @@ function ImplPage({ project, cfg, pts, geo, pc, bg, logo, k, W, H }: Common & { 
 }
 
 function SitPage({ project, cfg, pts, pc, logo, k, W, H }: Common & { logo: string; k: number; W: number; H: number }) {
-  const M = 7 * k, CH = 30 * k, G = 4 * k
+  const M = 7 * k, CH = CART_H * k, G = 4 * k
   const b = bboxOf(pts), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2
   const aw = W - 2 * M, ah = H - 2 * M - CH
   const land = W > H
@@ -332,7 +333,7 @@ export function PlanPrintDialog({ open, onOpenChange, project, list, pos }: { op
                 {txt('title', 'Libellé du plan d’implantation')}
                 <div className="grid grid-cols-2 gap-2">{txt('ind', 'Indice')}{txt('date', 'Date', today())}</div>
                 <div className="grid grid-cols-3 gap-2">{txt('dessin', 'Dessin')}{txt('chef', 'Chargé d’affaire')}{txt('appr', 'Approuvé')}</div>
-                {txt('chantier', 'Chantier', project.name)}{txt('adresse', 'Adresse')}{txt('dossier', 'N° de dossier')}
+                {txt('chantier', 'Chantier', project.name)}{txt('adresse', 'Adresse', project.adresse || project.adresseGeo?.label)}{txt('dossier', 'N° de dossier')}
                 {!logo && txt('org', 'Société (texte si pas de logo)')}
                 <div className="flex items-center gap-2">
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" />{logo ? 'Changer le logo' : 'Ajouter un logo'}
