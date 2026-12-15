@@ -76,6 +76,8 @@ export function IsoPage() {
   if (!all.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
   const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
   const view = cfg.view
+  const sliceOn = cfg.slice || (cfg.view === '3d' && (cfg.v3 === 'slab' || cfg.v3 === 'cont'))
+  React.useEffect(() => { if (!sliceOn) setPlay(false) }, [sliceOn]) // la lecture s'arrête quand on désactive la tranche
   const fitH = fit && box && box.h > 200 ? box.h : undefined, fitW = fit && box && box.w > 300 ? box.w : undefined
   const real = view === '3d' && cfg.v3 === 'vol' && cfg.vreal, vol2d = view === '3d' && cfg.v3 === 'vol' && !cfg.vreal
   const exp = (f: 'svg' | 'png') => {
@@ -100,7 +102,7 @@ export function IsoPage() {
       <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div ref={area} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
           {fit && !box && view !== '3d' ? <div className="p-10 text-center text-sm text-muted-foreground" role="status">Mise en page…</div>
-            : view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} /></FitSvg>
+            : view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} mode={cfg.pz} fill={cfg.pzfill} /></FitSvg>
           : !opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler." />
             : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} />}</FitSvg>
             : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
@@ -158,12 +160,17 @@ export function IsoPage() {
             </Sec>
 
             <Sec id="tranche" title="Tranche de profondeur" cfg={cfg} set={set} hint="Ne retient que les mesures situées à une profondeur donnée (z ± h). En 3D : plan de coupe horizontal.">
-              <Sw label="Activer la tranche" v={cfg.slice || (view === '3d' && (cfg.v3 === 'slab' || cfg.v3 === 'cont'))} on={(b) => set({ slice: b })} />
+              <Sw label="Activer la tranche" v={cfg.slice || (view === '3d' && (cfg.v3 === 'slab' || cfg.v3 === 'cont'))} on={(b) => { set({ slice: b }); if (!b) setPlay(false) }} />
               <Row label="Profondeur" val={`${fmtNum(cfg.sz, 2)} m`}>
                 <div className="flex items-center gap-2"><Button size="icon-sm" variant="outline" aria-label={play ? 'Pause' : 'Balayer'} onClick={() => { setPlay((p) => !p); if (!cfg.slice) set({ slice: true }) }}>{play ? <Pause /> : <Play />}</Button><Slider min={0} max={zmax} step={0.1} value={[cfg.sz]} onValueChange={(v) => set({ sz: v[0], slice: true })} /><NumInput className="h-8 w-20 border-input" value={cfg.sz} decimals={2} onCommit={(v) => set({ sz: Math.max(0, v ?? 0), slice: true })} /></div>
               </Row>
               <Row label="Demi-épaisseur ±"><Sel v={String(cfg.sh)} on={(v) => set({ sh: +v })} opts={[0.25, 0.5, 1, 2, 3].map((h) => [String(h), `${h} m`] as [string, string])} /></Row>
             </Sec>
+
+            {view === 'piezo' && <Sec id="piezo" title="Isopièzes" cfg={cfg} set={set} hint="Les isopièzes et le champ de flèches viennent d’une surface lisse passant par les niveaux de nappe mesurés. Les flèches montrent le sens de l’écoulement (vers les niveaux les plus bas) ; leur couleur et leur longueur donnent le gradient hydraulique.">
+              <Row label="Affichage"><Sel v={cfg.pz} on={(v) => set({ pz: v as IsoCfg['pz'] })} opts={[['both', 'Isopièzes + flèches'], ['iso', 'Isopièzes seules'], ['arrows', 'Champ de flèches seul']]} /></Row>
+              <Sw label="Fond coloré (niveau de nappe)" v={cfg.pzfill} on={(b) => set({ pzfill: b })} />
+            </Sec>}
 
             {view === 'plan' && <Sec id="plan" title="Plan" cfg={cfg} set={set}>
               <Row label="Étiquettes"><Sel v={cfg.lab} on={(v) => set({ lab: v as IsoCfg['lab'] })} opts={[['none', 'Aucune'], ['name', 'Nom'], ['value', 'Valeur'], ['both', 'Nom + valeur']]} /></Row>

@@ -7,7 +7,8 @@ import { fmtP, TEST } from '@/core/catalog'
 import { globalSummary } from '@/core/calc'
 import { labInterp } from '@/core/labInterp'
 import { AR_TXT, CLASSES, chaussee, corps, PF_TXT, STRUCT_TXT, TRAFICS, TRAFIC_TXT, VOIES, type MatCdf } from '@/core/chaussee'
-import type { Voie } from '@/core/chausseeCatalogue'
+import type { Layer, Voie } from '@/core/chausseeCatalogue'
+import { CoupeChaussee, MiniCoupe } from '@/features/chaussee/Coupe'
 import { ETAT, GTR_NOM } from '@/features/raw/gtr'
 import type { Project, Sondage } from '@/core/types'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, off])
   const ch = ui.chaussee
+  const [sel, setSel] = React.useState<{ pf: string; st: string; grp?: string } | null>(null) // structure dont la coupe est affichée
   const setCh = (v: Partial<typeof ch>) => ui.set({ chaussee: { ...ch, ...v } })
   const setOver = (name: string, v: { cls?: string; etat?: string }) => setCh({ over: { ...ch.over, [name]: { ...ch.over[name], ...v } } })
   const voie = ch.voie as Voie, trs = TRAFICS[voie] ?? [], trafic = trs.includes(ch.trafic) ? ch.trafic : trs[0]
@@ -148,6 +150,13 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
     {chs.length > 0 && (() => {
       const pfs = [...new Set(chs.flatMap((g) => g.c!.rows.map((r) => r.pf)).filter((p) => p in PF_TXT))]
       const STR = ['GC', 'EME', 'GB', 'GBGNT', 'GNT'] as const
+      const miniOf = (o: { layers: Layer[] }) => o.layers.map((l) => ({ mat: l[0], cm: ch.zone && l[2] !== undefined ? l[2] : l[1] })).filter((l) => l.cm > 0)
+      const cand = pfs.flatMap((pf) => corps(voie, pf, trafic).map((o) => ({ pf, o })))
+      const pick = (sel && cand.find((c) => c.pf === sel.pf && c.o.struct === sel.st)) || cand.find((c) => !c.o.dec) || cand[0]
+      const grps = pick ? chs.filter((g) => g.c!.rows.some((r) => r.pf === pick.pf)) : []
+      const grp = grps.find((g) => g.name === sel?.grp) ?? grps[0]
+      const row = grp?.c!.rows.find((r) => r.pf === pick?.pf)
+      const cdfCm = (() => { const m = row?.cdf.match(/(\d+)\s*cm/g); return m ? parseInt(m[m.length - 1], 10) : null })()
       return (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -157,6 +166,16 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Trafic<select className="h-8 rounded-md border bg-background px-2 text-sm text-foreground" value={trafic} onChange={(e) => setCh({ trafic: e.target.value })}>{trs.map((t) => <option key={t} value={t}>{t} · {TRAFIC_TXT[t]}</option>)}</select></label>
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><input type="checkbox" checked={ch.zone} onChange={(e) => setCh({ zone: e.target.checked })} />Zone sensible</label>
           </div>
+          {pick && (
+            <div className="grid gap-4 border-t px-4 py-3 lg:grid-cols-[minmax(0,720px)_1fr]">
+              <CoupeChaussee layers={miniOf(pick.o)} forme={cdfCm} formeLabel={ch.mat === 'MIDND' ? 'MIDND' : 'grave naturelle'} soilColor={grp?.color} soilLabel={grp ? `Sol support : ${grp.name}${row ? ` (${row.pst})` : ''}` : undefined} pf={pick.pf} />
+              <div className="space-y-2 text-sm">
+                <div className="font-semibold">{STRUCT_TXT[pick.o.struct]} · {pick.pf}</div>
+                <div className="num text-muted-foreground">Chaussée {ch.zone ? pick.o.totalZ : pick.o.total} cm{cdfCm !== null ? ` + couche de forme ≈ ${cdfCm} cm` : row ? ` · couche de forme : ${row.cdf}` : ''}</div>
+                {grps.length > 1 && <label className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">Sol support<select className="h-8 rounded-md border bg-background px-2 text-sm text-foreground" value={grp?.name} onChange={(e) => setSel({ pf: pick.pf, st: pick.o.struct, grp: e.target.value })}>{grps.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}</select></label>}
+                <p className="text-xs text-muted-foreground">Cliquez sur une structure ci-dessous pour afficher sa coupe. Les épaisseurs de la chaussée sont celles du catalogue ; la couche de forme vient de la plate-forme visée pour la couche de sol choisie.</p>
+              </div>
+            </div>)}
           {pfs.map((pf) => {
             const opts = corps(voie, pf, trafic)
             const who = chs.filter((g) => g.c!.rows.some((r) => r.pf === pf)).map((g) => g.name).join(', ')
@@ -166,10 +185,10 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
                 {opts.length === 0 ? <p className="px-4 pb-3 text-xs text-muted-foreground">Aucune structure au catalogue pour cette combinaison voie / trafic / plate-forme.</p> : (
                   <div className="grid gap-px bg-border px-0 sm:grid-cols-2 lg:grid-cols-5">
                     {STR.map((st) => { const o = opts.find((x) => x.struct === st); return (
-                      <div key={st} className={cn('bg-card px-3 py-2 text-sm', o?.dec && 'bg-muted/60 text-muted-foreground')}>
+                      <div key={st} role={o ? 'button' : undefined} tabIndex={o ? 0 : undefined} onClick={() => o && setSel({ pf, st, grp: grp?.name })} onKeyDown={(e) => { if (o && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel({ pf, st, grp: grp?.name }) } }} className={cn('bg-card px-3 py-2 text-sm', o && 'cursor-pointer hover:bg-muted/40', o?.dec && 'bg-muted/60 text-muted-foreground', pick?.pf === pf && pick.o.struct === st && 'ring-2 ring-inset ring-primary')}>
                         <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold">{STRUCT_TXT[st]}{o?.dec && <span className="rounded bg-muted px-1 font-normal">déconseillée</span>}</div>
-                        {o ? (<>{o.layers.map((l, i) => { const e = ch.zone && l[2] !== undefined ? l[2] : l[1]; return e === 0 ? null : <div key={i} className="num flex justify-between gap-2"><span>{e} cm</span><span className="text-muted-foreground">{l[0]}</span></div> })}
-                          <div className="num mt-1 border-t pt-1 text-xs text-muted-foreground">Total {ch.zone ? o.totalZ : o.total} cm</div></>) : <div className="text-xs text-muted-foreground">Non proposée</div>}
+                        {o ? (<div className="flex items-start gap-3"><div className="min-w-0 flex-1">{o.layers.map((l, i) => { const e = ch.zone && l[2] !== undefined ? l[2] : l[1]; return e === 0 ? null : <div key={i} className="num flex justify-between gap-2"><span>{e} cm</span><span className="text-muted-foreground">{l[0]}</span></div> })}
+                          <div className="num mt-1 border-t pt-1 text-xs text-muted-foreground">Total {ch.zone ? o.totalZ : o.total} cm</div></div><MiniCoupe layers={miniOf(o)} /></div>) : <div className="text-xs text-muted-foreground">Non proposée</div>}
                       </div>) })}
                   </div>)}
               </div>)
