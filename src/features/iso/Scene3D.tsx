@@ -126,6 +126,9 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
     const hidden = new Set(cfg.volHide)
     const mode = cfg.v3
 
+    // mode « tubes » : tous les tronçons sont dessinés en instances (2 appels de dessin au lieu d'un par tronçon)
+    const tubeGrey: { x: number; z: number; y: number; h: number }[] = [], tubeCol: { x: number; z: number; y: number; h: number; c: THREE.Color }[] = []
+
     pos.forEach(({ s, x, y }, i) => {
       const g = new THREE.Group(); g.position.copy(P3({ x, y }))
       // lithologie (volume des couches) ou tubes de verre colorés par la valeur
@@ -143,8 +146,9 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         const pts = data[i]
         const bot = depthMax(s)
         const edges = [0, ...pts.slice(0, -1).map((p, k) => (p.z + pts[k + 1].z) / 2), bot]
-        if (!pts.length) s.strata.forEach((t) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, Math.max(0.05, (t.base - t.top) * ve), 22), new THREE.MeshLambertMaterial({ color: 0xcccccc, transparent: true, opacity: 0.3 })); m.position.y = (Y(s, t.top) + Y(s, t.base)) / 2; g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
-        pts.forEach((p, k) => { const a = edges[k], b = edges[k + 1]; const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, Math.max(0.05, (b - a) * ve), 22), new THREE.MeshLambertMaterial({ color: col(p.v), transparent: true, opacity: 0.85 })); m.position.y = (Y(s, a) + Y(s, b)) / 2; g.add(m); dispose.push(m.geometry, m.material as THREE.Material) })
+        const w = P3({ x, y })
+        if (!pts.length) s.strata.forEach((t) => tubeGrey.push({ x: w.x, z: w.z, y: (Y(s, t.top) + Y(s, t.base)) / 2, h: Math.max(0.05, (t.base - t.top) * ve) }))
+        pts.forEach((p, k) => { const a = edges[k], b = edges[k + 1]; tubeCol.push({ x: w.x, z: w.z, y: (Y(s, a) + Y(s, b)) / 2, h: Math.max(0.05, (b - a) * ve), c: col(p.v) }) })
       }
       if (mode === 'curves' && range && data[i].length > 1) {
         const k = (rad * 4 * cfg.cw) / ((range.hi - range.lo) || 1)
@@ -161,6 +165,18 @@ export default function Scene3D({ project, list, opt, cfg, api }: { project: Pro
         host.appendChild(lab); labelEls.push({ el: lab, v: new THREE.Vector3(x - cx, (ztop(s) - zref) * ve, -(y - cy)), dy: 1.5 })
       }
     })
+    if (mode === 'tubes' && (tubeGrey.length || tubeCol.length)) {
+      const unit = new THREE.CylinderGeometry(rad, rad, 1, 22); dispose.push(unit)
+      const M = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3()
+      const build = (list2: { x: number; z: number; y: number; h: number; c?: THREE.Color }[], mat: THREE.Material, order: number) => {
+        const im = new THREE.InstancedMesh(unit, mat, list2.length)
+        list2.forEach((t, k) => { M.compose(one.set(t.x, t.y, t.z), q, new THREE.Vector3(1, t.h, 1)); im.setMatrixAt(k, M); if (t.c) im.setColorAt(k, t.c) })
+        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true
+        im.frustumCulled = false; im.renderOrder = order; scene.add(im); dispose.push(mat, im)
+      }
+      if (tubeGrey.length) build(tubeGrey, new THREE.MeshLambertMaterial({ color: 0xcccccc, transparent: true, opacity: 0.3, depthWrite: false }), 1)
+      if (tubeCol.length) build(tubeCol, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }), 0)
+    }
 
     // volume des couches : interfaces interpolées entre sondages, couches fermées (toit, base, parois)
     if (mode === 'vol' && vol) {
