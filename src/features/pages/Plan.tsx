@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, ZoomIn, ZoomOut } from 'lucide-react'
+import { Crosshair, Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
@@ -68,11 +68,15 @@ export function PlanPage() {
   const inv = (px: number, py: number) => ({ x: ((px - view.x) / view.k - base.ox) / base.sc, y: (base.oy - (py - view.y) / view.k) / base.sc })
   const toSvg = (e: React.PointerEvent | React.WheelEvent) => { const r = svgRef.current!.getBoundingClientRect(); return { px: ((e.clientX - r.left) / r.width) * W, py: ((e.clientY - r.top) / r.height) * H } }
 
+  /** Zoom de facteur f autour d'un point de l'écran (centre de la zone par défaut : les boutons ne font plus fuir le contenu) */
+  const zoomAt = (f: number, px = W / 2, py = H / 2) =>
+    setView((v) => { const k = Math.max(MINK, Math.min(MAXK, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
   const onWheel = (e: React.WheelEvent) => {
     const { px, py } = toSvg(e)
-    const f = e.deltaY < 0 ? 1.15 : 1 / 1.15
-    setView((v) => { const k = Math.max(MINK, Math.min(MAXK, v.k * f)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k } })
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, px, py)
   }
+  /** Ramène le sondage sélectionné au centre de la zone, sans changer le zoom */
+  const centerOn = (s: Sondage) => { const p = posOf(project, s); setView((v) => ({ ...v, x: W / 2 - (base.ox + p.x * base.sc) * v.k, y: H / 2 - (base.oy - p.y * base.sc) * v.k })) }
   const onDown = (e: React.PointerEvent, id?: string) => {
     e.stopPropagation()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
@@ -115,6 +119,9 @@ export function PlanPage() {
   for (let v = Math.ceil(wmin.x / gridStep) * gridStep; v <= wmax.x; v += gridStep) gx.push(v)
   for (let v = Math.ceil(wmin.y / gridStep) * gridStep; v <= wmax.y; v += gridStep) gy.push(v)
 
+  /* plus aucun sondage dans la zone visible (zoom ou déplacement excessif) : on le dit et on propose de revenir */
+  const lost = !pts.some((p) => { const x = X(p.x), y = Y(p.y); return x >= -10 && x <= W + 10 && y >= -10 && y <= H + 10 })
+
   const groups = groupsOf(project)
   const hulls = groups.map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
 
@@ -124,11 +131,21 @@ export function PlanPage() {
       <div className={cn('grid min-h-0 flex-1 gap-4', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
         <Card className="relative min-h-[320px] overflow-hidden" ref={wrap}>
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => setView((v) => ({ ...v, k: Math.min(MAXK, v.k * 1.3) }))}><ZoomIn /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => setView((v) => ({ ...v, k: Math.max(MINK, v.k / 1.3) }))}><ZoomOut /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Ajuster" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => zoomAt(1.3)}><ZoomIn /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => zoomAt(1 / 1.3)}><ZoomOut /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Ajuster : tout le projet dans la vue" title="Ajuster : tout le projet dans la vue" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
+            {active && <Button variant="ghost" size="icon-sm" aria-label={`Centrer sur ${active.name}`} title={`Centrer sur ${active.name}`} onClick={() => centerOn(active)}><Crosshair /></Button>}
+            <span className="num w-12 text-right text-[11px] text-muted-foreground" title="Zoom par rapport à l'ajustement du projet">×{fmtNum(view.k, view.k < 10 ? 1 : 0)}</span>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
           </div>
+          {lost && (
+            <div className="absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center px-4">
+              <div className="flex items-center gap-3 rounded-lg border bg-card/95 px-4 py-3 text-sm shadow-md">
+                <span>Aucun sondage dans la vue.</span>
+                <Button size="sm" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /> Revenir au projet</Button>
+              </div>
+            </div>
+          )}
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} />}
