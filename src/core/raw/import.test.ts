@@ -147,6 +147,19 @@ describe('import d\'appareils : plan et application', () => {
     const plan = buildDevPlan(prep.model, { ...defaultDevForm(prep.model), cr: false }, ctxOf(proj()))
     expect(plan.every((en: any) => en.status === 'ign')).toBe(true); expect(summarizePlan(plan, ctxOf(proj())).canImport).toBe(false)
   })
+  it('forage .txt « SPx TC AT / TC ST » : étalonnages rattachés au sondage, début / fin par sondage', async () => {
+    const txt = (sd: string, hm: string, n: number) => ['TEA250285-001', sd, `Date : 26/11/2026 ${hm}`, 'Volume injecté : 0.0 l', 'GPS :\tNC\taucun récepteur connecté', '', '', '', "Profondeur\tVitesse d'avancement\tVibration\tPression de poussée\tPression d'injection\tCouple de rotation\tPression de retenue\tVitesse de rotation\tDébit d'injection\tChangement de tige\tReprise\tCommentaire\tPhoto", 'm\t( m/h )\t( g )\t( bar )\t( bar )\t( bar )\t( bar )\t( tr/mn )\t( l/h )\t( horodatage )\t( horodatage )\t( texte )\t( fichier )']
+      .concat(Array.from({ length: n }, (_, i) => `${((i + 1) / 100).toFixed(2)}\t300\t0\t69\t1\t64\t12\t0\t0\t\t\t\t`)).join('\r\n')
+    const fl: RawFile[] = [['SP6 TC AT', '13 h 59'], ['SP6 TC ST', '14 h 01'], ['SP7 TC AT', '10 h 57'], ['SP7 TC ST', '10 h 59']].map(([sd, hm]) => ({ name: `FORAGE _ ${sd}.txt`, bytes: new TextEncoder().encode(txt(sd, hm, 190)) }))
+    const items = (await Promise.all(fl.map((f) => readDeviceBytes(f.bytes, f.name)))) as any[]
+    expect(items.map((i) => [i.sd, i.cal])).toEqual([['SP6', 'd'], ['SP6', 'f'], ['SP7', 'd'], ['SP7', 'f']])
+    const prep = prepareDeviceImport(items, [], ctxOf(proj())) as any
+    expect(prep.model.G.map((g: any) => [g.name, g.role])).toEqual([['SP6', 'd'], ['SP6', 'f'], ['SP7', 'd'], ['SP7', 'f']])
+    // sans suffixe reconnu : le plus récent des enregistrements courts de CHAQUE sondage est la fin
+    const brut = items.map((i, k) => ({ ...i, fname: `f${k}.txt`, cal: undefined }))
+    const p2 = prepareDeviceImport(brut, [], ctxOf(proj())) as any
+    expect(p2.model.G.map((g: any) => g.role)).toEqual(['d', 'f', 'd', 'f'])
+  })
   it('formats non reconnus et enregistrement vide : message d\'erreur', () => {
     expect(prepareDeviceImport([], ['x.bin'], ctxOf(proj()))).toEqual({ error: 'Format non reconnu : x.bin.' })
   })

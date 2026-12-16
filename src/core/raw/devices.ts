@@ -142,6 +142,8 @@ export interface ForageInfo { machine: string; debut: string; fin: string; contr
 export interface ForageFile { kind: 'forage'; fname: string; proj: string; sd: string; date: string; ts: number; rows: ForageRow[]; info?: ForageInfo; lat?: number | null; lon?: number | null; alt?: number | null; cal?: string; main?: boolean; csv?: boolean; parts?: string[] }
 export function parseForageTxt(text: string, fname: string): ForageFile {
   const L = text.split(/\r?\n/), res: ForageFile = { kind: 'forage', fname, proj: (L[0] || '').trim(), sd: (L[1] || '').trim(), date: '', ts: 0, rows: [] }
+  /* étalonnage à vide : le nom du sondage est suivi de « TC AT » (début) ou « TC ST » (fin), avec ou sans espace ; le sondage est le nom qui précède */
+  { const m = /^(.+?)\s*TC\s*(AT|ST)$/i.exec(res.sd); if (m) { res.sd = m[1].trim(); res.cal = m[2].toUpperCase() === 'AT' ? 'd' : 'f' } }
   const m = /Date\s*:\s*(.+)/.exec(text)
   if (m) res.date = m[1].trim()
   { const d = /(\d\d)\/(\d\d)\/(\d{4})\s+(\d\d)\s*h\s*(\d\d)/.exec(res.date || ''); res.ts = d ? +(d[3] + d[2] + d[1] + d[4] + d[5]) : 0 }

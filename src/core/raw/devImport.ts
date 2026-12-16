@@ -161,10 +161,12 @@ export function prepareDeviceImport(itemsIn: DeviceItem[], badIn: string[], ctx:
     G.push({ t: 'p', j, p, ser, def: pick(dflt(def0)) })
   })
   lims.forEach((l, i) => G.push({ t: 'l', i, l, def: pick(dflt(l.sect === 'pressure_loss' ? 'lim:' + vlOf(l) : 'lim:' + i)) }))
-  const shortF = forg.filter((q) => q.rows.length && q.rows[q.rows.length - 1].z <= 3), tsS = shortF.map((q) => q.ts).sort((x, y) => x - y)
+  const shortF = forg.filter((q) => q.rows.length && q.rows[q.rows.length - 1].z <= 3)
+  /* le plus récent des enregistrements courts d'un même sondage est l'étalonnage de fin (jamais comparé à ceux d'un autre sondage) */
+  const tsLast = (q: ForageFile) => Math.max(...shortF.filter((x) => x.sd === q.sd).map((x) => x.ts)), nShort = (q: ForageFile) => shortF.filter((x) => x.sd === q.sd).length
   forg.forEach((q, k) => {
-    const tc = q.cal || (/\bTCAT\b/i.test(q.sd + ' ' + q.fname) ? 'd' : /\bTCST\b/i.test(q.sd + ' ' + q.fname) ? 'f' : ''), isCal = !!tc || (!q.main && shortF.includes(q))
-    G.push({ t: 'f', k, q, role: tc || (isCal ? (shortF.length > 1 && q.ts === tsS[tsS.length - 1] ? 'f' : 'd') : 'ess'), name: isCal ? q.sd.replace(/\s+TC\w+$/i, '') : q.sd })
+    const tc = q.cal || (/\bTC\s*AT\b/i.test(q.sd + ' ' + q.fname) ? 'd' : /\bTC\s*ST\b/i.test(q.sd + ' ' + q.fname) ? 'f' : ''), isCal = !!tc || (!q.main && shortF.includes(q))
+    G.push({ t: 'f', k, q, role: tc || (isCal ? (nShort(q) > 1 && q.ts === tsLast(q) ? 'f' : 'd') : 'ess'), name: isCal ? q.sd.replace(/\s+TC\s*\w+$/i, '') : q.sd })
   })
   if (csvG.length) G.push({ t: 'c' })
   return { model: { items, pres, forg, lims, gl, csvG, calS, opts, warn, G, joined, dups, vides, bad, vlOf, bs, xt, exFor } }
