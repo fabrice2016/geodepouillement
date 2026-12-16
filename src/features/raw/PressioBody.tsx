@@ -106,10 +106,9 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
         {/* résultats : l'essentiel */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {kpis.map((k) => (
-            <div key={k.k} className={cn('rounded-xl border bg-card px-4 py-3', !ok(k.v) && 'opacity-50')} title={k.s}>
-              <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{k.l}</span>{k.lock && <Lock className="h-3 w-3" aria-label="Réglage manuel" />}</div>
-              <div className="mt-1 flex items-baseline gap-1.5"><b className="num text-2xl font-semibold">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <span className="ml-1 text-[11px] font-medium text-warning">{k.tag}</span>}</div>
-              {k.nl ? <div className="mt-0.5 text-xs text-muted-foreground">{k.nl} = <span className="num text-foreground">{fx(k.net, 2)}</span> MPa</div> : <div className="mt-0.5 h-4" />}
+            <div key={k.k} className={cn('rounded-xl border bg-card px-3.5 py-2', !ok(k.v) && 'opacity-50')} title={k.s}>
+              <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{k.l}</span>{k.lock && <Lock className="h-3 w-3 shrink-0" aria-label="Réglage manuel" />}</div>
+              <div className="flex flex-wrap items-baseline gap-x-1.5"><b className="num text-xl font-semibold">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <span className="text-[11px] font-medium text-warning">{k.tag}</span>}{k.nl && <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{k.nl} = <span className="num text-foreground">{fx(k.net, 2)}</span></span>}</div>
             </div>
           ))}
         </div>

@@ -513,25 +513,26 @@ METHODES.pressio = {
   },
   vues(e, R){
     const pts = R.pts; if (!pts.length) return [];
+    const C_FL = '#16a34a', C_INV = '#dc2626', C_DH = '#7c3aed'; // fluage en vert, inverse 1/V et droites en rouge, double hyperbole en violet
     const P = pts.map(p => p.P), ok3 = ok(R.i1) && ok(R.p2), xmin = Math.min(0, ...P);
     const xmax = Math.max(P[P.length - 1], ok(R.out.Pl) ? R.out.Pl : 0, ok(R.Pf) ? R.Pf : 0) * 1.05;
     const v1 = { id:'vp', hideTitle:true, title:'Courbe corrigée V(p), 60 s', xl:'p corrigée (MPa)', yl:'V (cm³)', xmin, xmax, ymin:0,
       series:[ { pts:pts.map(p => [p.P, p.V]), line:true, dots:true, color:PAL.c1, r:3.5 }, { pts:pts.filter(p => ok(p.V30)).map(p => [p.P, p.V30]), dots:true, color:'#9aa7b5', r:2.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
     const v2 = { id:'fl', title:'Fluage ΔV60/30 et droites (D.3)', xl:'p corrigée (MPa)', yl:'ΔV60/30 (cm³)', xmin, xmax, ymin:0,
-      series:[ { pts:pts.map(p => [p.P, p.C]), line:true, dots:true, color:PAL.c3, r:3.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
+      series:[ { pts:pts.map(p => [p.P, p.C]), line:true, dots:true, color:C_FL, r:3.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
     const v3 = { id:'inv', title:'Courbe inverse 1/V (D.4.3.2)', xl:'p corrigée (MPa)', yl:'1000/V (10⁻³ cm⁻³)', xmin, xmax, ymin:0,
       series:[ { pts:pts.map(p => [p.P, 1000 / p.V]), dots:true, color:'#9aa7b5', r:3 } ], vlines:[], hlines:[], marks:[], handles:[] };
     if (ok3) {
       v1.series.splice(1, 0, { pts:[[R.p1, R.V1], [R.p2, R.V2]], line:true, color:PAL.c2, w:3 });
       v1.vlines.push({ x:R.p1, label:'p1' }, { x:R.p2, label:'p2' }); v2.vlines.push({ x:R.p1, label:'p1' }, { x:R.p2, label:'p2' });
       if (ok(R.Pf)) { v1.vlines.push({ x:R.Pf, label:'pfM' }); v2.vlines.push({ x:R.Pf, label:'pfM' }); }
-      if (R.L2 && R.L3) { const lin = (L, a, b2) => ({ pts:[[a, L.a + L.b * a], [b2, L.a + L.b * b2]], line:true, color:PAL.c4, dash:'5 3' }); v2.series.push(lin(R.L2, R.p1, Math.max(R.p2, R.Pf || 0)), lin(R.L3, Math.min(P[R.i2 + 1], R.Pf || 1e9), P[P.length - 1])); }
+      if (R.L2 && R.L3) { const lin = (L, a, b2) => ({ pts:[[a, L.a + L.b * a], [b2, L.a + L.b * b2]], line:true, color:C_INV, dash:'5 3' }); v2.series.push(lin(R.L2, R.p1, Math.max(R.p2, R.Pf || 0)), lin(R.L3, Math.min(P[R.i2 + 1], R.Pf || 1e9), P[P.length - 1])); }
       if (ok(R.VL)) { v1.hlines.push({ y:R.VL, label:'VL = Vc + 2·V1' }); v3.hlines.push({ y:1000 / R.VL, label:'1/VL' }); }
       const m = R.pl && R.pl.methods;
       if (m && m.inv) { const x0 = P[P.length - 3], x1 = Math.max(ok(m.inv.pl) ? m.inv.pl : 0, P[P.length - 1]), c1 = [], c3 = [];
         for (let k = 0; k <= 24; k++) { const x = x0 + (x1 - x0) * k / 24, d = m.inv.A * x + m.inv.B; if (d > 0) { c1.push([x, 1 / d]); c3.push([x, 1000 * d]); } }
-        v1.series.push({ pts:c1.filter(q => q[1] < 1.6 * (R.VL || 1e9)), line:true, color:PAL.c4, dash:'4 3' }); v3.series.push({ pts:c3, line:true, color:PAL.c4, dash:'5 3' }); v3.series.push({ pts:pts.slice(-3).map(p => [p.P, 1000 / p.V]), dots:true, color:PAL.c4, r:4 }); }
-      if (m && m.dh) { const x0 = Math.max(m.dh.A5 + 1e-3, P[0]), x1 = Math.min(m.dh.A6 - 1e-3, Math.max(ok(m.dh.pl) ? m.dh.pl * 1.02 : 0, P[P.length - 1])), c = []; for (let k = 0; k <= 40; k++) { const x = x0 + (x1 - x0) * k / 40, y = m.dh.at(x); if (isFinite(y) && y > 0 && y < 1.6 * R.VL) c.push([x, y]); } v1.series.push({ pts:c, line:true, color:PAL.c5, dash:'2 3' }); }
+        v1.series.push({ pts:c1.filter(q => q[1] < 1.6 * (R.VL || 1e9)), line:true, color:C_INV, dash:'4 3' }); v3.series.push({ pts:c3, line:true, color:C_INV, dash:'5 3' }); v3.series.push({ pts:pts.slice(-3).map(p => [p.P, 1000 / p.V]), dots:true, color:C_INV, r:4 }); }
+      if (m && m.dh) { const x0 = Math.max(m.dh.A5 + 1e-3, P[0]), x1 = Math.min(m.dh.A6 - 1e-3, Math.max(ok(m.dh.pl) ? m.dh.pl * 1.02 : 0, P[P.length - 1])), c = []; for (let k = 0; k <= 40; k++) { const x = x0 + (x1 - x0) * k / 40, y = m.dh.at(x); if (isFinite(y) && y > 0 && y < 1.6 * R.VL) c.push([x, y]); } v1.series.push({ pts:c, line:true, color:C_DH, dash:'2 3' }); }
       if (ok(R.out.Pl) && ok(R.VL)) { const lab = 'pLM' + (R.pl && R.pl.mode === 'extrapolée' ? ' (extrap.)' : ''); v1.marks.push({ x:R.out.Pl, y:R.VL, label:lab }); v3.marks.push({ x:R.out.Pl, y:1000 / R.VL, label:'pLM' }); }
       v1.bands = [{ x0:R.p1, x1:R.p2, fill:PAL.c2 }];
       v1.handles.push({ id:'i1', cont:true, x:R.p1, y:R.V1, s:0, label:'p1', val:fx(R.p1, 3), color:PAL.c2 }, { id:'i2', cont:true, x:R.p2, y:R.V2, s:0, label:'p2', val:fx(R.p2, 3), color:PAL.c2 });
@@ -540,8 +541,8 @@ METHODES.pressio = {
     }
     v2.series.forEach(s => v1.series.push(Object.assign({}, s, { y2:true })));
     v1.title = 'Courbes pressiométriques et de fluage'; v1.y2l = 'fluage ΔV60/30 (cm³)'; v1.yl = 'volume V (cm³)';
-    if (ok3) v1.handles.push({ id:'pf', cont:true, x:ok(R.Pf) ? R.Pf : R.p2, s:0, label:'pf', val:ok(R.Pf) ? fx(R.Pf, 3) : 'à placer', color:PAL.c3 });
-    v1.legend = [[PAL.c1, 'V corrigé (60 s)'], ['#9aa7b5', 'V à 30 s'], [PAL.c2, 'plage pseudo-élastique'], [PAL.c3, 'fluage ΔV60/30 (axe de droite)'], [PAL.c4, 'inverse 1/V · droites de fluage'], [PAL.c5, 'double hyperbole']];
+    if (ok3) v1.handles.push({ id:'pf', cont:true, x:ok(R.Pf) ? R.Pf : R.p2, s:0, label:'pf', val:ok(R.Pf) ? fx(R.Pf, 3) : 'à placer', color:C_FL });
+    v1.legend = [[PAL.c1, 'V corrigé (60 s)'], ['#9aa7b5', 'V à 30 s'], [PAL.c2, 'plage pseudo-élastique'], [C_FL, 'fluage ΔV60/30 (axe de droite)'], [C_INV, 'inverse 1/V · droites de fluage'], [C_DH, 'double hyperbole']];
     return [v1, v3];
   },
   bornesInfo:[ { id:'i1', l:'p1 : début de la plage pseudo-élastique' }, { id:'i2', l:'p2 : fin de la plage pseudo-élastique' } ]
@@ -1959,7 +1960,7 @@ function coupeTracks(sd, all, offE){
   T.zEnd = zEnd; T.zStart = zStart;
   return T;
 }
-const coupeDate = v => { if (!v) return ''; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] + ':' + m[5] + (m[6] ? ':' + m[6] : '') : ''}` : String(v); };
+const coupeDate = v => { if (!v) return ''; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v); }; // date seule, sans l'heure
 const coupeWrap = (t, n) => { const out = []; String(t).split(/\n/).forEach(par => { let cur = ''; par.split(/\s+/).forEach(wd => { if ((cur + ' ' + wd).trim().length > n && cur) { out.push(cur); cur = wd; } else cur = (cur + ' ' + wd).trim(); }); out.push(cur); }); return out; };
 function coupeLogo(){ return S.logo || ''; }
 

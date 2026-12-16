@@ -38,7 +38,7 @@ export function ProfilsPage() {
   const [draw, setDraw] = React.useState<{ a: [number, number]; b: [number, number] } | null>(null)
   const drawRef = React.useRef<{ a: [number, number]; b: [number, number] } | null>(null)
   const [byLayer, setByLayer] = React.useState(true)
-  const [lab, setLab] = React.useState<'none' | 'val' | 'sd' | 'both' | 'z'>('none')
+  const [lab, setLab] = React.useState<'none' | 'val' | 'sd' | 'both' | 'z'>('val')
   const [extra, setExtra] = React.useState<string[]>([])
   const [merged, setMerged] = React.useState(true) // paramètres superposés dans un tableau unique
   React.useEffect(() => { setSels([]) }, [cur?.id])

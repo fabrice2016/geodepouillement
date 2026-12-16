@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { ink, useInk } from '@/lib/ink'
+import { cn } from '@/lib/utils'
 
 /** Spécification de graphique produite par le moteur de dépouillement (vues d'un essai) */
 export interface Handle { id: string; label: string; val?: string; s?: number; idx?: number; cont?: boolean; x?: number; y?: number; color?: string }
@@ -34,6 +35,10 @@ function logTicks(x0: number, x1: number) {
 export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spec: Spec; width?: number; height?: number; onHandle?: (h: Handle, x: number, spec: Spec) => void; svgRef?: React.Ref<SVGSVGElement> }) {
   const { ink: inkT, line: ln, tint: tn } = useInk()
   const local = React.useRef<SVGSVGElement>(null)
+  // courbes masquées depuis la légende (par couleur), mémorisées par graphique
+  const hideKey = 'gd-spec-hide-' + spec.id
+  const [hid, setHid] = React.useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem(hideKey) || '[]')) } catch { return new Set() } })
+  const togHid = (c: string) => setHid((h) => { const n = new Set(h); if (n.has(c)) n.delete(c); else n.add(c); try { localStorage.setItem(hideKey, JSON.stringify([...n])) } catch { /* stockage indisponible */ } return n })
   const box = React.useRef<HTMLDivElement>(null)
   const [drag, setDrag] = React.useState<string | null>(null)
   const [zoom, setZoom] = React.useState<{ x0: number; x1: number; y0: number; y1: number } | null>(null)
@@ -208,7 +213,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
         {tx.t.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={m.t} y2={H - m.b} stroke="hsl(var(--border))" /><text x={X(v)} y={H - m.b + 14} textAnchor="middle" fill="hsl(var(--muted-foreground))">{lab ? lab(v) : f(v, tx.dec)}</text></g>)}
         {ty.t.map((v) => <g key={'y' + v}><line x1={m.l} x2={W - m.r} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={m.l - 5} y={Y(v) + 4} textAnchor="end" fill="hsl(var(--muted-foreground))">{f(v, ty.dec)}</text></g>)}
         <g clipPath={`url(#${clip})`}>
-        {(spec.bands ?? []).map((b, i) => <rect key={i} x={X(b.x0)} y={m.t} width={Math.max(0, X(b.x1) - X(b.x0))} height={H - m.t - m.b} fill={b.fill} opacity={0.11} />)}
+        {(spec.bands ?? []).filter((b) => !hid.has(b.fill)).map((b, i) => <rect key={i} x={X(b.x0)} y={m.t} width={Math.max(0, X(b.x1) - X(b.x0))} height={H - m.t - m.b} fill={b.fill} opacity={0.11} />)}
         </g>
         <rect x={m.l} y={m.t} width={W - m.l - m.r} height={H - m.t - m.b} fill="none" stroke="hsl(var(--border))" />
         {has2 && niceTicks(z0, z1, 5).t.map((v) => <text key={'y2' + v} x={W - m.r + 5} y={Y2(v) + 4} fill={inkT(PAL.c5)}>{f(v, 0)}</text>)}
@@ -219,6 +224,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
         {(spec.hlines ?? []).filter((h) => inY(h.y)).map((h, i) => <g key={'h' + i}><line x1={m.l} x2={W - m.r} y1={Y(h.y)} y2={Y(h.y)} stroke={ln(PAL.c4)} strokeDasharray="6 4" opacity={0.8} /><text x={m.l + 5} y={Y(h.y) - 3} fill={inkT(PAL.c4)}>{h.label}</text></g>)}
         {(spec.vlines ?? []).map((v, i) => <line key={'v' + i} x1={X(v.x)} x2={X(v.x)} y1={m.t} y2={H - m.b} stroke={ln(PAL.c1)} strokeDasharray="3 3" opacity={0.6} />)}
         {spec.series.map((s, si) => {
+          if (hid.has(s.color)) return null
           const pp = s.pts.filter((p) => ok(p[0]) && ok(p[1])), YY = s.y2 ? Y2 : Y
           return (
             <g key={si}>
@@ -265,7 +271,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
         {brush && <rect x={m.l} y={m.t} width={pw0} height={ph0} fill="transparent" {...brushProps} />}
         {sel && <rect x={Math.min(sel.a.x, sel.b.x)} y={Math.min(sel.a.y, sel.b.y)} width={Math.abs(sel.b.x - sel.a.x)} height={Math.abs(sel.b.y - sel.a.y)} fill="hsl(var(--primary) / 0.12)" stroke="hsl(var(--primary))" strokeDasharray="4 3" pointerEvents="none" />}
       </svg>
-      {spec.legend && <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">{spec.legend.map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: ln(c) }} />{l}</span>)}</div>}
+      {spec.legend && <div className="mt-1 flex flex-wrap gap-x-1 gap-y-0.5 text-xs text-muted-foreground">{spec.legend.map(([c, l]) => { const off = hid.has(c); return <button key={l} type="button" aria-pressed={!off} title={off ? 'Afficher cette courbe' : 'Masquer cette courbe'} onClick={() => togHid(c)} className={cn('inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-accent hover:text-foreground', off && 'opacity-45 line-through')}><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: off ? 'transparent' : ln(c), boxShadow: `inset 0 0 0 1.5px ${ln(c)}` }} />{l}</button> })}</div>}
     </div>
   )
 }
