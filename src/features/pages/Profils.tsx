@@ -154,10 +154,6 @@ export function ProfilsPage() {
           </div>
         </Card>
       </div>
-      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} tp={[cur.test, cur.param.id]} rows={[
-        ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
-        ...(byLayer ? layerRows() : []),
-      ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Superposer la synthèse d’autres paramètres</span>
         <Select value="" onValueChange={(v) => v && setExtra((E) => [...E.filter((q) => q !== v), v])}>
@@ -168,6 +164,10 @@ export function ProfilsPage() {
         {extraOpts.length > 0 && <Button size="xs" variant="ghost" onClick={() => setExtra([])}>Tout retirer</Button>}
         {!extraOpts.length && <span className="text-xs text-muted-foreground">Les sélections tracées s’appliquent aux autres paramètres sur la même tranche de profondeur.</span>}
       </div>
+      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} tp={[cur.test, cur.param.id]} rows={[
+        ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
+        ...(byLayer ? layerRows() : []),
+      ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />}
       {extraOpts.length > 0 && merged && (() => {
         const defs = [{ o: cur, key: cur.id, pts: (q: Selection) => ptsIn(q), lay: layerRows() }, ...extraOpts.map((o) => {
           const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
