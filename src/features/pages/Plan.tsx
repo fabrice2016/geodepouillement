@@ -62,7 +62,11 @@ export function PlanPage() {
   let x0 = Math.min(...xs, ...(geoRef ? [] : [0])), x1 = Math.max(...xs, ...(geoRef ? [] : [1])), y0 = Math.min(...ys, ...(geoRef ? [] : [0])), y1 = Math.max(...ys, ...(geoRef ? [] : [1]))
   if (geoRef) { for (const [lo, hi, set] of [[x0, x1, (a: number, b: number) => { x0 = a; x1 = b }], [y0, y1, (a: number, b: number) => { y0 = a; y1 = b }]] as const) { if (hi - lo < 60) { const c = (hi + lo) / 2; set(c - 30, c + 30) } } }
   const sc = Math.min((W - PAD * 2) / Math.max(1, x1 - x0), (H - PAD * 2) / Math.max(1, y1 - y0))
-  const base = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PAD * 2 - (y1 - y0) * sc) / 2 }
+  const fit = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PAD * 2 - (y1 - y0) * sc) / 2 }
+  /* dès qu'on déplace un sondage, le cadrage est épinglé : l'emprise des sondages change à chaque mouvement, et la carte se remettrait à l'échelle sous le doigt.
+     Il est recalculé par « Ajuster » / « Revenir au projet », ou si la taille de la zone ou le nombre de sondages change. */
+  const [pin, setPin] = React.useState<(typeof fit & { W: number; H: number; n: number }) | null>(null)
+  const base = pin && pin.W === W && pin.H === H && pin.n === project.sondages.length ? pin : fit
   const X = (x: number) => (base.ox + x * base.sc) * view.k + view.x
   const Y = (y: number) => (base.oy - y * base.sc) * view.k + view.y
   const inv = (px: number, py: number) => ({ x: ((px - view.x) / view.k - base.ox) / base.sc, y: (base.oy - (py - view.y) / view.k) / base.sc })
@@ -81,7 +85,7 @@ export function PlanPage() {
     e.stopPropagation()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
     const { px, py } = toSvg(e)
-    if (id) { useProject.getState().setActive(id); const s = project.sondages.find((x) => x.id === id)!; const p = posOf(project, s); drag.current = { id, sx: px, sy: py, ox: p.x, oy: p.y } }
+    if (id) { setPin({ ...base, W, H, n: project.sondages.length }); useProject.getState().setActive(id); const s = project.sondages.find((x) => x.id === id)!; const p = posOf(project, s); drag.current = { id, sx: px, sy: py, ox: p.x, oy: p.y } }
     else drag.current = { sx: px, sy: py, ox: view.x, oy: view.y, pan: true }
   }
   const onMove = (e: React.PointerEvent) => {
@@ -98,6 +102,7 @@ export function PlanPage() {
     }
   }
   const onUp = () => { drag.current = null }
+  const refit = () => { setPin(null); setView({ k: 1, x: 0, y: 0 }) }
 
   const pc = planCrs(project.crs)
   const frame: Frame = { crs: pc, W, H, X, Y, inv, sc: base.sc * view.k, cssScale: (svgRef.current?.getBoundingClientRect().width ?? W) / W }
@@ -133,7 +138,7 @@ export function PlanPage() {
           <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-lg border bg-card/90 p-1 shadow-sm backdrop-blur">
             <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => zoomAt(1.3)}><ZoomIn /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => zoomAt(1 / 1.3)}><ZoomOut /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Ajuster : tout le projet dans la vue" title="Ajuster : tout le projet dans la vue" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Ajuster : tout le projet dans la vue" title="Ajuster : tout le projet dans la vue" onClick={refit}><LocateFixed /></Button>
             {active && <Button variant="ghost" size="icon-sm" aria-label={`Centrer sur ${active.name}`} title={`Centrer sur ${active.name}`} onClick={() => centerOn(active)}><Crosshair /></Button>}
             <span className="num w-12 text-right text-[11px] text-muted-foreground" title="Zoom par rapport à l'ajustement du projet">×{fmtNum(view.k, view.k < 10 ? 1 : 0)}</span>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
@@ -142,11 +147,11 @@ export function PlanPage() {
             <div className="absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center px-4">
               <div className="flex items-center gap-3 rounded-lg border bg-card/95 px-4 py-3 text-sm shadow-md">
                 <span>Aucun sondage dans la vue.</span>
-                <Button size="sm" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /> Revenir au projet</Button>
+                <Button size="sm" onClick={refit}><LocateFixed /> Revenir au projet</Button>
               </div>
             </div>
           )}
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
