@@ -2045,6 +2045,15 @@ const CP_NOMS = [
 ];
 const cpFigDefs = (used, pre, k) => [...used].filter(f => CP_FIGS[f] && CP_FIGS[f].d).map(f => { const F = CP_FIGS[f]; return `<pattern id="fg_${pre}${f}_${k}" width="${F.w}" height="${F.h}" patternUnits="userSpaceOnUse">${F.d}</pattern>`; }).join('');
 function cpOutils(){ return ['Tricône', 'Marteau fond de trou (MFT)', 'Taillant à lames', 'Taillant PDC', 'Tarière continue', 'Tarière creuse', 'Carottier simple', 'Carottier double', 'Tube battu']; }
+/* étiquette de valeur d'un point : du côté opposé à la courbe (voisins), centrée sur le point, sans sortir de la piste */
+function cpValPos(P, i, t, fs, txt){
+  const [a, y] = P[i], nb = [P[i - 1], P[i + 1]].filter(Boolean), w = String(txt).length * fs * .55 + .6;
+  const mx = nb.length ? nb.reduce((s, q) => s + q[0], 0) / nb.length : a;
+  let left = mx > a + .3; const gap = 1.9;
+  if (left && a - gap - w < t.x + .8) left = false; else if (!left && a + gap + w > t.x + t.w - .8) left = true;
+  return { x: left ? a - gap : a + gap, y: y + fs * .36, anc: left ? 'end' : 'start' };
+}
+const CP_HALO = ' stroke="#fff" stroke-width=".55" paint-order="stroke" stroke-linejoin="round" font-weight="600"';
 function coupeZmax(sd, trk, opt){
   const st = sd.strata || []; let z = Math.max(0, ...st.map(s => s.base), ok(sd.nappe) ? sd.nappe : 0);
   trk.forEach(t => { t.pts.forEach(d => { z = Math.max(z, d.z); }); t.series.forEach(s => s.data.forEach(d => { z = Math.max(z, d.z); })); (t.ann || []).forEach(a => { z = Math.max(z, a.z); }); });
@@ -2081,8 +2090,8 @@ function coupeSvg(sd, opt){
   const wAx = G.wAx, wCo = hasZt ? G.wCo : 0, wEau = ok(sd.nappe) && !off.ea ? G.wEau : 0;
   /* sans piste, la lithologie et le nom des couches se partagent toute la largeur de la page (au lieu d'un tableau étroit et d'un grand vide à droite) */
   const noT = !trk.length, nmOn = G.litNames && G.nmCol && !off.nm, wRest = PW - 2 * M - (off.ax ? 0 : wAx) - wCo - wEau;
-  const wLi = off.li ? 0 : (G.wLi || (noT ? (nmOn ? Math.min(45, wRest / 2) : wRest) : (trk.length >= 6 ? 22 : 32)));
-  const wNm = wLi && nmOn ? (G.wNm || (noT ? Math.max(20, wRest - wLi) : (trk.length >= 6 ? 24 : 30))) : 0;
+  const wLi = off.li ? 0 : noT && !nmOn ? wRest : (G.wLi || (noT ? Math.min(45, wRest / 2) : (trk.length >= 6 ? 22 : 32)));
+  const wNm = wLi && nmOn ? (noT ? Math.max(20, wRest - wLi) : (G.wNm || (trk.length >= 6 ? 24 : 30))) : 0;   // sans piste : le nom remplit toujours le reste de la page
   const cols = []; if (!off.ax) cols.push({ k:'ax', w:wAx }); if (hasZt) cols.push({ k:'co', w:wCo }); if (wLi) cols.push({ k:'li', w:wLi }); if (wNm) cols.push({ k:'nm', w:wNm }); if (wEau) cols.push({ k:'ea', w:wEau });
   let lg = null; trk.forEach(t => { if (lg !== null && t.grp !== lg && !off.ax) cols.push({ k:'ax2', w:wAx }); lg = t.grp; cols.push({ k:'t', t, w:t.fixed || 0 }); });
   const fixedW = cols.reduce((a, c) => a + (c.k === 't' ? c.w : c.w), 0), nFlex = cols.filter(c => c.k === 't' && !c.w).length;
@@ -2169,7 +2178,7 @@ function coupeSvg(sd, opt){
         const pts = s.data.map(d => [pxOf(t, d.v), Y(d.z)]);
         if (s.line && pts.length > 1) b += `<polyline${dj(s.data[0])} fill="none" stroke="${s.col}" stroke-width="${.4 * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
         if (s.shape) pts.forEach(([a, y], ii) => { const dd2 = dj(s.data[ii]); b += s.shape === 'circle' ? `<circle${dd2} cx="${a}" cy="${y}" r="1" fill="${s.col}"/>` : s.shape === 'square' ? `<rect${dd2} x="${a - 1}" y="${y - 1}" width="2" height="2" fill="${s.col}"/>` : s.shape === 'diamond' ? `<path${dd2} d="M${a} ${y - 1.4}l1.4 1.4l-1.4 1.4l-1.4 -1.4z" fill="${s.col}"/>` : `<path${dd2} d="M${a - 1} ${y - 1}l2 2M${a + 1} ${y - 1}l-2 2" stroke="${s.col}" stroke-width=".5"/>`; });
-        if (s.shape && t.K.labels !== false) pts.forEach(([a, y], ii) => { const rt = a < t.x + t.w - 9, d3 = s.data[ii]; b += `<text${dj(d3)} x="${rt ? a + 1.9 : a - 1.9}" y="${y + .7}" font-size="1.9" text-anchor="${rt ? 'start' : 'end'}" fill="${s.col}">${fx(d3.v, ok(s.d) ? s.d : 1)}</text>`; }); }); return; }
+        if (s.shape && t.K.labels !== false) pts.forEach((_, ii) => { const d3 = s.data[ii], tx = fx(d3.v, ok(s.d) ? s.d : 1), fs = 2.2 * (t.K.valfs || 1), q = cpValPos(pts, ii, t, fs, tx); b += `<text${dj(d3)} x="${q.x}" y="${q.y}" font-size="${fs}" text-anchor="${q.anc}" fill="${s.col}"${CP_HALO}>${tx}</text>`; }); }); return; }
       let d0 = t.pts; if (d0.length > 1800) { const s2 = Math.ceil(d0.length / 1800); d0 = d0.filter((_, i) => i % s2 === 0 || i === d0.length - 1); }
       const pts = d0.map(d => [pxOf(t, d.v), Y(d.z), d]);
       if (t.kind === 'area') {
@@ -2183,9 +2192,10 @@ function coupeSvg(sd, opt){
         const zf = t.pts[t.pts.length - 1].z; if (t.K.badge !== false && zf >= z0 && zf <= z1) { const y = Y(zf); b += `<line x1="${t.x}" x2="${t.x + t.w}" y1="${y}" y2="${y}" stroke="${t.col}" stroke-width=".35"/><rect x="${t.x + t.w / 2 - 5}" y="${y - 2.2}" width="10" height="4.4" rx="1.5" fill="#fff" stroke="#333" stroke-width=".4"/><text x="${t.x + t.w / 2}" y="${y + .9}" font-size="2.4" text-anchor="middle">${fx(zf, 2)}</text>`; }
         return; }
       if (pts.length > 1 && t.K.line !== false) b += `<polyline fill="none" stroke="${t.kind === 'ell' ? (t.K.col || '#111') : t.col}" stroke-width="${(t.kind === 'ell' ? .45 : .4) * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
-      const sz = t.K.size || 1, vf = 2.1 * (t.K.valfs || 1), lb = t.K.labels !== false, dd = ok(t.K.dec) ? t.K.dec : t.d;
+      const sz = t.K.size || 1, vf = 2.3 * (t.K.valfs || 1), lb = t.K.labels !== false, dd = ok(t.K.dec) ? t.K.dec : t.d;
       const placed = [];
-      pts.forEach(([a, y, d]) => {
+      const P2 = pts.map(p => [p[0], p[1]]);
+      pts.forEach(([a, y, d], pi) => {
         if (y < top - 4 || y > bot + 4) return; const txt = (d.pre || '') + lab(d.v, dd);
         if (t.kind === 'ell') {
           const rx = Math.min(4.2 * sz, t.w / 2 - .6), ry = 2.3 * sz; let cy = clamp(y, top + ry + .3, bot - ry - .3); const ax = clamp(a, t.x + rx + .3, t.x + t.w - rx - .3);   // la bulle reste dans sa piste (ni sur les bords, ni sur les graduations)
@@ -2194,7 +2204,7 @@ function coupeSvg(sd, opt){
           if (Math.abs(cy - y) > .3 || Math.abs(ax - a) > .3) b += `<line x1="${a}" y1="${y}" x2="${ax}" y2="${cy}" stroke="#222" stroke-width=".25"/><circle cx="${a}" cy="${y}" r=".55" fill="#222"/>`;
           b += `<ellipse${dj(d)} cx="${ax}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${t.K.fillCol || '#ffeb3b'}" stroke="#222" stroke-width=".3"/>`; if (lb) b += `<text${dj(d)} x="${ax}" y="${cy + vf * .38}" font-size="${vf}" text-anchor="middle">${txt}</text>`; }
         else { b += `<g${dj(d)} transform="translate(${a} ${y}) scale(${sz})">` + (t.shape === 'circle' ? `<circle r="1.1" fill="${t.col}"/>` : t.shape === 'tri' ? `<path d="M-1.3 -1.1h2.6l-1.3 2.4z" fill="${t.col}"/>` : `<path d="M0 -1.5l1.3 1.5l-1.3 1.5l-1.3 -1.5z" fill="${t.col}"/>`) + '</g>';
-          if (lb) b += `<text${dj(d)} x="${Math.min(a + 1.6 * sz, t.x + t.w - 6)}" y="${y - 1.3 * sz}" font-size="${vf}" fill="${t.col}">${txt}</text>`; }
+          if (lb) { const q = cpValPos(P2, pi, t, vf, txt); b += `<text${dj(d)} x="${q.x + (q.anc === 'start' ? .4 * sz : -.4 * sz)}" y="${q.y}" font-size="${vf}" text-anchor="${q.anc}" fill="${t.col}"${CP_HALO}>${txt}</text>`; } }
       });
     };
     /* opacité de la piste : remplissage seul pour les aires (la courbe reste nette), toute la piste sinon */
@@ -2205,7 +2215,7 @@ function coupeSvg(sd, opt){
     /* poignées de glissement (aperçu uniquement) : limites de couches et niveau d'eau */
     if (opt.edit) {
       /* poignées de largeur des colonnes : bord droit de chaque en-tête */
-      cols.forEach(c => { const xe = c.x + c.w, gk = { ax:'wAx', ax2:'wAx', co:'wCo', li:'wLi', nm:'wNm', ea:'wEau' }[c.k]; if (!gk && c.k !== 't') return;
+      cols.forEach(c => { const xe = c.x + c.w, gk = { ax:'wAx', ax2:'wAx', co:'wCo', li:'wLi', nm:'wNm', ea:'wEau' }[c.k]; if (!gk && c.k !== 't') return; if (noT && (c.k === 'nm' || (c.k === 'li' && !nmOn))) return;
         g += `<g class="cpdrag cpcol" data-dk="col" data-ck="${gk || 'trk'}" data-tid="${c.t ? e2(c.t.id) : ''}" data-x="${xe}" data-w="${c.w}"><line class="hit" x1="${xe}" x2="${xe}" y1="${top - TH}" y2="${top}"/><path class="grip" d="M${xe - 1.1} ${top - TH / 2 - 1.6}h.7v3.2h-.7z M${xe + .4} ${top - TH / 2 - 1.6}h.7v3.2h-.7z"/><title>Glisser pour changer la largeur de la colonne (${fx(c.w, 0)} mm)</title></g>`; });
       if (wLi) st.forEach((s, i) => { if (i >= st.length - 1 || s.base <= z0 || s.base >= z1) return; const y = Y(s.base); b += `<g class="cpdrag" data-dk="lim" data-i="${i}"><line class="hit" x1="${X.li}" x2="${X.li + wLi}" y1="${y}" y2="${y}"/><path class="grip" d="M${X.li - 1.8} ${y - 1.2}l1.8 1.2l-1.8 1.2z M${X.li + wLi + 1.8} ${y - 1.2}l-1.8 1.2l1.8 1.2z"/><title>Glisser pour déplacer la limite (${fx(s.base, 2)} m)</title></g>`; });
       if (wEau && ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1) { const y = Y(sd.nappe); b += `<g class="cpdrag" data-dk="nap"><line class="hit" x1="${X.ea}" x2="${xr}" y1="${y}" y2="${y}"/><title>Glisser pour déplacer le niveau d'eau (${fx(sd.nappe, 2)} m)</title></g>`; }
