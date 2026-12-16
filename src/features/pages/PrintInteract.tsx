@@ -31,9 +31,15 @@ const depthAt = (svg: SVGSVGElement, clientY: number) => {
   return { z: z0 + (y - top) / mm, y }
 }
 
-export function usePrintInteract(onTrack: (id: string) => void) {
+const xAt = (svg: SVGSVGElement, clientX: number) => {
+  const pt = svg.createSVGPoint(); pt.x = clientX; pt.y = 0
+  return pt.matrixTransform(svg.getScreenCTM()!.inverse()).x
+}
+
+/** onCol : nouvelle largeur (mm) d'une colonne — clé de style (wLi, wNm, wAx…) ou piste (ck = 'trk', tid) */
+export function usePrintInteract(onTrack: (id: string) => void, onCol?: (ck: string, tid: string, w: number) => void) {
   const [pop, setPop] = React.useState<Pop>(null)
-  const drag = React.useRef<{ g: SVGGElement; svg: SVGSVGElement; kind: 'lim' | 'nap'; i: number; sd: string; y0: number; moved: boolean; z: number; lab: SVGTextElement } | null>(null)
+  const drag = React.useRef<{ g: SVGGElement; svg: SVGSVGElement; kind: 'lim' | 'nap' | 'col'; i: number; sd: string; y0: number; x0: number; moved: boolean; z: number; w: number; lab: SVGTextElement } | null>(null)
 
   const onPointerDown = (ev: React.PointerEvent) => {
     const t = ev.target as Element
@@ -47,10 +53,22 @@ export function usePrintInteract(onTrack: (id: string) => void) {
     lab.setAttribute('font-size', '2.6'); lab.setAttribute('font-weight', '700'); lab.setAttribute('fill', '#1d4ed8'); lab.setAttribute('paint-order', 'stroke'); lab.setAttribute('stroke', '#fff'); lab.setAttribute('stroke-width', '.6')
     svg.appendChild(lab)
     g.classList.add('on')
-    drag.current = { g, svg, kind: g.dataset.dk === 'nap' ? 'nap' : 'lim', i: +(g.dataset.i ?? 0), sd: svg.dataset.sd, y0: y, moved: false, z: 0, lab }
+    drag.current = { g, svg, kind: g.dataset.dk === 'nap' ? 'nap' : g.dataset.dk === 'col' ? 'col' : 'lim', i: +(g.dataset.i ?? 0), sd: svg.dataset.sd, y0: y, x0: xAt(svg, ev.clientX), moved: false, z: 0, w: +(g.dataset.w ?? 0), lab }
   }
   const onPointerMove = (ev: React.PointerEvent) => {
     const d = drag.current; if (!d) return
+    if (d.kind === 'col') {
+      const x = xAt(d.svg, ev.clientX), dx = x - d.x0
+      if (!d.moved && Math.abs(dx) < 0.6) return
+      d.moved = true
+      const w0 = +(d.g.dataset.w ?? 0), w = Math.max(6, Math.round(w0 + dx))
+      d.w = w
+      d.g.setAttribute('transform', `translate(${w - w0} 0)`)
+      const bb = d.g.getBBox()
+      d.lab.setAttribute('x', String(bb.x + 2)); d.lab.setAttribute('y', String(bb.y + bb.height / 2 + 1))
+      d.lab.textContent = `${w} mm`
+      return
+    }
     const { z, y } = depthAt(d.svg, ev.clientY)
     if (!d.moved && Math.abs(y - d.y0) < 0.8) return
     d.moved = true
@@ -65,6 +83,7 @@ export function usePrintInteract(onTrack: (id: string) => void) {
     const d = drag.current; drag.current = null
     if (!d) return
     d.lab.remove(); d.g.classList.remove('on'); d.g.removeAttribute('transform')
+    if (d.kind === 'col') { if (d.moved && onCol) onCol(d.g.dataset.ck ?? '', d.g.dataset.tid ?? '', d.w); return }
     const sd = useProject.getState().project.sondages.find((s) => s.id === d.sd); if (!sd) return
     if (!d.moved) { if (d.kind === 'nap') setPop({ k: 'nappe', sd: sd.id }); return }
     if (d.kind === 'nap') { actions.updateSondage(sd.id, { nappe: d.z }); toast.success(`Nappe à ${fmtNum(d.z, 2)} m (Ctrl+Z pour annuler)`); return }

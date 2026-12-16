@@ -98,6 +98,7 @@
   .cpdrag .grip { fill: #2563eb; opacity: 0; }
   .cpdrag:hover .hit, .cpdrag.on .hit { stroke: rgba(37, 99, 235, .45); }
   .cpdrag:hover .grip, .cpdrag.on .grip { opacity: 1; }
+  .cpcol .hit { cursor: ew-resize; }
 }
 @media print { .cpdrag { display: none !important; } }
 @media print {

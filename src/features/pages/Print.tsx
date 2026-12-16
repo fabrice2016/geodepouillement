@@ -62,7 +62,8 @@ export function PrintPage() {
   const nTracks = React.useMemo(() => { const o: Record<string, number> = {}; useEngineFor(projB); sds.forEach((s) => { try { o[s.id] = (A().coupeTracks(s, false, JSON.parse(offEKey)) as unknown[]).length } catch { /* ignoré */ } }); return o }, [projB, offEKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const pagesHtml = React.useMemo(() => ({ __html: built?.html || '' }), [built])
 
-  const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) })
+  const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) },
+    (ck, tid, w) => { if (ck === 'trk') { if (tid) setC({ tk: { ...C.tk, [tid]: { ...(C.tk[tid] ?? {}), w } } }) } else setC({ g: { ...C.g, [ck]: w } }); toast.success(`Largeur de colonne : ${w} mm`) })
   const [fitting, setFitting] = React.useState(false)
   const [q, setQ] = React.useState('') // avant tout retour anticipé (règle des hooks)
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
@@ -165,7 +166,7 @@ export function PrintPage() {
       </div>
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin">
-          {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de couche ou la nappe ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
+          {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de couche, la nappe ou le bord d’un en-tête de colonne (largeur) ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
           <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1, touchAction: 'none' }} {...inter.handlers} dangerouslySetInnerHTML={pagesHtml} />
           {inter.dialog}
           {!built?.html && <EmptyState icon={<Layers />} title="Cochez au moins une coupe à afficher" />}
@@ -218,9 +219,24 @@ export function PrintPage() {
               {editT && (
                 <div id="cp-track-edit" className="space-y-2 rounded-lg border border-primary/40 bg-muted/30 p-3">
                   <div className="flex items-center justify-between text-sm font-semibold">Piste : {editT.title}<Button variant="ghost" size="icon-sm" aria-label="Fermer" onClick={() => setC({ edit: null })}><X /></Button></div>
-                  {((A().CP_TF.common as Field[]).filter((f) => !(f[0] === 'col' && !editT.col && !editT.series.length) && !(['min', 'max', 'tick'].includes(f[0]) && ['text', 'obs', 'ann', 'interp'].includes(editT.kind)) && !(f[0] === 'hatch' && !editT.col))).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, { col: editT.col, title: editT.title, unit: editT.unit }))}
-                  {((A().CP_TF[editT.kind] ?? []) as Field[]).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, null))}
-                  <Button size="xs" variant="outline" onClick={() => { const { [editT.id]: _x, ...rest } = C.tk; void _x; setC({ tk: rest }) }}>Réinitialiser cette piste</Button>
+                  {((A().CP_TF.common as Field[]).filter((f) => !((f[0] === 'col' || f[0] === 'op') && !editT.col && !editT.series.length) && !(['min', 'max', 'tick'].includes(f[0]) && ['text', 'obs', 'ann', 'interp'].includes(editT.kind)) && !(f[0] === 'hatch' && !editT.col))).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, { ...((A().CP_TDEF ?? {})[editT.kind] ?? {}), col: editT.col, title: editT.title, unit: editT.unit }))}
+                  {((A().CP_TF[editT.kind] ?? []) as Field[]).map((f) => fld('tk', editT.id, f, C.tk[editT.id] ?? {}, (A().CP_TDEF ?? {})[editT.kind] ?? null))}
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="xs" variant="outline" onClick={() => { const { [editT.id]: _x, ...rest } = C.tk; void _x; setC({ tk: rest }) }}>Réinitialiser cette piste</Button>
+                    {(() => {
+                      // style seulement : titre, unité, couleur, échelles et décimales restent propres à chaque paramètre
+                      const KEEP = ['title', 'unit', 'col', 'min', 'max', 'tick', 'dec']
+                      const others = tracks.filter((t) => t.id !== editT.id && t.grp === editT.grp)
+                      if (!others.length) return null
+                      const src = C.tk[editT.id] ?? {}
+                      const keysOf = (kind: string) => ['w', 'hatch', 'op', ...((A().CP_TF[kind] ?? []) as Field[]).map((f) => f[0] as string)].filter((k) => !KEEP.includes(k))
+                      return <Button size="xs" variant="outline" title="Recopie le style (remplissage, opacité, lignes, badge, épaisseur, largeur, hachures) ; titre, unité, couleur et échelles ne changent pas" onClick={() => {
+                        const tk = { ...C.tk }
+                        others.forEach((t) => { const cur: Record<string, unknown> = { ...(tk[t.id] ?? {}) }; keysOf(t.kind).forEach((k) => { if (k === 'w' || keysOf(editT.kind).includes(k)) { if (src[k] === undefined) delete cur[k]; else cur[k] = src[k] } }); tk[t.id] = cur })
+                        setC({ tk }); toast.success(`Style appliqué à ${others.length} piste(s) du groupe « ${A().CP_GRP[editT.grp]} »`)
+                      }}>Appliquer à toutes les pistes du groupe</Button>
+                    })()}
+                  </div>
                 </div>
               )}
               <div className="max-h-[420px] space-y-0.5 overflow-y-auto scroll-thin">
