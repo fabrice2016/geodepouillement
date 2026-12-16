@@ -2048,7 +2048,8 @@ function cpOutils(){ return ['Tricône', 'Marteau fond de trou (MFT)', 'Taillant
 function coupeZmax(sd, trk, opt){
   const st = sd.strata || []; let z = Math.max(0, ...st.map(s => s.base), ok(sd.nappe) ? sd.nappe : 0);
   trk.forEach(t => { t.pts.forEach(d => { z = Math.max(z, d.z); }); t.series.forEach(s => s.data.forEach(d => { z = Math.max(z, d.z); })); (t.ann || []).forEach(a => { z = Math.max(z, a.z); }); });
-  return Math.max(1, Math.ceil(z + 0.01));
+  /* sans piste de données (sondage à la tarière, à la pelle…) : l'axe s'arrête à la fin du sondage, sans mètre en trop */
+  return Math.max(1, Math.ceil(z + (trk.length ? 0.01 : -1e-9)));
 }
 const CP_DEF = { fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wNm:0, nmCol:true, wEau:8, step:0, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
 function cpLegend(trk, PW, M){
@@ -2075,8 +2076,11 @@ function coupeSvg(sd, opt){
   const LG = G.legend ? cpLegend(trk, PW, M) : null, HB = 40, HH = cpHdrH(G, LG), TH = G.th, FT = (G.legend && !G.hdr) || G.foot ? 9 : 4, bodyH = PH - 2 * M - HH - TH - FT, pd = Math.max(1, Math.floor(bodyH / mm)), pages = Math.ceil((zmax - zlo) / pd);
   const hasZt = ok(sd.zt) && !off.co, lay = id => (P.layers || []).find(l => l.id === id);
   /* colonnes : axe, cote, lithologie, eau, puis pistes avec un axe de profondeur à chaque changement de groupe */
-  const wAx = G.wAx, wCo = hasZt ? G.wCo : 0, wEau = ok(sd.nappe) && !off.ea ? G.wEau : 0, wLi = off.li ? 0 : (G.wLi || (trk.length >= 6 ? 22 : 32));
-  const wNm = wLi && G.litNames && G.nmCol && !off.nm ? (G.wNm || (trk.length >= 6 ? 24 : 30)) : 0;
+  const wAx = G.wAx, wCo = hasZt ? G.wCo : 0, wEau = ok(sd.nappe) && !off.ea ? G.wEau : 0;
+  /* sans piste, la lithologie et le nom des couches se partagent toute la largeur de la page (au lieu d'un tableau étroit et d'un grand vide à droite) */
+  const noT = !trk.length, nmOn = G.litNames && G.nmCol && !off.nm, wRest = PW - 2 * M - (off.ax ? 0 : wAx) - wCo - wEau;
+  const wLi = off.li ? 0 : (G.wLi || (noT ? (nmOn ? Math.min(45, wRest / 2) : wRest) : (trk.length >= 6 ? 22 : 32)));
+  const wNm = wLi && nmOn ? (G.wNm || (noT ? Math.max(20, wRest - wLi) : (trk.length >= 6 ? 24 : 30))) : 0;
   const cols = []; if (!off.ax) cols.push({ k:'ax', w:wAx }); if (hasZt) cols.push({ k:'co', w:wCo }); if (wLi) cols.push({ k:'li', w:wLi }); if (wNm) cols.push({ k:'nm', w:wNm }); if (wEau) cols.push({ k:'ea', w:wEau });
   let lg = null; trk.forEach(t => { if (lg !== null && t.grp !== lg && !off.ax) cols.push({ k:'ax2', w:wAx }); lg = t.grp; cols.push({ k:'t', t, w:t.fixed || 0 }); });
   const fixedW = cols.reduce((a, c) => a + (c.k === 't' ? c.w : c.w), 0), nFlex = cols.filter(c => c.k === 't' && !c.w).length;
@@ -2098,7 +2102,7 @@ function coupeSvg(sd, opt){
     const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.15" letter-spacing=".18" fill="#64748b">${e2(String(a).toUpperCase())}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.3, (mw || 50) / (String(a).length * .5))).toFixed(2)}" font-weight="600" fill="${col || '#0f172a'}">${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy + .6}" y2="${yy + .6}" stroke="#cbd5e1" stroke-width=".25"/>`;
     g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#3398a8" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#3398a8"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#eaf6f8">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fff">${e2(sd.name)}</tspan></text>`;
     const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
-    if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.5}" width="${W * 0.22}" height="9.5" preserveAspectRatio="xMinYMid meet"/>`;
+    if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.3}" width="${W * 0.22}" height="8.4" preserveAspectRatio="xMinYMid meet"/>`;
     if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Dossier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'Observation') + val(lx0, M + b0 + 13.4, meta.obs || '', '', mx0 - lx0 - 3); }
     g += `<text x="${lx0}" y="${M + HB - 4.3}" font-size="2.1" fill="#555">${hasZt ? 'Tête ' + fx(sd.zt, 2) + ' m NGF' : ''}${hasZt && ok(sd.nappe) ? ' · ' : ''}${ok(sd.nappe) ? 'Eau ' + fx(sd.nappe, 2) + ' m' + (sd.nappeDate ? ' (mesure du ' + coupeDate(sd.nappeDate).slice(0, 10) + ')' : '') : ''}${hasZt || ok(sd.nappe) ? ' · ' : ''}1/${opt.scale} · ${opt.all ? 'tous statuts' : 'retenus'}</text>`;
     if (G.hForage) g += lbl(mx0, M + 12, 'Machine') + val(mx0, M + 16, meta.machine || '') + lbl(mx0, M + 21, 'Outil de forage') + val(mx0, M + 25, meta.outil || (sd.outil && FTOOLS[sd.outil.k] ? FTOOLS[sd.outil.k].l : '')) + lbl(mx0, M + 30, "Diamètre de l'outil") + val(mx0, M + 34, meta.diam || (sd.outil && sd.outil.d) || '');
@@ -2197,7 +2201,8 @@ function coupeSvg(sd, opt){
       if (wEau && ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1) { const y = Y(sd.nappe); b += `<g class="cpdrag" data-dk="nap"><line class="hit" x1="${X.ea}" x2="${xr}" y1="${y}" y2="${y}"/><title>Glisser pour déplacer le niveau d'eau (${fx(sd.nappe, 2)} m)</title></g>`; }
     }
     g += `<g clip-path="url(#cp${pre}${k})">${b}</g>`;
-    if (z1 >= zmax) g += `<text x="${M + 2}" y="${bot + 4}" font-size="2.4" font-weight="700">Fin à ${fx(zmax, 0)} m</text>`;
+    if (noT) { const zf = st.length ? Math.max(...st.map(s => s.base)) : zmax; if (zf > z0 && zf <= z1 + 1e-9) g += `<text x="${M + 2}" y="${Y(zf) + 4}" font-size="2.4" font-weight="700">Fin du sondage à ${fx(zf, Number.isInteger(zf) ? 0 : 2)} m</text>`; }
+    else if (z1 >= zmax) g += `<text x="${M + 2}" y="${bot + 4}" font-size="2.4" font-weight="700">Fin à ${fx(zmax, 0)} m</text>`;
     /* pied : légende + pagination */
     const ly = PH - M - 1;
     if (G.legend && !G.hdr && LG) LG.rows.forEach((r, ri) => { let lx = M; const yy = ly - (LG.rows.length - 1 - ri) * 4.2; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); });
