@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { useReorder } from '@/components/reorder'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -94,6 +95,7 @@ function Detail({ id }: { id: string }) {
   const [pick, setPick] = React.useState(false)
   const lev = ok(sd.zt)
   const sorted = [...sd.strata].sort((a, b) => a.top - b.top)
+  const ro = useReorder((tId, to) => actions.moveStratum(sd.id, tId, to))
   const nappeShown = ok(sd.nappe) ? (project.ngf && lev ? sd.zt! - sd.nappe : sd.nappe) : null
   const total = sorted.length ? Math.max(...sorted.map((t) => t.base)) : 0
 
@@ -170,13 +172,14 @@ function Detail({ id }: { id: string }) {
                 <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune strate : ajoutez-en une avec « Strate ».</div>
               ) : (
                 <Table>
-                  <TableHeader><TableRow><TableHead>Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead>Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
                   <TableBody>
                     {sorted.map((t, i) => {
                       const prev = sorted[i - 1]
                       const gap = prev && Math.abs(prev.base - t.top) > 0.01
                       return (
-                        <TableRow key={t.id} className={cn(gap && 'bg-warning/5')}>
+                        <TableRow key={t.id} {...ro.row(t.id, i)} className={cn(gap && 'bg-warning/5', ro.row(t.id, i).className)}>
+                          <TableCell className="px-1">{ro.handle(t.id, i, sorted.length, project.layers.find((l) => l.id === t.layerId)?.name ?? 'strate')}</TableCell>
                           <TableCell>
                             <Select value={t.layerId} onValueChange={(v) => actions.updateStratum(sd.id, t.id, { layerId: v })}>
                               <SelectTrigger className="h-8 border-transparent bg-transparent shadow-none hover:border-input"><SelectValue /></SelectTrigger>

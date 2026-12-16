@@ -16,7 +16,7 @@ import { CAT, PE_METHODES, computeEssai, depOf, engine, sondeCalc, type Essai, t
 import { ok, p0Auto } from '@/core/geocore'
 import { download } from '@/lib/io'
 import { rawActions, sondeActions } from '@/store/raw'
-import { useProject } from '@/store/project'
+import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { ChampInput, Releves, condOk } from './RawPage'
@@ -284,6 +284,8 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   const spt = kind === 'spt', hyd = kind === 'hyd'
   const seuils = useUI((st) => st.seuils)
   const [seuilOpen, setSeuilOpen] = React.useState(false)
+  const [dragB, setDragB] = React.useState<string | null>(null)
+  const prof = React.useRef<SVGSVGElement | null>(null)
   const key = hyd ? 'w' : kind
   const L = depOf(project).essais.filter((x) => x.sd === sdId && x.key === key).map((x) => { const R = computeEssai(project, x); if (spt && ok(R.out.N)) { const n60 = engine.n60Of(x, R.out.N); R.out = { ...R.out, N60: ok(n60) ? n60 : R.out.N } } return { e: x, R } }).filter((o) => (spt ? ok(o.R.out.N) : hyd ? ok(o.R.out.w) : ok(o.R.out.EM) || ok(o.R.out.Pl)))
   // profil hydrique : limites d'Atterberg du même sondage (wL, wP) pour situer la teneur en eau naturelle
@@ -309,8 +311,8 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   return (
     <Wrap>
       <div>
-        <p className="mb-1 text-xs text-muted-foreground">{hyd ? 'Teneur en eau naturelle et limites d’Atterberg (wL, wP) selon la profondeur' : spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai</p>
-        <svg viewBox={`0 0 ${W} ${H}`} className={cn('h-auto w-full', bare ? '' : spt ? 'max-w-[420px]' : 'max-w-[560px]')} role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
+        <p className="mb-1 text-xs text-muted-foreground">{hyd ? 'Teneur en eau naturelle et limites d’Atterberg (wL, wP) selon la profondeur' : spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai, glissez une limite pointillée pour la déplacer</p>
+        <svg ref={prof} viewBox={`0 0 ${W} ${H}`} className={cn('h-auto w-full select-none', bare ? '' : spt ? 'max-w-[420px]' : 'max-w-[560px]')} role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
           {sd.strata.map((s) => { if (s.base <= z0 || s.top >= z1) return null; const l = project.layers.find((x) => x.id === s.layerId); const ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)); return <g key={s.id}><rect x={ml} y={ya} width={W - ml - mr} height={yb - ya} fill={l?.color ?? '#ddd'} opacity={0.2} />{yb - ya > 16 && <text x={ml + 5} y={ya + 12} fill="hsl(var(--muted-foreground))">{l?.name}</text>}</g> })}
           {(() => {
             // graduations denses : repère majeur tous les 1 m (≤ 20 m), 2 m (≤ 40 m) ou 5 m, trait mineur à mi-pas
@@ -319,6 +321,31 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
           })()}
           {Array.from({ length: 11 }, (_, i) => i).map((i) => { const M = i % 2 === 0; return <g key={i}><line x1={X((i / 10) * xm)} x2={X((i / 10) * xm)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" strokeWidth={M ? 1 : 0.5} opacity={M ? 1 : 0.6} />{M && <text x={X((i / 10) * xm)} y={H - mb + 13} textAnchor="middle" fill="hsl(var(--muted-foreground))">{fmtNum((i / 10) * xm, xm < 5 ? 1 : 0)}</text>}</g> })}
           {ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1 && <line x1={ml} x2={W - mr} y1={Y(sd.nappe)} y2={Y(sd.nappe)} stroke={PAL.c3} strokeDasharray="6 4" />}
+          {/* limites de couches glissables (le SVG est recréé à chaque rendu : suivi par la fenêtre, pas par capture) */}
+          {(() => {
+            const st = [...sd.strata].sort((a, b) => a.top - b.top)
+            const start = (ev: React.PointerEvent, i: number) => {
+              ev.preventDefault(); ev.stopPropagation()
+              const up = st[i], lo = st[i + 1]
+              setDragB(up.id)
+              const mv = (pe: PointerEvent) => { const r = prof.current?.getBoundingClientRect(); if (!r) return; const z = z0 + ((((pe.clientY - r.top) * H) / r.height - mt) / (H - mt - mb)) * (z1 - z0); actions.moveBoundary(sd.id, up.id, lo?.id ?? null, Math.round(z / 0.05) * 0.05) }
+              const end = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); setDragB(null) }
+              window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end)
+            }
+            return st.map((q, i) => {
+              if (i >= st.length - 1 || q.base <= z0 || q.base >= z1) return null
+              const y = Y(q.base), on = dragB === q.id
+              return (
+                <g key={'b' + q.id} style={{ cursor: 'row-resize', touchAction: 'none' }} onPointerDown={(ev) => start(ev, i)}>
+                  <title>{`Limite à ${fmtNum(q.base, 2)} m · glisser pour la déplacer`}</title>
+                  <line x1={ml} x2={W - mr} y1={y} y2={y} stroke="transparent" strokeWidth={10} />
+                  <line x1={ml} x2={W - mr} y1={y} y2={y} stroke="hsl(var(--primary))" strokeWidth={on ? 2 : 1.2} strokeDasharray="6 3" opacity={on ? 1 : 0.7} />
+                  <path d={`M${W - mr} ${y - 5}l-7 5l7 5z`} fill="hsl(var(--primary))" />
+                  {on && <text x={W - mr - 10} y={y - 4} textAnchor="end" fontWeight={600} style={{ fill: 'hsl(var(--primary))' }}>{fmtNum(q.base, 2)} m</text>}
+                </g>
+              )
+            })
+          })()}
           {!spt && !hyd && (() => {
             const g = seuilGet(seuils, 'pressio')
             const vf = (o: { e: Essai; R: RawResult }): number | null => { const q = o.R.out as Record<string, number>; return g.p === 'Pn' ? (ok(q.Pl) && ok(q.p0) ? q.Pl - q.p0 : null) : ok(q[g.p]) ? q[g.p] : null }

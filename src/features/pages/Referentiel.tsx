@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair, GripVertical, ChevronUp, ChevronDown } from 'lucide-react'
+import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair } from 'lucide-react'
+import { useReorder } from '@/components/reorder'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/checkbox'
 import { applyProfile, profileLayers, strataFromProfile, sondageDepth, type ApplyMode } from '@/core/applyProfile'
@@ -43,8 +44,7 @@ function Layers() {
   const pid = project.profiles.some((p) => p.id === prof) ? prof : project.profiles[0].id
   const layers = profileLayers(project, pid)
   const [applyOpen, setApplyOpen] = React.useState(false)
-  const [drag, setDrag] = React.useState<string | null>(null)
-  const [over, setOver] = React.useState<number | null>(null)
+  const ro = useReorder(actions.moveLayer)
   const used = (id: string) => project.sondages.reduce((n, s) => n + s.strata.filter((t) => t.layerId === id).length, 0)
   const edit = useProject.getState().edit
   return (
@@ -67,21 +67,8 @@ function Layers() {
           <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Nom</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (
-              <TableRow key={l.id}
-                className={drag && over === i && drag !== l.id ? 'shadow-[inset_0_2px_0_hsl(var(--primary))]' : drag === l.id ? 'opacity-50' : undefined}
-                onDragOver={(e) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== i) setOver(i) }}
-                onDrop={(e) => { e.preventDefault(); if (drag) actions.moveLayer(drag, i); setDrag(null); setOver(null) }}>
-                <TableCell className="px-1">
-                  <div className="flex items-center">
-                    <span draggable aria-hidden title="Glisser pour déplacer la couche" className="cursor-grab p-1 text-muted-foreground hover:text-foreground active:cursor-grabbing"
-                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.id); const tr = (e.currentTarget as HTMLElement).closest('tr'); if (tr) e.dataTransfer.setDragImage(tr, 20, 20); setDrag(l.id) }}
-                      onDragEnd={() => { setDrag(null); setOver(null) }}><GripVertical className="h-4 w-4" /></span>
-                    <div className="flex flex-col">
-                      <button type="button" aria-label={`Monter « ${l.name} »`} disabled={i === 0} onClick={() => actions.moveLayer(l.id, i - 1)} className="rounded text-muted-foreground hover:text-foreground disabled:opacity-25"><ChevronUp className="h-3.5 w-3.5" /></button>
-                      <button type="button" aria-label={`Descendre « ${l.name} »`} disabled={i === layers.length - 1} onClick={() => actions.moveLayer(l.id, i + 1)} className="rounded text-muted-foreground hover:text-foreground disabled:opacity-25"><ChevronDown className="h-3.5 w-3.5" /></button>
-                    </div>
-                  </div>
-                </TableCell>
+              <TableRow key={l.id} {...ro.row(l.id, i)}>
+                <TableCell className="px-1">{ro.handle(l.id, i, layers.length, l.name)}</TableCell>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
                 <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
                 <TableCell><NumInput value={l.top} decimals={2} min={0} placeholder="—" onCommit={(v) => actions.updateLayer(l.id, { top: v ?? undefined })} /></TableCell>

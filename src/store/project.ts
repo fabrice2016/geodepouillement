@@ -276,6 +276,22 @@ export const actions = {
       }
     }, { merge: key })
   },
+  /** Déplace une strate : les limites (toit/base) restent à leur rang, la lithologie change de tranche */
+  moveStratum(sdId: string, tId: string, to: number) {
+    useProject.getState().edit((d) => {
+      const s = d.sondages.find((x) => x.id === sdId)
+      if (!s) return
+      const ls = [...s.strata].sort((a, b) => a.top - b.top)
+      const from = ls.findIndex((t) => t.id === tId)
+      to = Math.max(0, Math.min(ls.length - 1, to))
+      if (from < 0 || from === to) return
+      const slots = ls.map((t) => [t.top, t.base])
+      const [t] = ls.splice(from, 1)
+      ls.splice(to, 0, t)
+      ls.forEach((x, i) => { x.top = slots[i][0]; x.base = slots[i][1] })
+      s.strata = ls
+    })
+  },
   splitStratum(sdId: string, tId: string, z: number) {
     useProject.getState().edit((d) => {
       const s = d.sondages.find((x) => x.id === sdId)

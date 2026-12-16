@@ -21,3 +21,16 @@ describe('moveLayer', () => {
     expect(ls[4].base).toBeUndefined()
   })
 })
+
+describe('moveStratum', () => {
+  it('garde les limites du sondage et déplace la lithologie', () => {
+    const p = { ...blankProject(), sondages: [{ id: 's', name: 'SP1', strata: [
+      { id: 'a', layerId: 'R', top: 0, base: 1.2 }, { id: 'b', layerId: 'L', top: 1.2, base: 3.15 },
+      { id: 'c', layerId: 'M', top: 3.15, base: 5.8 }, { id: 'd', layerId: 'C', top: 5.8, base: 8 }], data: {} }] } as never
+    useProject.setState({ project: p })
+    actions.moveStratum('s', 'd', 2)
+    const st = [...useProject.getState().project.sondages[0].strata].sort((a, b) => a.top - b.top)
+    expect(st.map((t) => t.layerId)).toEqual(['R', 'L', 'C', 'M'])
+    expect(st.map((t) => [t.top, t.base])).toEqual([[0, 1.2], [1.2, 3.15], [3.15, 5.8], [5.8, 8]])
+  })
+})
