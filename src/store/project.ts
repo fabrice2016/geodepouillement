@@ -3,6 +3,7 @@ import { produce, type Draft } from 'immer'
 import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
+import { profileLayers } from '@/core/applyProfile'
 import { placerAutour, type Placement } from '@/core/placer'
 import { convertCrs, fromLonLat, isGeoref } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
@@ -340,6 +341,29 @@ export const actions = {
         else (l as any)[k] = v
       }
     }, { merge: `layer-${id}` })
+  },
+  /** Déplace une couche dans son profil : les limites (toit/base) restent à leur rang, les lithologies changent de tranche */
+  moveLayer(id: string, to: number) {
+    useProject.getState().edit((d) => {
+      const l = d.layers.find((x) => x.id === id)
+      if (!l) return
+      const ls = profileLayers(d, l.prof ?? d.profiles[0].id)
+      const from = ls.indexOf(l)
+      to = Math.max(0, Math.min(ls.length - 1, to))
+      if (from < 0 || from === to) return
+      const slots = ls.map((x) => ({ top: x.top, base: x.base }))
+      const arr = ls.slice()
+      arr.splice(from, 1)
+      arr.splice(to, 0, l)
+      arr.forEach((x, i) => {
+        if (slots[i].top === undefined) delete x.top; else x.top = slots[i].top
+        if (slots[i].base === undefined) delete x.base; else x.base = slots[i].base
+      })
+      const at = d.layers.findIndex((x) => ls.includes(x))
+      const rest = d.layers.filter((x) => !ls.includes(x))
+      rest.splice(at, 0, ...arr)
+      d.layers = rest
+    })
   },
   deleteLayer(id: string) {
     useProject.getState().edit((d) => {
