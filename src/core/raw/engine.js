@@ -1960,7 +1960,6 @@ function coupeTracks(sd, all, offE){
   return T;
 }
 const coupeDate = v => { if (!v) return ''; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] + ':' + m[5] + (m[6] ? ':' + m[6] : '') : ''}` : String(v); };
-const coupeDuree = (a, b) => { const x = Date.parse(a), y = Date.parse(b); if (!isFinite(x) || !isFinite(y) || y < x) return ''; let m = Math.round((y - x) / 60000); const d = Math.floor(m / 1440); m -= d * 1440; const h = Math.floor(m / 60); m -= h * 60; return (d ? d + ' j ' : '') + h + ' h ' + String(m).padStart(2, '0') + ' min'; };
 const coupeWrap = (t, n) => { const out = []; String(t).split(/\n/).forEach(par => { let cur = ''; par.split(/\s+/).forEach(wd => { if ((cur + ' ' + wd).trim().length > n && cur) { out.push(cur); cur = wd; } else cur = (cur + ' ' + wd).trim(); }); out.push(cur); }); return out; };
 function coupeLogo(){ return S.logo || ''; }
 
@@ -2120,8 +2119,8 @@ function coupeSvg(sd, opt){
     { const tk0 = toolOf(sd, meta); if (G.hForage && tk0) g += `<g transform="translate(${(rx0 - 14).toFixed(1)} ${M + 13}) scale(.45)" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${e2(FTOOLS[tk0].l)}</title>${FTOOLS[tk0].d}</g>`; }
     if (G.hBox) {
     g += `<rect x="${rx0}" y="${M + 9.2}" width="${rw}" height="27.4" rx="2" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>`;
-    const c2 = rx0 + rw * 0.52, dur = meta.duree || coupeDuree(meta.debut, meta.fin);
-    g += lbl(rx0 + 2, M + 12.6, 'Date de début') + val(rx0 + 2, M + 16.8, coupeDate(meta.debut)) + lbl(rx0 + 2, M + 21.6, 'Date de fin') + val(rx0 + 2, M + 25.8, coupeDate(meta.fin)) + lbl(rx0 + 2, M + 30.6, 'Durée de foration') + val(rx0 + 2, M + 34.8, dur);
+    const c2 = rx0 + rw * 0.52;
+    g += lbl(rx0 + 2, M + 12.6, 'Date de début') + val(rx0 + 2, M + 16.8, coupeDate(meta.debut)) + lbl(rx0 + 2, M + 21.6, 'Date de fin') + val(rx0 + 2, M + 25.8, coupeDate(meta.fin));
     const prof = st.length ? Math.max(...st.map(s => s.base)) : zmax;
     g += hasZt ? lbl(c2, M + 12.6, 'Cote en tête') + val(c2, M + 16.8, fx(sd.zt, 2) + ' m NGF') + lbl(c2, M + 21.6, 'Profondeur du sondage') + val(c2, M + 25.8, fx(prof, 2) + ' m')
       : lbl(c2, M + 12.6, 'Cote début') + val(c2, M + 16.8, fx(zs, 2).replace(',00', '') + ' m') + lbl(c2, M + 21.6, 'Profondeur du sondage') + val(c2, M + 25.8, fx(prof, 2) + ' m');

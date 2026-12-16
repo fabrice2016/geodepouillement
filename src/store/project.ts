@@ -5,7 +5,7 @@ import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
 import { profileLayers } from '@/core/applyProfile'
 import { placerAutour, type Placement } from '@/core/placer'
-import { convertCrs, fromLonLat, isGeoref } from '@/lib/geo'
+import { convertCrs, fromLonLat, isGeoref, toLonLat } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
 import { loadCurrent, saveCurrent } from '@/lib/persist'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
@@ -193,6 +193,19 @@ export const actions = {
         }
         if (s.meta && !Object.keys(s.meta).length) delete s.meta
         n++
+      }
+    })
+    return n
+  },
+  /** Latitude / longitude déduites de X, Y (repère géoréférencé du projet) */
+  gpsFromXY(ids: string[]) {
+    let n = 0
+    useProject.getState().edit((d) => {
+      for (const s of d.sondages) {
+        if (!ids.includes(s.id) || !ok(s.x) || !ok(s.y)) continue
+        const ll = toLonLat(d.crs, s.x, s.y)
+        if (!ll) continue
+        s.lon = +ll[0].toFixed(7); s.lat = +ll[1].toFixed(7); n++
       }
     })
     return n

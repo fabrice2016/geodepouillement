@@ -23,7 +23,7 @@ import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import { toast } from 'sonner'
 import { MapPicker } from '@/features/plan/MapPicker'
-import { isGeoref } from '@/lib/geo'
+import { isGeoref, toLonLat } from '@/lib/geo'
 import type { Sondage } from '@/core/types'
 
 export function SondagesPage() {
@@ -218,28 +218,63 @@ function ForageCard({ sd }: { sd: Sondage }) {
   const placed = ok(sd.x) && ok(sd.y)
   const txt = (k: string, label: string, ph = '') => <Field label={label}><Input className="h-9" defaultValue={m[k] ?? ''} key={k + (m[k] ?? '')} placeholder={ph} onBlur={(e) => e.target.value !== (m[k] ?? '') && actions.setMeta(sd.id, k, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></Field>
   const dt = (k: string, label: string) => <Field label={label}><Input type="datetime-local" className="h-9" value={(m[k] ?? '').slice(0, 16)} onChange={(e) => actions.setMeta(sd.id, k, e.target.value)} /></Field>
+  const [copyOpen, setCopyOpen] = React.useState(false)
+  const ded = !hasGps && placed && geo ? toLonLat(project.crs, sd.x!, sd.y!) : null
   const apply = (crs?: string) => {
     const n = actions.applyGps(crs, true)
     n ? toast.success(`Position calculée pour ${n} sondage(s)${crs ? ' · repère du projet : Lambert-93' : ''}`) : toast.error('Aucune position GPS à convertir')
   }
   return (
     <Card>
-      <CardHeader className="pb-3"><CardTitle className="text-base">Relevé de forage</CardTitle><CardDescription>Lu dans l’en-tête du fichier de l’enregistreur ; modifiable. Alimente l’en-tête des coupes et le plan.</CardDescription></CardHeader>
+      <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-3">
+        <div className="space-y-1.5"><CardTitle className="text-base">Relevé de forage</CardTitle><CardDescription>Lu dans l’en-tête du fichier de l’enregistreur ; modifiable. Alimente l’en-tête des coupes et le plan.</CardDescription></div>
+        {project.sondages.length > 1 && <Button size="sm" variant="outline" className="shrink-0" onClick={() => setCopyOpen(true)}><Copy /> Appliquer à d’autres sondages…</Button>}
+      </CardHeader>
+      <MetaCopyDialog sd={sd} open={copyOpen} onOpenChange={setCopyOpen} />
       <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {txt('machine', 'Machine')}
         {txt('chantier', 'Chantier')}
         {txt('contrat', 'Contrat')}
         {dt('debut', 'Début')}
         {dt('fin', 'Fin')}
-        <Field label="Latitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lat} decimals={7} placeholder="non lue" onCommit={(v) => actions.updateSondage(sd.id, { lat: v ?? undefined })} /></Field>
-        <Field label="Longitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lon} decimals={7} placeholder="non lue" onCommit={(v) => actions.updateSondage(sd.id, { lon: v ?? undefined })} /></Field>
+        <Field label="Latitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lat} decimals={7} placeholder={ded ? `≈ ${fmtNum(ded[1], 6)} (X, Y)` : 'non lue'} onCommit={(v) => actions.updateSondage(sd.id, { lat: v ?? undefined })} /></Field>
+        <Field label="Longitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lon} decimals={7} placeholder={ded ? `≈ ${fmtNum(ded[0], 6)} (X, Y)` : 'non lue'} onCommit={(v) => actions.updateSondage(sd.id, { lon: v ?? undefined })} /></Field>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
           {hasGps && geo && <Button size="sm" variant="outline" onClick={() => apply()}><MapPin /> {placed ? 'Recalculer X, Y depuis le GPS' : 'Calculer X, Y depuis le GPS'}</Button>}
+          {ded && <Button size="sm" variant="outline" onClick={() => { actions.gpsFromXY([sd.id]); toast.success('Latitude et longitude déduites de X, Y') }}><MapPin /> Déduire latitude et longitude de X, Y</Button>}
           {hasGps && !geo && <Button size="sm" variant="outline" onClick={() => apply('lambert93')}><MapPin /> Passer le projet en Lambert-93 et positionner</Button>}
-          <span className="text-xs text-muted-foreground">{!hasGps ? 'Aucune position GPS dans le relevé.' : !geo ? 'Le projet est en repère local : le GPS est conservé mais X, Y ne peuvent pas être calculés.' : placed ? 'Position déjà renseignée (X, Y).' : 'X, Y sont vides : le GPS n’a pas encore été converti.'}</span>
+          <span className="text-xs text-muted-foreground">{!hasGps ? (ded ? 'Aucune position GPS dans le relevé : elle peut être déduite de X, Y.' : 'Aucune position GPS dans le relevé.') : !geo ? 'Le projet est en repère local : le GPS est conservé mais X, Y ne peuvent pas être calculés.' : placed ? 'Position déjà renseignée (X, Y).' : 'X, Y sont vides : le GPS n’a pas encore été converti.'}</span>
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+const META_F: [string, string, boolean][] = [['machine', 'Machine', true], ['chantier', 'Chantier', true], ['contrat', 'Contrat', true], ['debut', 'Début', false], ['fin', 'Fin', false]]
+/** Recopie machine, chantier, contrat (et au choix les dates) vers d'autres sondages */
+function MetaCopyDialog({ sd, open, onOpenChange }: { sd: Sondage; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const project = useProject((s) => s.project)
+  const others = project.sondages.filter((s) => s.id !== sd.id)
+  const [ids, setIds] = React.useState<Set<string>>(new Set())
+  const [keys, setKeys] = React.useState<Set<string>>(new Set())
+  React.useEffect(() => { if (open) { setIds(new Set(others.map((s) => s.id))); setKeys(new Set(META_F.filter((f) => f[2]).map((f) => f[0]))) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tog = (set: Set<string>, k: string, f: (s: Set<string>) => void) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); f(n) }
+  const m = sd.meta ?? {}
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Appliquer le relevé de {sd.name}</DialogTitle><DialogDescription>Les champs cochés remplacent ceux des sondages choisis (un champ vide les efface).</DialogDescription></DialogHeader>
+        <div className="space-y-1">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Champs</div>
+          {META_F.map(([k, l]) => <label key={k} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={keys.has(k)} onCheckedChange={() => tog(keys, k, setKeys)} /><span className="w-20">{l}</span><span className="truncate text-muted-foreground">{(k === 'debut' || k === 'fin' ? (m[k] ?? '').replace('T', ' ') : m[k]) || '(vide)'}</span></label>)}
+        </div>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sondages<button className="font-medium normal-case tracking-normal text-primary hover:underline" onClick={() => setIds(ids.size === others.length ? new Set() : new Set(others.map((s) => s.id)))}>{ids.size === others.length ? 'Aucun' : 'Tous'}</button></div>
+          <div className="max-h-56 overflow-y-auto scroll-thin">{others.map((s) => <label key={s.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={ids.has(s.id)} onCheckedChange={() => tog(ids, s.id, setIds)} />{s.name}</label>)}</div>
+        </div>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button><Button disabled={!ids.size || !keys.size} onClick={() => { const n = actions.copyMeta(sd.id, [...keys], [...ids]); toast.success(`Relevé appliqué à ${n} sondage(s)`, { description: 'Ctrl+Z pour annuler' }); onOpenChange(false) }}>Appliquer à {ids.size} sondage(s)</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
