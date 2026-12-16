@@ -2072,6 +2072,8 @@ function coupeSvg(sd, opt){
   const off = opt.off || {}, ord = opt.order || [], oi = id => { const i = ord.indexOf(id); return i < 0 ? 999 : i; };
   const TZ = coupeTracks(sd, opt.all, opt.offE), trk = TZ.filter(t => !off[t.id]).sort((a, b) => oi(a.id) - oi(b.id));
   trk.forEach(t => { const kk = KT(t.id); t.K = kk; if (kk.title) t.title = kk.title; if (kk.unit) t.unit = kk.unit; if (kk.col) { if (t.col) t.col = kk.col; if (t.series.length) t.series[0].col = kk.col; } if (ok(kk.w) && kk.w > 0) t.fixed = kk.w; });
+  /* fin réelle du sondage : dernière mesure ou base de la dernière strate (l'axe, lui, est arrondi au mètre) */
+  let zEnd = Math.max(0, ...(sd.strata || []).map(q => q.base)); trk.forEach(t => { t.pts.forEach(d => { zEnd = Math.max(zEnd, d.z); }); t.series.forEach(q => q.data.forEach(d => { zEnd = Math.max(zEnd, d.z); })); });
   let zmax = coupeZmax(sd, trk, opt); const zlo = ok(opt.zmin) ? opt.zmin : 0; if (ok(opt.zmax) && opt.zmax > zlo) zmax = opt.zmax; if (zmax <= zlo) zmax = zlo + 1;
   const LG = G.legend ? cpLegend(trk, PW, M) : null, HB = 40, HH = cpHdrH(G, LG), TH = G.th, FT = (G.legend && !G.hdr) || G.foot ? 9 : 4, bodyH = PH - 2 * M - HH - TH - FT, pd = Math.max(1, Math.floor(bodyH / mm)), pages = Math.ceil((zmax - zlo) / pd);
   const hasZt = ok(sd.zt) && !off.co, lay = id => (P.layers || []).find(l => l.id === id);
@@ -2147,6 +2149,8 @@ function coupeSvg(sd, opt){
     cols.forEach(c => { if (c.k !== 'ax' && c.k !== 'ax2' && c.k !== 'co') return; for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) b += `<text x="${c.x + c.w - 1.5}" y="${Y(z) + 1 + (z <= z0 + 1e-9 ? 1.6 : z >= z1 - 1e-9 ? -1.1 : 0)}" font-size="2.5" text-anchor="end"${c.k === 'co' ? ' fill="#555"' : ''}>${c.k === 'co' ? fx(sd.zt - z, 1) : f1(z)}</text>`; });
     cols.forEach(c => { if (c.k === 'ax' || c.k === 'ax2' || c.k === 'co') b += `<rect x="${c.x}" y="${top}" width="${c.w}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`; });
     /* pistes de données */
+    /* fin du sondage dans la colonne lithologie : même repère que les pistes (trait + étiquette), bas grisé non décrit */
+    if (wLi && !noT && zEnd > z0 && zEnd < z1) { const y = Y(zEnd), xa = X.li, wa = wLi + wNm; b += `<rect x="${xa}" y="${y}" width="${wa}" height="${bot - y}" fill="#efefef" stroke="none"/><line x1="${xa}" x2="${xa + wa}" y1="${y}" y2="${y}" stroke="#000" stroke-width=".35"/><rect x="${xa + wa / 2 - 5}" y="${y - 2.2}" width="10" height="4.4" rx="1.5" fill="#fff" stroke="#333" stroke-width=".4"/><text x="${xa + wa / 2}" y="${y + .9}" font-size="2.4" text-anchor="middle">${fx(zEnd, 2)}</text>`; }
     const pxOf = (t, v) => t.x + 1 + clamp((v - t.min) / (t.max - t.min), 0, 1) * (t.w - 2), lab = (a, d) => fx(a, d);
     trk.forEach(t => {
       b += `<rect x="${t.x}" y="${top}" width="${t.w}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`;
@@ -2202,7 +2206,7 @@ function coupeSvg(sd, opt){
     }
     g += `<g clip-path="url(#cp${pre}${k})">${b}</g>`;
     if (noT) { const zf = st.length ? Math.max(...st.map(s => s.base)) : zmax; if (zf > z0 && zf <= z1 + 1e-9) g += `<text x="${M + 2}" y="${Y(zf) + 4}" font-size="2.4" font-weight="700">Fin du sondage à ${fx(zf, Number.isInteger(zf) ? 0 : 2)} m</text>`; }
-    else if (z1 >= zmax) g += `<text x="${M + 2}" y="${bot + 4}" font-size="2.4" font-weight="700">Fin à ${fx(zmax, 0)} m</text>`;
+    else if (z1 >= zEnd - 1e-9) g += `<text x="${M + 2}" y="${bot + 4.5}" font-size="2.4" font-weight="700">Fin du sondage à ${fx(zEnd, Number.isInteger(zEnd) ? 0 : 2)} m</text>`;
     /* pied : légende + pagination */
     const ly = PH - M - 1;
     if (G.legend && !G.hdr && LG) LG.rows.forEach((r, ri) => { let lx = M; const yy = ly - (LG.rows.length - 1 - ri) * 4.2; r.forEach(i => { g += i.svg(lx, yy); lx += i.w; }); });
