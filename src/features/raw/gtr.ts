@@ -38,7 +38,8 @@ export function gtrClass(p63: number | null, p2m: number | null, dmax: number | 
   return { cls: (sand ? 'S' : 'G') + (cu! >= 6 ? (p63! <= 5 ? 1 : 3) : p63! <= 5 ? 2 : 4) }
 }
 type Lv = 'ok' | 'cond' | 'no' | 'na'
-const insens = (p63: number, vbs: number | null) => ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 < 12 && vbs < 0.1))
+/** Insensibilité à l'eau (annexe 1, p. 16-17) : ≤ 5 % et VBS < 0,2, ou 5-10 % et VBS < 0,1. Les cas 10-12 % (VBS < 0,1 et CBRi > 20) ou 5-10 % avec 0,1 ≤ VBS < 0,2 (CBRi > 20) exigent le CBRi, non géré ici : classés sensibles par prudence. */
+const insens = (p63: number, vbs: number | null) => ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 <= 10 && vbs < 0.1))
 export function gtrUse(c: string, p63: number, vbs: number | null): { cdf: [Lv, string]; rem: [Lv, string] } | null {
   const ins = insens(p63, vbs)
   if (c === 'F1' || c === 'F2') return { cdf: ['cond', 'traitement obligatoire (liant hydraulique ± chaux)'], rem: ['cond', 'selon l’état hydrique (th : inutilisable en l’état)'] }
@@ -95,12 +96,16 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
   const X = rows.map((r) => Math.log10(r.d)), Y = rows.map((r) => r.pas)
   const pAt = (d: number) => { if (!has) return null; const lx = Math.log10(d); const v = engine.interpX(X, Y, lx); if (ok(v)) return v as number; return lx > X[X.length - 1] ? Y[Y.length - 1] : null }
   const dAt = (p: number) => { for (let i = 0; i + 1 < rows.length; i++) if (Y[i + 1] > Y[i] && p >= Y[i] && p <= Y[i + 1]) return Math.pow(10, X[i] + ((p - Y[i]) / (Y[i + 1] - Y[i])) * (X[i + 1] - X[i])); return null }
-  const p63 = ok(pAt(0.063)) ? pAt(0.063) : (R.out.p80 as number | null)
-  const p2m = pAt(2)
+  let p63 = ok(pAt(0.063)) ? pAt(0.063) : (R.out.p80 as number | null)
+  let p2m = pAt(2)
   let dmax: number | null = null
   for (const r of rows) if (r.pas >= 95) { dmax = r.d; break }
   if (ok(e.par.dmax) && (e.par.dmax as number) > (dmax ?? 0)) dmax = e.par.dmax as number // Dmax mesuré, repris du PV
-  const D10 = dAt(10), D60 = dAt(60)
+  // Dmax > 63 mm : le guide classe la fraction 0/63 mm, donc passants et Cu se rapportent à cette fraction (et non au matériau total)
+  let k63 = 1
+  if (ok(dmax) && dmax > 63) { const f = pAt(63); if (ok(f) && (f as number) > 0 && (f as number) < 100) k63 = (f as number) / 100 }
+  if (k63 !== 1) { if (ok(p63)) p63 = (p63 as number) / k63; if (ok(p2m)) p2m = (p2m as number) / k63 }
+  const D10 = dAt(10 * k63), D60 = dAt(60 * k63)
   const cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
   // Atterberg et teneur en eau naturelle d'un essai voisin du sondage : ±1,5 m, sinon même couche
   const va = voisin(project, e, 'atterberg', ['IP']), vw = voisin(project, e, 'w', ['w'])
@@ -108,10 +113,17 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
   const wn = vw ? { w: vw.out.w as number, dz: vw.dz, z: vw.e.z } : null
   const A = at as { ip: number; wL: number; dz: number; z: number } | null, Wn = wn as { w: number; dz: number; z: number } | null
   const vbs = ok(e.par.vbs) ? (e.par.vbs as number) : null
-  const K = gtrClass(p63, p2m, dmax, A ? A.ip : null, vbs, cu)
-  const use = K.cls && ok(p63) ? gtrUse(K.cls, p63 as number, vbs) : null
+  let K = gtrClass(p63, p2m, dmax, A ? A.ip : null, vbs, cu)
   const ic = A && Wn && A.ip > 0 ? (A.wL - Wn.w) / A.ip : null
-  const etat = K.cls ? gtrEtat(K.cls, ic) : null
+  let etat = K.cls ? gtrEtat(K.cls, ic) : null
+  // Classe inscrite sur le PV du laboratoire (« G1 », « F2 th », « VC2G1 ins »…) : elle prime sur le calcul (VC1/VC2, états hydriques via IPI ou w/wOPN)
+  const pv = typeof e.par.clsPv === 'string' ? /^(VC[12]|F4\+|[FISG]\d)(\S*)(?:\s+(th|h|m|s|ts|ins))?$/.exec(e.par.clsPv.trim()) : null
+  if (pv) {
+    const vc = pv[1].startsWith('VC')
+    K = vc ? { cls: 'VC', sub: pv[1] + pv[2], by: 'PV', other: `Dmax > 63 mm : classe ${pv[1]}${pv[2] ? ` (fraction 0/63 mm : ${pv[2]})` : ''} lue sur le PV` } : { cls: pv[1], by: 'PV' }
+    etat = pv[3] && pv[3] !== 'ins' ? pv[3] : (vc ? null : etat)
+  }
+  const use = K.cls && ok(p63) ? gtrUse(K.cls, p63 as number, vbs) : null
   const sd = project.sondages.find((s) => s.id === e.sd)
   const st = sd?.strata.find((s) => e.z >= s.top && e.z < s.base)
   const lay = st ? project.layers.find((l) => l.id === st.layerId) : null
