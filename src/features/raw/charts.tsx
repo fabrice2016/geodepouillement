@@ -24,6 +24,7 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
   const { ink: inkT, line: ln } = useInk()
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [dragI, setDragI] = React.useState<number | null>(null)
+  const [hov, setHov] = React.useState<{ si: number; i: number } | null>(null) // point survolé : info-bulle
   const all = series.flatMap((s) => s.pts).filter((p) => isFinite(p.x) && isFinite(p.y) && (!logX || p.x > 0))
   if (!all.length) return <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">Pas de relevés à tracer.</div>
   const L = 52, R = 14, T = 14, B = 38
@@ -45,9 +46,22 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
     const t = x0 + ((px - L) / (width - L - R)) * (x1 - x0)
     return logX ? Math.pow(10, t) : t
   }
+  /** Point le plus proche du pointeur (dans un rayon de 16 unités du graphique) */
+  const onHover = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragI !== null) { setHov(null); return }
+    const r = svgRef.current!.getBoundingClientRect()
+    const px = ((e.clientX - r.left) / r.width) * width, py = ((e.clientY - r.top) / r.height) * height
+    let best: { si: number; i: number } | null = null, bd = 16 * 16
+    series.forEach((s, si) => s.pts.forEach((p, i) => {
+      if (!isFinite(p.x) || !isFinite(p.y) || (logX && p.x <= 0)) return
+      const d = (X(p.x) - px) ** 2 + (Y(p.y) - py) ** 2
+      if (d < bd) { bd = d; best = { si, i } }
+    }))
+    setHov((h) => (h?.si === (best as any)?.si && h?.i === (best as any)?.i ? h : best))
+  }
   const fmtX = (v: number) => (logX ? (v >= 1 ? String(v) : v.toString()) : fmtNum(v, v % 1 ? 2 : 0))
   return (
-    <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full max-w-[560px] touch-none" role="img">
+    <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="h-auto w-full max-w-[560px] touch-none" role="img" onPointerMove={onHover} onPointerLeave={() => setHov(null)}>
       {yt.map((v) => <g key={'y' + v}><line x1={L} x2={width - R} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(v) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(v, v % 1 ? 2 : 0)}</text></g>)}
       {xt.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={height - B} stroke="hsl(var(--border))" /><text x={X(v)} y={height - B + 14} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtX(v)}</text></g>)}
       <rect x={L} y={T} width={width - L - R} height={height - T - B} fill="none" stroke="hsl(var(--border))" />
@@ -58,7 +72,7 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
         return (
           <g key={si}>
             {s.line !== false && pts.length > 1 && <polyline fill="none" stroke={ln(s.color)} strokeWidth={1.8} strokeLinejoin="round" points={pts.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')} />}
-            {s.dots !== false && pts.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={s.hi?.includes(i) ? 4.5 : 3.2} fill={s.hi?.includes(i) ? ln(s.color) : 'hsl(var(--background))'} stroke={ln(s.color)} strokeWidth={1.6}><title>{`${xLabel} = ${fmtNum(p.x, 3)} · ${yLabel} = ${fmtNum(p.y, 3)}`}</title></circle>)}
+            {s.dots !== false && pts.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={s.hi?.includes(i) ? 4.5 : 3.2} fill={s.hi?.includes(i) ? ln(s.color) : 'hsl(var(--background))'} stroke={ln(s.color)} strokeWidth={1.6} />)}
           </g>
         )
       })}
@@ -76,6 +90,21 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
           <text x={X(h.x)} y={height - B - 8} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" pointerEvents="none">{h.label}</text>
         </g>
       ))}
+      {hov && (() => {
+        const s = series[hov.si], p = s?.pts[hov.i]
+        if (!p) return null
+        const cx = X(p.x), cy = Y(p.y)
+        const lines = [...(s.name ? [s.name] : []), `${xLabel} = ${fmtNum(p.x, 3)}`, `${yLabel} = ${fmtNum(p.y, 3)}`, `point n° ${hov.i + 1}`]
+        const w = Math.max(...lines.map((l) => l.length)) * 5.6 + 14, h = lines.length * 13 + 8
+        const bx = cx + 12 + w > width - 2 ? cx - 12 - w : cx + 12, by = Math.max(2, Math.min(height - h - 2, cy - h / 2))
+        return (
+          <g pointerEvents="none">
+            <circle cx={cx} cy={cy} r={6.5} fill="none" stroke={ln(s.color)} strokeWidth={2} />
+            <rect x={bx} y={by} width={w} height={h} rx={5} fill="hsl(var(--popover))" stroke="hsl(var(--border))" />
+            {lines.map((l, k) => <text key={k} x={bx + 7} y={by + 14 + k * 13} fontSize={10.5} fontWeight={k === 0 && s.name ? 700 : 400} fill="hsl(var(--popover-foreground))">{l}</text>)}
+          </g>
+        )
+      })()}
       <text x={(L + width - R) / 2} y={height - 5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{xLabel}</text>
       <text transform={`translate(12 ${(T + height - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{yLabel}</text>
     </svg>
