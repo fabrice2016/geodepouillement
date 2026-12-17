@@ -110,4 +110,12 @@
 
 /* Impression du plan d'implantation : les feuilles ne sont rendues qu'à l'impression */
 .pp-root { display: none; }
-@media print { .pp-root { display: block; } .pp-root .cpages { display: block; } }
+@media print {
+  .pp-root { display: block; } .pp-root .cpages { display: block; }
+  /* plan imprimé : le reste de l'application est retiré de la mise en page (et pas seulement masqué), sinon sa hauteur s'ajoute à celle des feuilles et une page blanche termine le PDF */
+  body:has(> #print-area.pp-root) > *:not(.pp-root) { display: none !important; }
+  body:has(> #print-area.pp-root) #print-area { position: static; }
+  body:has(> #print-area.pp-root) { margin: 0 !important; padding: 0 !important; min-height: 0 !important; }
+  /* hauteur légèrement inférieure à la page : un arrondi de pixel ne déborde plus sur une page de plus */
+  .pp-root .cpage { height: calc(var(--ph) - 0.4mm) !important; }
+}

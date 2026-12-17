@@ -352,6 +352,10 @@ function MultiView({ availW, availH, project, list, svgRef, hoverZ, setHoverZ, s
   const bottom = Math.max(...list.map((s) => top(s) + depthMax(s) + 0.5))
   const zmax = Math.max(2, Math.ceil(bottom))
   const yTop = 70
+  // réordonnancement des colonnes : glisser le nom d'un sondage, ou flèches au survol
+  const [hovCol, setHovCol] = React.useState<string | null>(null)
+  const [dragCol, setDragCol] = React.useState<{ id: string; x0: number; dx: number } | null>(null)
+  const targetOf = (id: string, dx: number) => { const i = list.findIndex((s) => s.id === id); return Math.max(0, Math.min(list.length - 1, Math.round(i + dx / (CW + SP)))) }
   React.useEffect(() => {
     if (availH) ui.set({ coupeScale: Math.max(6, Math.min(120, Math.floor((availH - yTop - 36) / zmax))) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -418,7 +422,19 @@ function MultiView({ availW, availH, project, list, svgRef, hoverZ, setHoverZ, s
         strata.forEach((t, k) => { const n = strata[k + 1]; if (!n || Math.abs(n.top - t.base) < 0.011) bounds.push({ upper: t, lower: n ?? null, z: t.base }) })
         return (
           <g key={sd.id}>
-            <text x={x + CW / 2} y={yTop - 28} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--foreground))">{sd.name}</text>
+            <g onPointerEnter={() => setHovCol(sd.id)} onPointerLeave={() => setHovCol((h) => (h === sd.id ? null : h))}>
+              <rect x={x} y={yTop - 46} width={CW} height={24} fill="transparent" />
+              {list.length > 1 && hovCol === sd.id && !dragCol && <>
+                {i > 0 && <text x={x + 2} y={yTop - 28} fontSize={13} fill="hsl(var(--muted-foreground))" style={{ cursor: 'pointer' }} onClick={() => actions.moveSondage(sd.id, list[i - 1].id)}><title>Déplacer vers la gauche</title>◀</text>}
+                {i < list.length - 1 && <text x={x + CW - 14} y={yTop - 28} fontSize={13} fill="hsl(var(--muted-foreground))" style={{ cursor: 'pointer' }} onClick={() => actions.moveSondage(sd.id, list[i + 1].id)}><title>Déplacer vers la droite</title>▶</text>}
+              </>}
+              <text x={x + CW / 2 + (dragCol?.id === sd.id ? dragCol.dx : 0)} y={yTop - 28} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--foreground))" style={{ cursor: list.length > 1 ? 'grab' : 'default', touchAction: 'none' }} opacity={dragCol?.id === sd.id ? 0.7 : 1}
+                onPointerDown={(e) => { if (list.length < 2) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragCol({ id: sd.id, x0: e.clientX, dx: 0 }) }}
+                onPointerMove={(e) => { setDragCol((d) => (d && d.id === sd.id ? { ...d, dx: e.clientX - d.x0 } : d)) }}
+                onPointerUp={() => { const d = dragCol; setDragCol(null); if (d && d.id === sd.id && Math.abs(d.dx) > 6) { const t = list[targetOf(sd.id, d.dx)]; if (t && t.id !== sd.id) actions.moveSondage(sd.id, t.id) } }}
+                onPointerCancel={() => setDragCol(null)}><title>Glisser pour réordonner</title>{sd.name}</text>
+              {dragCol?.id === sd.id && Math.abs(dragCol.dx) > 6 && (() => { const t = targetOf(sd.id, dragCol.dx), xt = xOf(t) + (t > i ? CW + 6 : -6); return <line x1={xt} x2={xt} y1={yTop - 40} y2={yTop + 10} stroke="hsl(var(--primary))" strokeWidth={3} strokeLinecap="round" /> })()}
+            </g>
             <circle cx={x + 5} cy={yTop - 38} r={0} />
             {sd.grp && <text x={x + CW / 2} y={yTop - 41} textAnchor="middle" fontSize={9} fill={groupColor(project, sd.grp)} fontWeight={600}>{sd.grp}</text>}
             {ngf && ok(sd.zt) && <text x={x + CW / 2} y={yTop - 14} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(sd.zt)}</text>}
