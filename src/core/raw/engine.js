@@ -407,9 +407,9 @@ METHODES.pressio = {
   points(e, ctx){
     const U = CATALOGUE.pressio.unitesP[e.par.unitP] || 1, gi = ok(e.par.gi) ? e.par.gi : 10, hc = ok(e.par.hc) ? e.par.hc : 0;
     const cl = calOf(e), ph = ok(e.z) ? gi * (hc + e.z) / 1000 : 0, a = ok(cl.a) ? cl.a : 0;
-    return e.brut.filter(r => ok(r.p) && ok(r.v60)).map(r => {
+    return e.brut.filter(r => ok(r.p) && ok(r.v60)).map((r, k) => {
       const pr = r.p * U, pe = peOf(cl, r.v60);
-      return { pr, P:pr + ph - pe, V:r.v60 - a * pr, V30:ok(r.v30) ? r.v30 - a * pr : null, C:ok(r.v30) ? r.v60 - r.v30 : null };
+      return { pr, P:pr + ph - pe, V:r.v60 - a * pr, V30:ok(r.v30) ? r.v30 - a * pr : null, C:ok(r.v30) ? r.v60 - r.v30 : null, k };   // k : rang d'acquisition (tracé des lignes dans l'ordre de l'essai)
     }).sort((p, q) => p.pr - q.pr);
   },
   /* D.5.1 : plage pseudo-élastique = segments consécutifs de pente ≤ β·mE autour du segment de pente positive la plus faible */
@@ -527,13 +527,14 @@ METHODES.pressio = {
   },
   vues(e, R){
     const pts = R.pts; if (!pts.length) return [];
+    const ord = pts.slice().sort((p, q) => p.k - q.k);   // ordre d'acquisition : la courbe boucle quand la pression retombe en fin d'essai
     const C_FL = '#16a34a', C_INV = '#dc2626', C_DH = '#7c3aed'; // fluage en vert, inverse 1/V et droites en rouge, double hyperbole en violet
     const P = pts.map(p => p.P), ok3 = ok(R.i1) && ok(R.p2), xmin = Math.min(0, ...P);
     const xmax = Math.max(P[P.length - 1], ok(R.out.Pl) ? R.out.Pl : 0, ok(R.Pf) ? R.Pf : 0) * 1.05;
     const v1 = { id:'vp', hideTitle:true, title:'Courbe corrigée V(p), 60 s', xl:'p corrigée (MPa)', yl:'V (cm³)', xmin, xmax, ymin:0,
-      series:[ { pts:pts.map(p => [p.P, p.V]), line:true, dots:true, color:PAL.c1, r:3.5 }, { pts:pts.filter(p => ok(p.V30)).map(p => [p.P, p.V30]), dots:true, color:'#9aa7b5', r:2.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
+      series:[ { pts:ord.map(p => [p.P, p.V]), line:true, dots:true, color:PAL.c1, r:3.5 }, { pts:pts.filter(p => ok(p.V30)).map(p => [p.P, p.V30]), dots:true, color:'#9aa7b5', r:2.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
     const v2 = { id:'fl', title:'Fluage ΔV60/30 et droites (D.3)', xl:'p corrigée (MPa)', yl:'ΔV60/30 (cm³)', xmin, xmax, ymin:0,
-      series:[ { pts:pts.map(p => [p.P, p.C]), line:true, dots:true, color:C_FL, r:3.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
+      series:[ { pts:ord.map(p => [p.P, p.C]), line:true, dots:true, color:C_FL, r:3.5 } ], vlines:[], hlines:[], marks:[], handles:[] };
     const v3 = { id:'inv', title:'Courbe inverse 1/V (D.4.3.2)', xl:'p corrigée (MPa)', yl:'1000/V (10⁻³ cm⁻³)', xmin, xmax, ymin:0,
       series:[ { pts:pts.map(p => [p.P, 1000 / p.V]), dots:true, color:'#9aa7b5', r:3 } ], vlines:[], hlines:[], marks:[], handles:[] };
     if (ok3) {
