@@ -1,5 +1,7 @@
 import * as React from 'react'
-import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, GripVertical } from 'lucide-react'
+import { NivellementImport } from './NivellementImport'
+import { CoupesImport } from './CoupesImport'
+import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, GripVertical, FileSpreadsheet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useReorder } from '@/components/reorder'
 import { Button } from '@/components/ui/button'
@@ -32,6 +34,8 @@ export function SondagesPage() {
   const filter = validFilter(project, rawFilter) ? rawFilter : ''
   const [q, setQ] = React.useState('')
   const [groupsOpen, setGroupsOpen] = React.useState(false)
+  const [nivOpen, setNivOpen] = React.useState(false)
+  const [coupOpen, setCoupOpen] = React.useState(false)
   const list = visibleSondages(project, filter).filter((s) => !q || (s.name + (s.grp ?? '')).toLowerCase().includes(q.toLowerCase()))
   const active = project.sondages.find((s) => s.id === project.activeId) ?? project.sondages[0]
 
@@ -53,6 +57,8 @@ export function SondagesPage() {
             <Button size="icon" onClick={() => { const id = actions.addSondage(undefined, filter && filter !== '__none' ? filter : undefined); toast.success('Sondage créé'); void id }} aria-label="Nouveau sondage"><Plus /></Button>
           </div>
           <Button variant="outline" size="sm" className="w-full justify-start" onClick={() => setGroupsOpen(true)}><FolderPlus /> Groupes & ouvrages ({groupsOf(project).length})</Button>
+          <Button variant="outline" size="sm" className="w-full justify-start" onClick={() => setNivOpen(true)} title="Importer X, Y et cote NGF depuis un fichier Excel ou CSV (relevé du topographe)"><FileSpreadsheet /> Importer un nivellement (Excel / CSV)</Button>
+          <Button variant="outline" size="sm" className="w-full justify-start" onClick={() => setCoupOpen(true)} title="Importer les strates (sondage, de, à, lithologie) depuis un fichier Excel ou CSV"><FileSpreadsheet /> Importer des coupes (Excel / CSV / PDF)</Button>
         </div>
         <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto scroll-thin px-2 pb-3 max-h-[40vh] lg:max-h-none">
           {list.map((s) => (
@@ -72,6 +78,8 @@ export function SondagesPage() {
       </aside>
       <div className="min-h-0 overflow-y-auto scroll-thin">{active && <Detail key={active.id} id={active.id} />}</div>
       <GroupsDialog open={groupsOpen} onOpenChange={setGroupsOpen} />
+      <NivellementImport open={nivOpen} onOpenChange={setNivOpen} />
+      <CoupesImport open={coupOpen} onOpenChange={setCoupOpen} />
     </div>
   )
 }

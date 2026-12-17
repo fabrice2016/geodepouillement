@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { cleanName, csvRows, nameKey, parseNivellement } from './niveau'
+
+const SER = 'Sondage ;X;Y;;cote NGF\nIMPL,EM4;1562110,224;9133631,569;;22,938\nIMPL,SP1;1562067,345;9133656,253;;24,095\n'
+describe('nivellement des sondages', () => {
+  it('lit le CSV du topographe (virgule décimale, préfixe IMPL,)', () => {
+    const r = parseNivellement(csvRows(SER))
+    expect(r).toHaveLength(2)
+    expect(r[0]).toMatchObject({ name: 'EM4', x: 1562110.224, y: 9133631.569, z: 22.938 })
+    expect(r[1].name).toBe('SP1')
+  })
+  it('sans en-tête : 1er texte puis X, Y, cote', () => {
+    const r = parseNivellement([['SP2', 10, 20, 5.5]])
+    expect(r[0]).toMatchObject({ name: 'SP2', x: 10, y: 20, z: 5.5 })
+  })
+  it('rapproche SP01, sp 1 et SP1', () => {
+    expect(nameKey('SP01')).toBe(nameKey('sp 1')); expect(nameKey('SP1')).toBe(nameKey('SP01'))
+    expect(cleanName('IMPL,RT3')).toBe('RT3')
+  })
+})
+
+import { parseCoupes } from './coupes'
+describe('coupes (strates)', () => {
+  it('lit sondage / de / à / lithologie', () => {
+    const r = parseCoupes([['Sondage', 'De (m)', 'À (m)', 'Lithologie'], ['SP1', 0, 0.3, 'Terre végétale'], ['SP1', '0,3', '2,5', 'Limon argileux'], ['SP1', 3, 2, 'ignorée']])
+    expect(r).toHaveLength(2); expect(r[1]).toMatchObject({ sondage: 'SP1', top: 0.3, base: 2.5, litho: 'Limon argileux' })
+  })
+  it('sans en-tête : sondage, lithologie, 2 nombres', () => {
+    expect(parseCoupes([['EM1', 'Remblai', 0, 1.2]])[0]).toMatchObject({ sondage: 'EM1', top: 0, base: 1.2, litho: 'Remblai' })
+  })
+})
+
+import { parseCoupePdfPages } from './coupes'
+describe('coupes PDF Jean Lutz', () => {
+  const T = (s: string, x: number, y: number) => ({ s, x, y })
+  it('rattache la lithologie aux strates et lit X, Y, Z', () => {
+    const page = [T('Forage :', 271, 696), T('SP2', 331, 696), T('X :', 311, 639), T('1562093,417', 330, 639), T('Y :', 312, 627), T('9133650,31', 330, 627), T('Z :', 312, 615), T('23.3 NGF', 330, 615),
+      T('Cote (m)', 30, 567), T('Profondeur', 48, 564), T('Outil', 358, 573),
+      ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((d) => T(String(d), 50, 549 - d * 28.5)),
+      T('23,00', 18, 552), T('0,30', 40, 552), T('18,30', 18, 417), T('5,00', 40, 417), T('15,15', 18, 330), T('8,15', 40, 330),
+      T('Sable brun', 169, 552), T('Craie', 186, 342), T('Limon', 178, 480), T('Logiciel', 587, 33)]
+    const r = parseCoupePdfPages([page])
+    expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 0.3, 'Sable brun'], [0.3, 5, 'Limon'], [5, 8.15, 'Craie']])
+    expect(r[0]).toMatchObject({ sondage: 'SP2', x: 1562093.417, zt: 23.3 })
+  })
+})
+
+describe('coupes PDF : forage sur plusieurs pages', () => {
+  const T = (s: string, x: number, y: number) => ({ s, x, y })
+  const head = [T('Forage :', 262, 696), T('SP5', 323, 696), T('X :', 303, 639), T('9157557.9', 322, 639), T('Y :', 303, 627), T('1593914.7', 322, 627), T('Z :', 304, 615), T('135.08', 322, 615), T('Cote (m)', 30, 567), T('Profondeur', 48, 564), T('Outil', 228, 576)]
+  const p1 = [...head, ...[[1, 528], [4, 441], [7, 357], [10, 273], [11, 243], [13, 186], [15, 129], [18, 51]].map(([d, y]) => T(String(d), 46, y)),
+    T('134,08', 18, 531), T('1,00', 40, 531), T('131,08', 18, 447), T('4,00', 40, 447), T('130,08', 18, 417), T('5,00', 40, 417),
+    T('Limons sableux marrons', 97, 540), T('Limons sablo-argileux', 102, 489), T('marron-clair', 120, 480), T('Sable jaunâtre', 115, 429), T('Sable fin grisâtre et', 107, 234), T('passages foncés', 111, 225), T('MODELE PRESENTATION :', 276, 12)]
+  const p2 = [...head, ...[[20, 498], [22, 441], [24, 387], [29, 243], [31, 186], [33, 129]].map(([d, y]) => T(String(d), 46, y)),
+    T('116,08', 18, 531), T('19,00', 40, 531), T('110,03', 18, 360), T('25,05', 40, 360),
+    T('Sable fin grisâtre et', 107, 546), T('passages foncés', 111, 537), T('Argile grisâtre-clair', 108, 441), T('MODELE PRESENTATION :', 276, 12)]
+  it('fusionne les pages d\'un même forage, sans répéter les libellés', () => {
+    const r = parseCoupePdfPages([p1, p2])
+    expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 1, 'Limons sableux marrons'], [1, 4, 'Limons sablo-argileux marron-clair'], [4, 5, 'Sable jaunâtre'], [5, 19, 'Sable fin grisâtre et passages foncés'], [19, 25.05, 'Argile grisâtre-clair']])
+    expect(r[0]).toMatchObject({ sondage: 'SP5', x: 9157557.9, zt: 135.08 })
+  })
+})

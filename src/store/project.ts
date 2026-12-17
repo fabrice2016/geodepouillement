@@ -140,6 +140,42 @@ if (typeof document !== 'undefined') {
 export const activeSondage = (p: Project): Sondage | undefined => p.sondages.find((s) => s.id === p.activeId) ?? p.sondages[0]
 
 export const actions = {
+  /** Applique un relevé de nivellement : met à jour X, Y et la cote de tête des sondages existants, et crée ceux qui manquent (en une seule modification) */
+  applyNivellement(upd: { id: string; x?: number | null; y?: number | null; zt?: number | null }[], add: { name: string; x?: number | null; y?: number | null; zt?: number | null }[]) {
+    useProject.getState().edit((d) => {
+      for (const u of upd) { const s = d.sondages.find((q) => q.id === u.id); if (!s) continue; if (u.x != null) s.x = u.x; if (u.y != null) s.y = u.y; if (u.zt != null) s.zt = u.zt }
+      for (const a of add) {
+        const layer = d.layers[0]
+        d.sondages.push({ id: uid('S'), name: a.name, ...(a.x != null ? { x: a.x } : {}), ...(a.y != null ? { y: a.y } : {}), ...(a.zt != null ? { zt: a.zt } : {}), strata: layer ? [{ id: uid('T'), layerId: layer.id, top: 0, base: 1 }] : [], data: {} })
+      }
+    })
+  },
+  /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; nappe?: number | null; x?: number; y?: number; zt?: number }[], opt: { create: boolean; key: (s: string) => string }) {
+    const res = { sondages: 0, strates: 0, couches: 0, crees: 0 }
+    useProject.getState().edit((d) => {
+      const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3', '#c2a0a0', '#a0b8c2']
+      const lk = (s: string) => s.trim().toLowerCase()
+      const layerOf = (name: string) => {
+        let l = d.layers.find((x) => lk(x.name) === lk(name))
+        if (!l) { l = { id: uid('L'), name, color: cols[d.layers.length % cols.length], prof: d.profiles[0].id }; d.layers.push(l); res.couches++ }
+        return l.id
+      }
+      const groups = new Map<string, typeof rows>()
+      for (const r of rows) { const k = opt.key(r.sondage); groups.set(k, [...(groups.get(k) ?? []), r]) }
+      for (const [k, rs] of groups) {
+        let s = d.sondages.find((q) => opt.key(q.name) === k)
+        if (!s) { if (!opt.create) continue; s = { id: uid('S'), name: rs[0].sondage, strata: [], data: {} }; d.sondages.push(s); res.crees++ }
+        if (rs[0].x != null) s.x = rs[0].x
+        if (rs[0].y != null) s.y = rs[0].y
+        if (rs[0].zt != null) s.zt = rs[0].zt
+        s.strata = rs.sort((a, b) => a.top - b.top).map((r) => ({ id: uid('T'), layerId: layerOf(r.litho), top: r.top, base: r.base }))
+        const n = rs.find((r) => r.nappe != null)?.nappe; if (n != null) s.nappe = n
+        res.sondages++; res.strates += rs.length
+      }
+    })
+    return res
+  },
   /** Réordonne les sondages : `id` prend la place de `toId` (glisser-déposer) ou se décale de `delta` rangs */
   moveSondage(id: string, to: string | number) {
     useProject.getState().edit((d) => {
