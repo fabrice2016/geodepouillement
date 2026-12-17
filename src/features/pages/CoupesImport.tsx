@@ -1,10 +1,13 @@
 import * as React from 'react'
-import { FileSpreadsheet, Upload } from 'lucide-react'
+import { FileSpreadsheet, ImagePlus, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { readCoupesFiles, type CoupeRow } from '@/lib/coupes'
+import { parseCoupeOcr } from '@/lib/coupesImage'
+import { parseNum } from '@/lib/io'
 import { nameKey } from '@/lib/niveau'
 import { actions, useProject } from '@/store/project'
 import { fmtNum } from '@/lib/utils'
@@ -17,7 +20,8 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   const [fname, setFname] = React.useState('')
   const [create, setCreate] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
-  React.useEffect(() => { if (!open) { setRows(null); setFname('') } }, [open])
+  const [ocr, setOcr] = React.useState<string[] | null>(null) // notes de la lecture d'une image (null : pas une image)
+  React.useEffect(() => { if (!open) { setRows(null); setFname(''); setOcr(null) } }, [open])
   const known = new Set(project.sondages.map((s) => nameKey(s.name)))
   const layers = new Set(project.layers.map((l) => l.name.trim().toLowerCase()))
   const groups = React.useMemo(() => {
@@ -27,7 +31,33 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   }, [rows, project.sondages]) // eslint-disable-line react-hooks/exhaustive-deps
   const newLayers = [...new Set((rows ?? []).map((r) => r.litho.trim().toLowerCase()))].filter((l) => !layers.has(l))
   const nApply = groups.filter((g) => g.found || create).length
+  const isImg = (f: File) => /^image\//.test(f.type) || /\.(png|jpe?g|bmp|webp|gif)$/i.test(f.name)
+  const loadImage = async (f: File) => {
+    setBusy(true)
+    try {
+      const { ocrImage } = await import('@/lib/ocr')
+      const res = parseCoupeOcr(await ocrImage(f))
+      if (!res.rows.length) { toast.error('Aucun tableau de couches reconnu', { description: res.notes[0] ?? 'Collez un tableau avec des colonnes SP1, SP2… et les lignes « profondeur base » (cote).' }); return }
+      setRows(res.rows); setFname(f.name || 'Image collée'); setOcr(res.notes)
+    } catch { toast.error('Image illisible', { description: 'Le moteur de lecture n’a pas pu démarrer (connexion nécessaire la première fois).' }) } finally { setBusy(false) }
+  }
+  // Ctrl+V d'une capture d'écran, tant que la boîte est ouverte
+  React.useEffect(() => {
+    if (!open) return
+    const on = (e: ClipboardEvent) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => /^image\//.test(x.type)); if (f) { e.preventDefault(); void loadImage(f) } }
+    window.addEventListener('paste', on); return () => window.removeEventListener('paste', on)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Colonne stratigraphique : une ligne par couche du tableau (Couche 0, 1, 2…), avec la lithologie du projet à lui attribuer pour tous les sondages */
+  const strati = React.useMemo(() => {
+    const m = new Map<number, { n: number; nb: number; names: Map<string, number> }>()
+    for (const r of rows ?? []) if (r.couche !== undefined) { const e = m.get(r.couche) ?? { n: r.couche, nb: 0, names: new Map() }; e.nb++; e.names.set(r.litho, (e.names.get(r.litho) ?? 0) + 1); m.set(r.couche, e) }
+    return [...m.values()].sort((a, b) => a.n - b.n).map((e) => ({ n: e.n, nb: e.nb, litho: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0] }))
+  }, [rows])
+  const setCouche = (n: number, litho: string) => setRows((rs) => (rs ?? []).map((r) => (r.couche === n ? { ...r, litho } : r)))
+  const edit = (row: CoupeRow, patch: Partial<CoupeRow>) => setRows((rs) => (rs ?? []).map((r) => (r === row ? { ...r, ...patch, doute: false } : r)))
   const load = async (fs: File[]) => {
+    if (fs.length === 1 && isImg(fs[0])) { await loadImage(fs[0]); return }
+    setOcr(null)
     setBusy(true)
     try {
       const r = await readCoupesFiles(fs)
@@ -43,15 +73,35 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, ou export texte (.txt) ou XML (.epf.xml) Jean Lutz, un forage par fichier : plusieurs fichiers peuvent être choisis ensemble. Le texte et le PDF reprennent aussi X, Y et Z ; le XML n'a pas de nom de sondage, il est tiré du nom du fichier (ASP1.epf.xml → SP1). Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
-        <input ref={file} type="file" multiple accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt,.xml,.pdf,text/csv,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void load(fs) }} />
+        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, ou capture d’un tableau de couches collée avec Ctrl+V (lecture OCR, à vérifier), ou export texte (.txt) ou XML (.epf.xml) Jean Lutz, un forage par fichier : plusieurs fichiers peuvent être choisis ensemble. Le texte et le PDF reprennent aussi X, Y et Z ; le XML n'a pas de nom de sondage, il est tiré du nom du fichier (ASP1.epf.xml → SP1). Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
+        <input ref={file} type="file" multiple accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt,.xml,.pdf,image/*,text/csv,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void load(fs) }} />
         {!rows ? (
           <button type="button" onClick={() => file.current?.click()} disabled={busy} className="grid w-full place-items-center gap-2 rounded-lg border-2 border-dashed p-8 text-sm text-muted-foreground hover:bg-accent/40">
-            <FileSpreadsheet className="h-8 w-8" /> {busy ? 'Lecture…' : 'Choisir un fichier Excel, CSV, texte, XML ou PDF'}
+            <FileSpreadsheet className="h-8 w-8" /> {busy ? 'Lecture… (une image prend quelques secondes)' : <>Choisir un fichier Excel, CSV, texte, XML ou PDF<span className="flex items-center gap-1 text-xs"><ImagePlus className="h-4 w-4" /> ou collez une capture d’écran (Ctrl+V)</span></>}
           </button>
         ) : <>
           <div className="flex flex-wrap items-center gap-3 text-sm"><span className="font-medium">{fname}</span><span className="text-muted-foreground">{rows.length} strate(s) · {groups.length} sondage(s) · {newLayers.length} nouvelle(s) lithologie(s)</span>
             <Button size="xs" variant="outline" className="ml-auto" onClick={() => file.current?.click()}><Upload /> Autre fichier</Button></div>
+          {ocr && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
+            <b>Lecture par reconnaissance de texte</b> : vérifiez et corrigez les valeurs ci-dessous avant d’importer ; les cellules en orange sont douteuses.
+            {ocr.length > 0 && <ul className="mt-1 list-disc pl-4 text-muted-foreground">{ocr.slice(0, 8).map((n, i) => <li key={i}>{n}</li>)}</ul>}</div>}
+          {ocr && strati.length > 0 && <div className="rounded-lg border p-2.5">
+            <div className="mb-1.5 text-xs font-medium">Colonne stratigraphique : lithologie de chaque couche du tableau (appliquée à tous les sondages)</div>
+            <div className="grid gap-1.5 sm:grid-cols-2">{strati.map((c) => (
+              <label key={c.n} className="flex items-center gap-2 text-xs"><span className="w-20 shrink-0 text-muted-foreground">Couche {c.n} <span className="opacity-70">({c.nb})</span></span>
+                <Input key={c.litho} list="coupes-litho" className="h-8" defaultValue={c.litho} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.litho) setCouche(c.n, v) }} /></label>))}</div>
+          </div>}
+          <datalist id="coupes-litho">{project.layers.map((l) => l.name).filter((n, i, a) => a.indexOf(n) === i).map((n) => <option key={n} value={n} />)}</datalist>
+          {ocr ? <div className="max-h-[45vh] overflow-auto rounded-lg border">
+            <table className="w-full text-sm"><thead className="sticky top-0 bg-muted text-xs text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Sondage</th><th className="px-2 py-1.5 text-right">Toit (m)</th><th className="px-2 py-1.5 text-right">Base (m)</th><th className="px-2 py-1.5 text-left">Lithologie / couche</th><th className="w-8" /></tr></thead>
+              <tbody>{[...rows].sort((p, q) => (nameKey(p.sondage) < nameKey(q.sondage) ? -1 : nameKey(p.sondage) > nameKey(q.sondage) ? 1 : p.top - q.top)).map((r, i) => (
+                <tr key={`${r.sondage}|${r.top}|${r.base}|${r.litho}|${i}`} className="border-t">
+                  <td className="px-1 py-0.5"><Input className="h-8 w-24" defaultValue={r.sondage} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.sondage && edit(r, { sondage: e.target.value.trim() })} /></td>
+                  <td className="px-1 py-0.5"><Input className="h-8 w-20 text-right" defaultValue={fmtNum(r.top, 2)} onBlur={(e) => { const v = parseNum(e.target.value); if (v !== null && v !== r.top) edit(r, { top: v }) }} /></td>
+                  <td className="px-1 py-0.5"><Input className={`h-8 w-20 text-right ${r.doute ? 'border-amber-500 bg-amber-500/10' : ''}`} defaultValue={fmtNum(r.base, 2)} onBlur={(e) => { const v = parseNum(e.target.value); if (v !== null && v !== r.base) edit(r, { base: v }) }} /></td>
+                  <td className="px-1 py-0.5"><Input className="h-8" list="coupes-litho" defaultValue={r.litho} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.litho && edit(r, { litho: e.target.value.trim() })} /></td>
+                  <td className="px-1"><Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" title="Retirer cette strate" onClick={() => setRows((rs) => { const n = (rs ?? []).filter((x) => x !== r); return n.length ? n : null })}><Trash2 /></Button></td></tr>))}</tbody></table>
+          </div> : (
           <div className="max-h-[45vh] overflow-auto rounded-lg border">
             <table className="w-full text-sm"><thead className="sticky top-0 bg-muted text-xs text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Sondage</th><th className="px-2 py-1.5 text-left">Dans le projet</th><th className="px-2 py-1.5 text-right">Strates</th><th className="px-2 py-1.5 text-left">Coupe</th></tr></thead>
               <tbody>{groups.map((g) => (
@@ -60,6 +110,7 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
                   <td className="num px-2 py-1 text-right">{g.rs.length}</td>
                   <td className="px-2 py-1 text-xs text-muted-foreground">{g.rs.map((r) => `${fmtNum(r.top, 2)}–${fmtNum(r.base, 2)} ${r.litho}`).join(' · ')}</td></tr>))}</tbody></table>
           </div>
+          )}
           <label className="flex items-center gap-2 text-sm"><Switch checked={create} onCheckedChange={setCreate} />Créer les sondages absents du projet</label>
         </>}
         <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button><Button disabled={!rows || !nApply} onClick={apply}>Importer {rows ? `${nApply} coupe(s)` : ''}</Button></DialogFooter>

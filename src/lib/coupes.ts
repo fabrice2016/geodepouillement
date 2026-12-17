@@ -1,7 +1,9 @@
 import { csvRows, num } from './niveau'
 
 /** Une strate lue dans un fichier : sondage, toit, mur (m/TN) et nom de la lithologie */
-export interface CoupeRow { sondage: string; top: number; base: number; litho: string; nappe?: number | null; x?: number; y?: number; zt?: number }
+export interface CoupeRow { sondage: string; top: number; base: number; litho: string; nappe?: number | null; x?: number; y?: number; zt?: number; doute?: boolean
+  /** n° de la couche (colonne stratigraphique) dans le tableau d'origine, lu sur une image */
+  couche?: number }
 
 /** Reconnaît les colonnes (en-tête libre) : sondage, de/début/toit, à/fin/mur, lithologie/description ; sinon 1er texte, 2 nombres, 2ᵉ texte */
 export function parseCoupes(rows: unknown[][]): CoupeRow[] {
