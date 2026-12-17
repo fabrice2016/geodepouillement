@@ -286,6 +286,8 @@ const parp = (proj, k, d) => { const q = proj && proj.par; return q && ok(q[k]) 
 const sigmaAt = (proj, sd, d) => GEOCORE.stress(proj, sd, d);
 /* pLM : mesurée seulement (V ≥ VL atteint). L'extrapolation D.4.3 (courbe inverse 1/V, double hyperbole) est désactivée : mettre true pour la rétablir. */
 const EXTRAPOLE_PLM = false;
+/* écart relatif toléré entre p2 et pfMi avant alerte (la norme ne chiffre pas « proche » : seuil indicatif) */
+const P2_PFMI_TOL = 0.2;
 const p0Calc =(proj, sd, z) => proj && sd && ok(z) ? GEOCORE.p0Auto(proj, sd, z) : null;
 
 /* ---------- 4. Méthodes de calcul (NF EN ISO 22476-4:2012, annexes B et D) ---------- */
@@ -468,6 +470,9 @@ METHODES.pressio = {
       if (L2 && L3 && L3.b > L2.b + 1e-9) { const x = (L2.a - L3.a) / (L3.b - L2.b); if (isFinite(x)) R.pfMi = x; }
       if (!ok(R.pfMi)) R.flags.push({ l:'warn', t:'Les droites de fluage ne se coupent pas : pfMi indéterminée, ajuster p2 ou imposer pfM.' });
     } else R.flags.push({ l:'warn', t:'V30 manquant : courbe de fluage incomplète, pfMi indéterminée.' });
+    /* D.5.1 et D.3 : p2 doit être proche de pfMi (« plus elles sont proches, meilleure est la qualité de l'essai »). Simple alerte : le choix de p2 reste celui de l'ingénieur. */
+    if (ok(R.pfMi) && ok(R.p2) && R.p2 > 0 && Math.abs(R.p2 - R.pfMi) / R.p2 > P2_PFMI_TOL)
+      R.flags.push({ l:'warn', t:`p2 = ${fx(R.p2, 3)} MPa s'écarte de pfMi = ${fx(R.pfMi, 3)} MPa de ${fx(100 * Math.abs(R.p2 - R.pfMi) / R.p2, 0)} % : la norme (D.5.1, D.3) recommande p2 proche de pfMi ; vérifier la plage pseudo-élastique.` });
     const pf = ok(bo.pf) ? bo.pf : R.pfMi; R.pfManuel = ok(bo.pf); if (R.pfManuel) R.manuel = true;
     if ((R.nG3 >= 2 || R.pfManuel) && ok(pf)) {
       R.Pf = pf; R.out.Pf = pf;
