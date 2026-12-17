@@ -29,7 +29,15 @@ function bornesLibre(bo: Essai['bornes'] & Record<string, any>, R: RawResult, id
 /** Déplace une borne : pf (MPa), ou p1 / p2 (libre : pression en MPa ; sinon : indice de palier) */
 export function applyBorne(d: Draft<Essai>, R: RawResult, id: 'i1' | 'i2' | 'pf', val: number, libre: boolean, snap: 'near' | 'always' | 'never' = 'near') {
   const bo = d.bornes as Essai['bornes'] & Record<string, any>
-  if (id === 'pf') { if (ok(val)) bo.pf = rd(val, 4); return }
+  if (id === 'pf') {
+    if (!ok(val)) return
+    if (snap === 'always') {
+      const P = (R.pts as { P: number }[]).map((q) => q.P).filter(ok)
+      if (P.length) val = P.reduce((a, q) => (Math.abs(q - val) < Math.abs(a - val) ? q : a), P[0])
+    }
+    bo.pf = rd(val, 4)
+    return
+  }
   if (libre) { bornesLibre(bo, R, id, val, snap); return }
   const b = { i1: R.i1 as number, i2: R.i2 as number }
   if (b[id] === val) return

@@ -34,7 +34,8 @@ const fx = (v: number | null | undefined, d = 2) => (ok(v) ? (v as number).toLoc
 export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
   const project = useProject((s) => s.project)
   const [view, setView] = React.useState<'corr' | 'brute' | 'inv'>('corr')
-  const [snap, setSnap] = React.useState(false)
+  const snap = useUI((s) => s.pressioSnap)
+  const setSnap = (v: boolean) => useUI.getState().set({ pressioSnap: v })
   const [tab, setTab] = React.useState('courbes')
   const svgRef = React.useRef<SVGSVGElement | null>(null)
   const sd = project.sondages.find((s) => s.id === e.sd)
@@ -127,7 +128,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
             <CardTitle className="text-sm">Courbes pressiométriques et de fluage</CardTitle>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              {view === 'corr' && ok(R.p2) && <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground" title="Les repères p1, p2 et pf se calent sur le point de mesure le plus proche pendant le glissement."><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={snap} onCheckedChange={setSnap} />Aimanter</label>}
+              {view === 'corr' && ok(R.p2) && <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground" title="Les repères p1, p2 et pf se calent sur le point de mesure le plus proche pendant le glissement. Réglage commun à tous les essais pressiométriques."><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={snap} onCheckedChange={setSnap} />Aimanter</label>}
               {view === 'corr' && <label className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', R.extrapDispo ? 'cursor-pointer' : 'opacity-50')} title={R.extrapDispo ? `Retenir la valeur extrapolée${(R.plExtrap as { pl?: number | null } | undefined)?.pl != null ? ` (${fx((R.plExtrap as { pl: number }).pl)} MPa)` : ''} · ISO 22476-4, D.4.3.1. Sinon pLM > dernier palier.` : 'Extrapolation non permise (D.4.3.1 : au moins 2 paliers après pfM) ou pression limite atteinte.'}><Switch disabled={!R.extrapDispo} className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={R.extrapDispo === true && e.bornes?.extrap === true} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} />Extrapoler</label>}
               <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as typeof view)} aria-label="Type de courbe"><ToggleGroupItem value="corr">Corrigée</ToggleGroupItem><ToggleGroupItem value="brute">Brute</ToggleGroupItem><ToggleGroupItem value="inv">1/V</ToggleGroupItem></ToggleGroup>
               <Button variant="ghost" size="icon-sm" aria-label="Télécharger le graphique (SVG)" title="Télécharger le graphique (SVG)" onClick={() => { const sv = svgRef.current; if (!sv) return; const src = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(sv).replace('<svg ', '<svg font-family="Arial, sans-serif" ').replace(/hsl\(var\(--[a-z-]+\)\)/g, '#999'); download(src, `courbe_${fx(e.z, 2).replace(',', '_')}m.svg`, 'image/svg+xml') }}><Download /></Button>

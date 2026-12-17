@@ -125,13 +125,30 @@ function Editor({ s, used, onDeleted }: { s: Sonde; used: number; onDeleted: () 
             <div className="grid gap-4 lg:grid-cols-2">
               <ReleveTable rows={s.eta.rows} unit={s.unitP} onChange={(fn) => patch((x) => fn(x.eta.rows))} />
               <div>{o.info.eta ? <XYChart height={260} xLabel="pe (MPa)" yLabel="Vr (cm³)" series={[{ pts: o.info.eta.pts.map((r: any) => ({ x: r.p, y: r.v })), color: '#9333ea', line: false }, { pts: (() => { const a = o.info.eta.pts, v0 = a[0].v, v1 = a[a.length - 1].v; return Array.from({ length: 61 }, (_, k) => { const v = v0 + ((v1 - v0) * k) / 60; return { x: o.peFn(v), y: v } }) })(), color: '#ea580c', dots: false }]} />
-                : <p className="flex h-40 items-center justify-center text-sm text-muted-foreground">Étalonnage : au moins 2 points (pression, V60).</p>}</div>
+                : <p className="flex h-40 items-center justify-center text-sm text-muted-foreground">Étalonnage : au moins 2 points (pression, V60).</p>}
+                <ProbeDims s={s} pelAuto={o.info.eta && typeof o.peFn === 'function' ? o.peFn(Math.max(...o.info.eta.pts.map((r: any) => r.v))) : null} onPel={(v) => patch((x) => { x.pel = v })} /></div>
             </div>
           )}
           <PeInfo q={o.peInfo} />
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** Fiche dimensionnelle de la sonde (Pel : calculé = pe au plus grand Vr de l'étalonnage à l'air, modifiable ; en MPa, diamètres et longueur en cm ; saisis en mm) */
+function ProbeDims({ s, pelAuto, onPel }: { s: any; pelAuto: number | null; onPel: (v: number | null) => void }) {
+  const cm = (v: number | null | undefined) => (ok(v) ? fmtNum((v as number) / 10, 2) : '—')
+  return (
+    <table className="mt-3 w-full max-w-[560px] border-collapse text-sm">
+      <tbody>
+        <tr className="border"><th className="border bg-muted/40 px-3 py-1.5 text-left font-medium">Pel (MPa)</th><td className="num border px-3 py-1.5 text-center" colSpan={2}>
+          <div className="flex items-center justify-center gap-2"><NumInput className="h-7 w-24 border-input text-center" value={ok(s.pel) ? s.pel : ok(pelAuto) ? Number(pelAuto.toFixed(3)) : null} decimals={3} placeholder="auto" ariaLabel="Pel (MPa)" onCommit={onPel} />
+            {ok(s.pel) ? <button type="button" className="text-xs text-muted-foreground underline" title={ok(pelAuto) ? `Calculé : ${fmtNum(pelAuto, 3)} MPa (pe au plus grand Vr de l’étalonnage)` : ''} onClick={() => onPel(null)}>auto</button> : <span className="text-xs text-muted-foreground">calculé</span>}</div></td></tr>
+        <tr><th className="border bg-muted/40 px-3 py-1.5 text-left font-medium">di | lc (cm)</th><td className="num border px-3 py-1.5 text-center">{cm(s.di)}</td><td className="num border px-3 py-1.5 text-center">{cm(s.lc)}</td></tr>
+        <tr><th className="border bg-muted/40 px-3 py-1.5 text-left font-medium">dc | dci (cm)</th><td className="num border px-3 py-1.5 text-center">{cm(s.dc)}</td><td className="num border px-3 py-1.5 text-center">{cm(s.dci)}</td></tr>
+      </tbody>
+    </table>
   )
 }
 
