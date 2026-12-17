@@ -58,7 +58,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
   const onHandle = (h: Handle, x: number) => { if (h.cont) move(h.id as 'i1' | 'i2' | 'pf', x, h.id !== 'pf') }
   const out = R.out as Record<string, number>
   const pl = R.pl as { mode: string; retenue?: string; methods?: Record<string, any> } | undefined
-  const plMeth = pl?.retenue ? ({ inv: 'Méthode 1/V', dh: 'Double hyperbole' } as Record<string, string>)[pl.retenue] : pl?.mode === 'directe' ? 'Lecture directe sur la courbe' : ''
+  const plMeth = pl?.retenue ? ({ inv: 'Méthode 1/V', dh: 'Double hyperbole' } as Record<string, string>)[pl.retenue] : pl?.mode === 'directe' ? 'Lecture directe sur la courbe' : pl?.mode === 'dernier palier' ? `${(R as { plNote?: string }).plNote ?? 'pLM > dernier palier'} (VL non atteint)` : ''
   const qc = qcItems(e, R, sonde)
   const nOk = qc.filter((q) => q.ok).length
 
@@ -76,7 +76,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
 
   const kpis = [
     { k: 'EM', l: <>E<sub>M</sub> · Module</>, v: out.EM, d: 2, s: ok(R.p2) ? `Plage p1 → p2 · ${(R.nseg as number) + 1} paliers` : '', lock: !!R.manuel, c: '#D96B27' },
-    { k: 'Pl', l: <>p<sub>LM</sub> · Pression limite</>, v: out.Pl, d: 2, s: plMeth ?? '', net: ok(out.Pl) && ok(out.p0) ? out.Pl - out.p0 : null, nl: <>p*<sub>LM</sub></>, tag: pl?.mode === 'extrapolée' ? 'extrapolée' : '', c: '#d9731f' },
+    { k: 'Pl', l: <>p<sub>LM</sub> · Pression limite</>, v: out.Pl, d: 2, s: plMeth ?? '', net: ok(out.Pl) && ok(out.p0) ? out.Pl - out.p0 : null, nl: <>p*<sub>LM</sub></>, tag: pl?.mode === 'extrapolée' ? 'extrapolée' : pl?.mode === 'dernier palier' ? 'dernier palier' : '', c: '#d9731f' },
     { k: 'Pf', l: <>p<sub>fM</sub> · Pression de fluage</>, v: out.Pf, d: 2, s: R.pfManuel ? 'Imposée' : 'Intersection droites de fluage', net: ok(out.Pf) && ok(out.p0) ? out.Pf - out.p0 : null, nl: <>p*<sub>fM</sub></>, c: '#1E6091' },
     { k: 'p0', l: <>σ<sub>hs</sub> (p0) · Contrainte</>, v: out.p0, d: 3, s: e.p0?.mode === 'saisi' ? 'Saisie' : 'Calculée (K0, σ′v0, nappe)', c: '#8a948f' },
   ]
@@ -263,7 +263,7 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
               {m.inv && <TableRow><TableCell>Courbe inverse 1/V{pl?.retenue === 'inv' ? ' ✔' : ''}</TableCell><TableCell className="num text-xs">A = {m.inv.A.toExponential(3)} ; B = {m.inv.B.toExponential(3)}</TableCell><TableCell className="num text-right">{fx(m.inv.err, 1)}</TableCell><TableCell className="num text-right">{ok(m.inv.pl) ? fx(m.inv.pl) : '–'}</TableCell></TableRow>}
               {m.dh && <TableRow><TableCell>Double hyperbole{pl?.retenue === 'dh' ? ' ✔' : ''}</TableCell><TableCell className="num text-xs">A1 = {fx(m.dh.c[0], 1)} ; A2 = {fx(m.dh.c[1], 1)} ; A3 = {fx(m.dh.c[2], 1)} ; A4 = {fx(m.dh.c[3], 1)} ; A5 = {fx(m.dh.A5)} ; A6 = {fx(m.dh.A6)}</TableCell><TableCell className="num text-right">{fx(m.dh.err, 1)}</TableCell><TableCell className="num text-right">{ok(m.dh.pl) ? fx(m.dh.pl) : '–'}</TableCell></TableRow>}
             </TableBody></Table></div>
-        ) : <p className="text-sm text-muted-foreground">Pas d’extrapolation de pLM pour cet essai (pression limite atteinte ou courbe trop courte).</p>}
+        ) : <p className="text-sm text-muted-foreground">Pas d’extrapolation de pLM : elle n’est donnée que lorsque la pression limite est atteinte (V ≥ VL).</p>}
       </div>
       <div><div className="mb-1 text-sm font-medium">Points à vérifier</div><p className="mb-1 text-xs text-muted-foreground">{C.norme}</p><ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">{C.verifier.map((v, i) => <li key={i}>{v}</li>)}</ul></div>
       <span className="hidden">{e.id}</span>

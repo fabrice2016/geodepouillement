@@ -284,7 +284,9 @@ const CATALOGUE = {
 /* ---------- 3. Contraintes in situ (même calcul que GéoDépouillement) ---------- */
 const parp = (proj, k, d) => { const q = proj && proj.par; return q && ok(q[k]) ? q[k] : d; };
 const sigmaAt = (proj, sd, d) => GEOCORE.stress(proj, sd, d);
-const p0Calc = (proj, sd, z) => proj && sd && ok(z) ? GEOCORE.p0Auto(proj, sd, z) : null;
+/* pLM : mesurée seulement (V ≥ VL atteint). L'extrapolation D.4.3 (courbe inverse 1/V, double hyperbole) est désactivée : mettre true pour la rétablir. */
+const EXTRAPOLE_PLM = false;
+const p0Calc =(proj, sd, z) => proj && sd && ok(z) ? GEOCORE.p0Auto(proj, sd, z) : null;
 
 /* ---------- 4. Méthodes de calcul (NF EN ISO 22476-4:2012, annexes B et D) ---------- */
 const vcOf = c => ok(c.Vcdir) && c.Vcdir > 0 ? c.Vcdir : (ok(c.lc) && ok(c.di) && ok(c.Vp) ? 0.25 * Math.PI * c.lc * c.di * c.di / 1000 - c.Vp : null);   // B.4.2.2 (mm³ → cm³)
@@ -476,6 +478,7 @@ METHODES.pressio = {
       R.VL = R.Vc + 2 * R.V1; R.pLast = P[n - 1];
       let direct = null; for (let j = b.i1 + 1; j < n; j++) if (V[j] >= R.VL && V[j] > V[j - 1]) { direct = P[j - 1] + (R.VL - V[j - 1]) * (P[j] - P[j - 1]) / (V[j] - V[j - 1]); break; }
       if (direct !== null) { R.out.Pl = direct; R.pl = { mode:'directe' }; }
+      else if (!EXTRAPOLE_PLM) R.pl = { mode:'non atteinte' };   /* le dernier palier est repris plus bas */
       else if (ok(R.Pf) && pts.filter(p => p.P > R.Pf + 1e-9).length < 2) R.flags.push({ l:'warn', t:'Moins de 2 paliers au-delà de pfM : extrapolation de pLM interdite (D.4.3.1).' });
       else {
         const me = {};
@@ -488,6 +491,11 @@ METHODES.pressio = {
         if (cand.length) { R.out.Pl = me[cand[0]].pl; R.flags.push({ l:'info', t:`pLM extrapolée (${cand[0] === 'inv' ? 'courbe inverse 1/V' : 'double hyperbole'}, erreur moyenne ${fx(me[cand[0]].err, 1)} cm³).` }); }
         else { R.pl.mode = 'non atteinte'; R.plNote = `pLM > ${fx(R.pLast, 2)} MPa`; R.flags.push({ l:'warn', t:`pLM non atteinte ni extrapolable : ${R.plNote} (D.4.3.1). Exportée vide.` }); }
       }
+    }
+    /* pLM non mesurée (VL non atteint, ou pas assez de paliers après p2) et non extrapolée : on retient la pression du dernier palier, comme EXPRS (valeur minorante, « > ») */
+    if (!EXTRAPOLE_PLM && !ok(R.out.Pl) && n >= 4 && ok(P[n - 1])) {
+      R.pLast = P[n - 1]; R.out.Pl = R.pLast; R.pl = { mode:'dernier palier' }; R.plNote = `pLM > ${fx(R.pLast, 3)} MPa`;
+      R.flags.push({ l:'info', t:`pLM non atteinte (${R.plNote}) : pression du dernier palier retenue comme valeur minorante, non extrapolée.` });
     }
     if (ok(R.p0) && ok(R.out.Pf) && R.p0 >= R.out.Pf) R.flags.push({ l:'warn', t:'σhs (p0) ≥ pfM : valeurs incohérentes, vérifier p0 et les corrections.' });
     if (ok(R.out.Pl) && ok(R.out.Pf) && R.out.Pl <= R.out.Pf) R.flags.push({ l:'warn', t:'pLM ≤ pfM : valeurs incohérentes.' });
@@ -533,7 +541,7 @@ METHODES.pressio = {
         for (let k = 0; k <= 24; k++) { const x = x0 + (x1 - x0) * k / 24, d = m.inv.A * x + m.inv.B; if (d > 0) { c1.push([x, 1 / d]); c3.push([x, 1000 * d]); } }
         v1.series.push({ pts:c1.filter(q => q[1] < 1.6 * (R.VL || 1e9)), line:true, color:C_INV, dash:'4 3' }); v3.series.push({ pts:c3, line:true, color:C_INV, dash:'5 3' }); v3.series.push({ pts:pts.slice(-3).map(p => [p.P, 1000 / p.V]), dots:true, color:C_INV, r:4 }); }
       if (m && m.dh) { const x0 = Math.max(m.dh.A5 + 1e-3, P[0]), x1 = Math.min(m.dh.A6 - 1e-3, Math.max(ok(m.dh.pl) ? m.dh.pl * 1.02 : 0, P[P.length - 1])), c = []; for (let k = 0; k <= 40; k++) { const x = x0 + (x1 - x0) * k / 40, y = m.dh.at(x); if (isFinite(y) && y > 0 && y < 1.6 * R.VL) c.push([x, y]); } v1.series.push({ pts:c, line:true, color:C_DH, dash:'2 3' }); }
-      if (ok(R.out.Pl) && ok(R.VL)) { const lab = 'pLM' + (R.pl && R.pl.mode === 'extrapolée' ? ' (extrap.)' : ''); v1.marks.push({ x:R.out.Pl, y:R.VL, label:lab }); v3.marks.push({ x:R.out.Pl, y:1000 / R.VL, label:'pLM' }); }
+      if (ok(R.out.Pl) && ok(R.VL)) { const lab = 'pLM' + (R.pl && R.pl.mode === 'extrapolée' ? ' (extrap.)' : R.pl && R.pl.mode === 'dernier palier' ? ' (dernier palier)' : ''); v1.marks.push({ x:R.out.Pl, y:R.VL, label:lab }); v3.marks.push({ x:R.out.Pl, y:1000 / R.VL, label:'pLM' }); }
       v1.bands = [{ x0:R.p1, x1:R.p2, fill:PAL.c2 }];
       v1.handles.push({ id:'i1', cont:true, x:R.p1, y:R.V1, s:0, label:'p1', val:fx(R.p1, 3), color:PAL.c2 }, { id:'i2', cont:true, x:R.p2, y:R.V2, s:0, label:'p2', val:fx(R.p2, 3), color:PAL.c2 });
       v2.handles.push({ id:'i1', cont:true, x:R.p1, s:0, label:'p1' }, { id:'i2', cont:true, x:R.p2, s:0, label:'p2' });
@@ -1910,7 +1918,7 @@ function coupeTracks(sd, all, offE){
   es.forEach(e => {
     const R = compute(e), z = e.z;
     if (e.key === 'pressio') {
-      const p0 = ok(R.p0) ? R.p0 : 0, ex = !!(R.pl && R.pl.mode === 'extrapolée'), pn = ok(R.out.Pl) ? R.out.Pl - p0 : null;
+      const p0 = ok(R.p0) ? R.p0 : 0, ex = !!(R.pl && (R.pl.mode === 'extrapolée' || R.pl.mode === 'dernier palier')), pn = ok(R.out.Pl) ? R.out.Pl - p0 : null;
       if (ok(pn)) pl.push({ eid:e.id, z, v:pn, pre:ex ? '> ' : '' }); if (ok(R.out.Pf)) pf.push({ eid:e.id, z, v:R.out.Pf - p0, pre:'' }); if (ok(R.out.EM)) em.push({ eid:e.id, z, v:R.out.EM, pre:'' });
       if (ok(R.p0)) sh.push({ eid:e.id, z, v:R.p0, pre:'' });
       if (ok(R.out.EM) && ok(pn) && pn > 0) rat.push({ eid:e.id, z, t:(ex ? '<' : '') + fx(R.out.EM / pn, 1) });
@@ -2070,7 +2078,7 @@ function cpLegend(trk, PW, M){
   const sw = (s, x, y) => { const c = s.col, cx = x + 1.5, cy = y - 1; return s.shape === 'circle' ? `<circle cx="${cx}" cy="${cy}" r="1" fill="${c}"/>` : s.shape === 'square' ? `<rect x="${cx - 1}" y="${cy - 1}" width="2" height="2" fill="${c}"/>` : s.shape === 'diamond' ? `<path d="M${cx} ${cy - 1.4}l1.4 1.4l-1.4 1.4l-1.4 -1.4z" fill="${c}"/>` : s.shape === 'cross' ? `<path d="M${cx - 1} ${cy - 1}l2 2M${cx + 1} ${cy - 1}l-2 2" stroke="${c}" stroke-width=".5"/>` : `<line x1="${x}" x2="${x + 3}" y1="${cy}" y2="${cy}" stroke="${c}" stroke-width=".5"/>`; };
   trk.forEach(t => t.series.forEach(s => { const lab = s.n + (s.ty ? ' · ' + s.ty : ''); it.push({ w:wT(lab) - 3, svg:(x, y) => sw(s, x, y) + tx(x + 4, y, lab) }); }));
   if (trk.some(t => t.kind === 'interp')) { const n = 'Couches : classes du guide ISO 22476 selon la lithologie (ou seuils du projet), du plus meuble au plus compact'; it.push({ w:wT(n) + 5, svg:(x, y) => INTERP_PAL.map((c, i) => `<rect x="${x + i * 2.6}" y="${y - 2.2}" width="2.4" height="2.4" fill="${c}" stroke="#555" stroke-width=".15"/>`).join('') + tx(x + 11.5, y, n) }); }
-  if (trk.some(t => t.id === 'pl' || t.id === 'rat')) { const n = 'PL/PF : valeurs nettes (pLM*, pfM*) · « > » = pLM extrapolée'; it.push({ w:wT(n), svg:(x, y) => tx(x, y, n, ' fill="#555"') }); }
+  if (trk.some(t => t.id === 'pl' || t.id === 'rat')) { const n = 'PL/PF : valeurs nettes (pLM*, pfM*) · « > » = pLM extrapolée ou prise au dernier palier'; it.push({ w:wT(n), svg:(x, y) => tx(x, y, n, ' fill="#555"') }); }
   const maxW = PW - 2 * M - 6, rows = []; let cur = [], cw = 0; it.forEach(i => { if (cur.length && cw + i.w > maxW) { rows.push(cur); cur = []; cw = 0; } cur.push(i); cw += i.w; }); if (cur.length) rows.push(cur);
   return { rows };
 }
