@@ -7,6 +7,7 @@ import { profileLayers } from '@/core/applyProfile'
 import { placerAutour, type Placement } from '@/core/placer'
 import { convertCrs, fromLonLat, isGeoref, toLonLat } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
+import { nameKey } from '@/lib/niveau'
 import { loadCurrent, saveCurrent } from '@/lib/persist'
 import type { Layer, Project, Row, Sondage } from '@/core/types'
 
@@ -530,7 +531,7 @@ export const actions = {
     useProject.getState().edit((d) => {
       const cleared = new Set<string>()
       for (const it of items) {
-        let s = d.sondages.find((x) => x.name.trim().toLowerCase() === it.sondage.trim().toLowerCase())
+        let s = d.sondages.find((x) => nameKey(x.name) === nameKey(it.sondage)) // SP01, sp 1 et SP1 désignent le même sondage
         if (!s) {
           if (!opts.create) continue
           s = { id: uid('S'), name: it.sondage.trim(), strata: [], data: {} } as Sondage

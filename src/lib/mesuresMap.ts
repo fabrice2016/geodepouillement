@@ -1,4 +1,5 @@
 import { SMART, SMART_SD, normHeader } from '@/core/catalog'
+import { nameKey } from '@/lib/niveau'
 
 /** Colonnes de l'import de mesures : reconnaissance des en-têtes et des lignes à garder (tableaux collés, CSV, TXT) */
 export type Map1 = string // 'ignore' | 'sondage' | 'z' | 'p:test.key'
@@ -15,6 +16,20 @@ export function guess(h: string, onlyPressio = false): Map1 {
   if (Z_NAMES.has(n)) return 'z'
   const c = (SMART[n] ?? []).find((k) => !onlyPressio || k.startsWith('pressio.'))
   return c ? 'p:' + c : 'ignore'
+}
+
+/** Colonne dont la plupart des valeurs sont des noms de sondages du projet (si l'en-tête n'a pas été reconnu) : indice, ou -1 */
+export function sondageColumnByContent(body: string[][], maps: Map1[], names: string[]): number {
+  const known = new Set(names.map(nameKey))
+  let best = -1, share = 0.6
+  maps.forEach((m, i) => {
+    if (m !== 'ignore') return
+    const v = body.map((r) => (r[i] ?? '').trim()).filter(Boolean)
+    if (!v.length) return
+    const s = v.filter((x) => known.has(nameKey(x))).length / v.length
+    if (s >= share) { best = i; share = s }
+  })
+  return best
 }
 
 /** Garde les lignes de mesure : avec une colonne « Type essai », seules les lignes « Essai » (pas Calibrage ni Etalonnage) */

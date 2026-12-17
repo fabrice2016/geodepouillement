@@ -10,7 +10,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { CATALOG, TEST } from '@/core/catalog'
 import { parseNum, splitCells } from '@/lib/io'
 import { decodeText } from '@/lib/coupes'
-import { guess, isPressioBilan, rowKeeper, type Map1 } from '@/lib/mesuresMap'
+import { nameKey } from '@/lib/niveau'
+import { guess, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 
@@ -34,8 +35,11 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
   // proposer un mappage à chaque changement de contenu
   React.useEffect(() => {
     if (!table.length) { setMaps([]); return }
-    if (hasHeader) setMaps(Array.from({ length: ncol }, (_, i) => guess(table[0][i] ?? '', onlyPressio)))
-    else setMaps(Array.from({ length: ncol }, (_, i) => (i === 0 ? 'z' : TEST[defaultTest]?.cols[i - 1] ? `p:${defaultTest}.${TEST[defaultTest].cols[i - 1].k}` : 'ignore')))
+    if (hasHeader) {
+      const m = Array.from({ length: ncol }, (_, i) => guess(table[0][i] ?? '', onlyPressio))
+      if (!m.includes('sondage')) { const c = sondageColumnByContent(body, m, project.sondages.map((s) => s.name)); if (c >= 0) m[c] = 'sondage' } // colonne de noms de sondages non reconnue par son en-tête
+      setMaps(m)
+    } else setMaps(Array.from({ length: ncol }, (_, i) => (i === 0 ? 'z' : TEST[defaultTest]?.cols[i - 1] ? `p:${defaultTest}.${TEST[defaultTest].cols[i - 1].k}` : 'ignore')))
   }, [text, hasHeader, ncol, defaultTest, onlyPressio]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sdCol = maps.indexOf('sondage'), zCol = maps.indexOf('z')
@@ -64,8 +68,8 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
     items.forEach((i) => m.set(i.test, (m.get(i.test) || 0) + 1))
     return [...m.entries()]
   }, [items])
-  const nSd = new Set(items.map((i) => i.sondage.toLowerCase())).size
-  const unknown = [...new Set(items.map((i) => i.sondage))].filter((n) => !project.sondages.some((s) => s.name.trim().toLowerCase() === n.trim().toLowerCase()))
+  const nSd = new Set(items.map((i) => nameKey(i.sondage))).size
+  const unknown = [...new Set(items.map((i) => i.sondage))].filter((n) => !project.sondages.some((s) => nameKey(s.name) === nameKey(n)))
 
   const run = () => {
     const r = actions.importRows(items, { replace, create })
@@ -79,7 +83,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
       <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>Importer des mesures</DialogTitle>
-          <DialogDescription>Collez un tableau (Excel, CSV, TSV) ou choisissez un fichier. Les en-têtes sont reconnus automatiquement ; ajustez si besoin. L’export « bilan » du pressiomètre (.txt) est lu directement : seules les lignes « Essai » sont gardées, pas les calibrages ni étalonnages. Sans colonne « sondage », les valeurs vont dans <b>{active?.name ?? '—'}</b>.</DialogDescription>
+          <DialogDescription>Collez un tableau (Excel, CSV, TSV) ou choisissez un fichier. Les en-têtes sont reconnus automatiquement ; ajustez si besoin. L’export « bilan » du pressiomètre (.txt) est lu directement : seules les lignes « Essai » sont gardées, pas les calibrages ni étalonnages. Chaque ligne va dans le sondage nommé dans la colonne « sondage » (tous les sondages du fichier sont traités) ; sans cette colonne, tout va dans <b>{active?.name ?? '—'}</b>.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="flex gap-2">
@@ -119,6 +123,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
               {zCol < 0 ? <span className="text-destructive">Aucune colonne « profondeur z » : choisissez-la dans l’en-tête.</span>
                 : items.length === 0 ? <span className="text-destructive">Aucune mesure exploitable : attribuez au moins une colonne à un essai.</span>
                 : <>
+                  {sdCol < 0 && <div className="mb-1 text-xs font-medium text-destructive">Aucune colonne « Sondage » : toutes les mesures iront dans {active?.name ?? '—'}. Attribuez « Sondage » à la colonne des noms pour répartir entre les sondages.</div>}
                   <b>{items.length}</b> mesure(s) dans <b>{nSd}</b> sondage(s) : {summary.map(([t, n]) => `${TEST[t].label} (${n})`).join(', ')}.
                   {unknown.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{unknown.length} sondage(s) inconnu(s) : {unknown.slice(0, 6).join(', ')}{unknown.length > 6 ? '…' : ''}</div>}
                 </>}
