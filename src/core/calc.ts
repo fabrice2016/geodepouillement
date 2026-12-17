@@ -81,8 +81,9 @@ export function outside(sd: Sondage): Record<string, number> {
 }
 
 /** clsPv : classe GTR la plus fréquente inscrite sur les PV de laboratoire des granulométries de la couche (« G1 », « VC2G1 ins »…), sinon null */
-export interface LayerSummary { name: string; color: string; sondages: string[]; thick: number; groups: TestGroup[]; cross: CrossRes[]; clsPv: string | null }
+export interface LayerSummary { name: string; color: string; sondages: string[]; thick: number; groups: TestGroup[]; cross: CrossRes[]; clsPv: string | null; clsPvs: string[] }
 /** Synthèse globale : toutes les strates de même nom de couche, sur la liste de sondages donnée */
+const distinct = (a: string[]) => { const c = new Map<string, number>(); a.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1)); return [...c.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]) }
 const modal = (a: string[]) => { const c = new Map<string, number>(); a.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1)); return [...c.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null }
 export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
   const map = new Map<string, { name: string; color: string; sondages: Set<string>; thick: number; rows: Record<string, Row[]>; owner: Map<Row, Sondage>; pv: string[] }>()
@@ -99,7 +100,7 @@ export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
         map.set(key, g)
       }
       g.sondages.add(sd.name)
-      for (const e of essais) if (e.key === 'granulo' && e.sd === sd.id && e.z >= st.top && e.z < st.base && typeof e.par?.clsPv === 'string' && e.par.clsPv.trim()) g.pv.push(e.par.clsPv.trim())
+      for (const e of stratumRows(essais.filter((x) => x.key === 'granulo' && x.sd === sd.id) as unknown as Row[], st, sd.strata) as unknown as typeof essais) { const c = e.par?.clsPv; if (typeof c === 'string' && c.trim()) g.pv.push(c.trim()) } // même rattachement que les autres essais (base de la dernière strate incluse)
       g.thick += Math.max(0, st.base - st.top)
       for (const k of DATA_KEYS)
         for (const r of stratumRows(sd.data[k] || [], st, sd.strata)) { g.rows[k].push(r); g.owner.set(r, sd) }
@@ -107,7 +108,7 @@ export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
   const res: LayerSummary[] = []
   for (const g of map.values()) {
     const groups = groupsFromRows(g.rows, (r) => ({ proj, sd: g.owner.get(r)! }))
-    res.push({ name: g.name, color: g.color, sondages: [...g.sondages], thick: g.thick, groups, cross: crossOf(groups), clsPv: modal(g.pv) })
+    res.push({ name: g.name, color: g.color, sondages: [...g.sondages], thick: g.thick, groups, cross: crossOf(groups), clsPv: modal(g.pv), clsPvs: distinct(g.pv) })
   }
   return res
 }

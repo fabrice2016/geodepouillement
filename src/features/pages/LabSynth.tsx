@@ -28,7 +28,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   const data = React.useMemo(() => {
     const order = project.layers.map((l) => l.name.trim().toLowerCase())
     return globalSummary(project, list)
-      .map((g) => ({ name: g.name, color: g.color, groups: g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && t.key !== 'agsol' && t.key !== 'ageau' && !off.includes(t.key)), interp: labInterp(g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && !off.includes(t.key)), g.clsPv) }))
+      .map((g) => ({ name: g.name, color: g.color, groups: g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && t.key !== 'agsol' && t.key !== 'ageau' && !off.includes(t.key)), interp: labInterp(g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && !off.includes(t.key)), g.clsPvs) }))
       .filter((g) => g.groups.length)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, off])

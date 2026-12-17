@@ -8,7 +8,7 @@ const fmtNum = (v: number, d: number) => v.toLocaleString('fr-FR', { minimumFrac
  * classes et qualificatifs repris des classifications courantes (GTR 2024, LPC, Terzaghi, ISRM).
  * Les phrases sont indicatives et destinées aux commentaires du modèle géotechnique.
  */
-export function labInterp(groups: TestGroup[], clsPv?: string | null): string[] {
+export function labInterp(groups: TestGroup[], clsPvs?: string[]): string[] {
   const M = (k: string, id: string) => { const p = groups.find((g) => g.key === k)?.params.find((q) => q.id === id); return p ? p.s : null }
   const m = (k: string, id: string) => M(k, id)?.mean ?? null
   const n = (v: number, d = 1) => fmtNum(v, Math.abs(v) >= 100 ? 0 : d)
@@ -31,7 +31,7 @@ export function labInterp(groups: TestGroup[], clsPv?: string | null): string[] 
   if (ok(p80)) out.push(`Passant à 80 µm ≈ ${n(p80, 0)} %${ok(p2) ? `, à 2 mm ≈ ${n(p2, 0)} %` : ''}${p80 > 35 ? ' : sol fin' : p80 > 12 ? ' : sol sableux ou graveleux avec fines' : ' : sol sableux ou graveleux pauvre en fines'}`)
   const K = gtrClass(p80, p2, null, ip, vbs, null) // p80 ≈ passant à 63 µm ; Cu et Dmax non disponibles en synthèse
   // classe inscrite sur le PV du laboratoire : lue d'abord, le calcul n'est qu'un repli
-  if (clsPv) out.push(`Classe GTR 2024 lue sur le PV du laboratoire : ${clsPv}`)
+  if (clsPvs?.length) out.push(`Classe${clsPvs.length > 1 ? 's' : ''} GTR 2024 lue${clsPvs.length > 1 ? 's' : ''} sur le${clsPvs.length > 1 ? 's' : ''} PV du laboratoire : ${clsPvs.join(', ')}`)
   else if (K.cls && ok(p80)) out.push(`Classe GTR 2024 indicative : ${K.cls}${GTR_NOM[K.cls] ? ` (${GTR_NOM[K.cls].toLowerCase()})` : ''}${K.miss?.length ? ` ; à préciser : ${K.miss.join(', ')}` : ''}`)
   const wopt = m('proctor', 'wopt')
   if (ok(w) && ok(wopt) && wopt > 0) {
