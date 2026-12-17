@@ -144,6 +144,25 @@ export function parseCoupeGte(text: string): CoupeRow[] {
   return out
 }
 
+/**
+ * Export XML « .epf.xml » de Jean Lutz : l'élément « Lithologie » liste les strates (Text, DepthInit, DepthEnd en mm). Le fichier ne donne ni nom de sondage ni coordonnées :
+ * le nom vient du fichier (« ASP1.epf.xml » → SP1 : le « A » de tête du préfixe Lutz est retiré).
+ */
+export function parseCoupeXml(text: string, fileName: string): CoupeRow[] {
+  const sondage = fileName.replace(/^.*[\\/]/, '').replace(/(\.epf)?\.xml$/i, '').trim().replace(/^A(?=[A-Za-z]{2}\d)/, '')
+  const blk = /<Element\s+name="Lithologie"[^>]*>([\s\S]*?)<\/Element>/.exec(text)?.[1]
+  if (!sondage || !blk) return []
+  const un = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim()
+  const out: CoupeRow[] = []
+  for (const it of blk.matchAll(/<Item\b[^>]*>([\s\S]*?)<\/Item>/g)) {
+    const g = (k: string) => new RegExp('<' + k + '>([\\s\\S]*?)</' + k + '>').exec(it[1])?.[1]
+    const top = Number(g('DepthInit')) / 1000, base = Number(g('DepthEnd')) / 1000
+    if (!Number.isFinite(top) || !Number.isFinite(base) || !(base > top)) continue
+    out.push({ sondage, top, base, litho: un(g('Text') ?? '') || 'Non défini' })
+  }
+  return out
+}
+
 export async function readCoupes(file: File): Promise<CoupeRow[]> {
   if (/\.pdf$/i.test(file.name)) {
     const { pdfPages } = await import('./pdfText')
@@ -159,6 +178,7 @@ export async function readCoupes(file: File): Promise<CoupeRow[]> {
     return []
   }
   const text = decodeText(await file.arrayBuffer())
+  if (/\.xml$/i.test(file.name) || /^\s*<\?xml/.test(text)) return parseCoupeXml(text, file.name)
   if (/^\[LITHOLOGIE\]/m.test(text)) return parseCoupeGte(text)
   return parseCoupes(csvRows(text))
 }

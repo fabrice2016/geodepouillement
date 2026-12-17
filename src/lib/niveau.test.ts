@@ -88,3 +88,13 @@ describe('coupes : export texte Jean Lutz (ComplexExport_GTE)', () => {
     expect(parseCoupeGte(decodeText(u.buffer))).toHaveLength(2)
   })
 })
+
+import { parseCoupeXml } from './coupes'
+describe('coupes : export XML Jean Lutz (.epf.xml)', () => {
+  const XML = '<?xml version="1.0" encoding="utf-16"?><root><Element name="Lithologie"><ItemNumber>2</ItemNumber><Item index="1"><Text>Sable &amp; limon</Text><DepthInit>0</DepthInit><DepthEnd>300</DepthEnd></Item><Item index="2"><Text>Craie beige </Text><DepthInit>300</DepthInit><DepthEnd>8150</DepthEnd></Item></Element><Element name="Outil"><Item index="1"><text>Tarière</text><DepthInit>0</DepthInit><DepthEnd>8150</DepthEnd></Item></Element></root>'
+  it('lit les strates (mm → m) et déduit le sondage du nom du fichier', () => {
+    const r = parseCoupeXml(XML, 'X:/dossier/ASP2.epf.xml')
+    expect(r.map((x) => [x.sondage, x.top, x.base, x.litho])).toEqual([['SP2', 0, 0.3, 'Sable & limon'], ['SP2', 0.3, 8.15, 'Craie beige']])
+    expect(parseCoupeXml(XML, 'ART1.epf.xml')[0].sondage).toBe('RT1')
+  })
+})
