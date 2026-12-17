@@ -18,7 +18,7 @@ const files = (sub: string): RawFile[] => {
   const p = join(FX, sub)
   let names: string[]
   try { names = readdirSync(p).map((n) => join(sub, n)) } catch { names = [sub] }
-  return names.map((n) => ({ name: n.split('/').pop()!, bytes: new Uint8Array(readFileSync(join(FX, n))) }))
+  return names.map((n) => ({ name: n.split(/[\\/]/).pop()!, bytes: new Uint8Array(readFileSync(join(FX, n))) }))
 }
 const proj = (crs = 'local'): Project => ({ ...blankProject(), crs })
 
