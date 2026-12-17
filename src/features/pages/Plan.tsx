@@ -1,13 +1,13 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { Crosshair, Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, ZoomIn, ZoomOut } from 'lucide-react'
+import { Crosshair, Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, Upload, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, PageHeader } from '@/components/common'
 import { MiniLog } from '@/components/MiniLog'
 import { groupColor, groupsOf, countRows, depthMax } from '@/core/calc'
@@ -20,7 +20,7 @@ import type { Project, Sondage } from '@/core/types'
 import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
 import { gridPos } from '@/core/placer'
-import { iconOf, typeOf, symHref, SYM_TYPES, TYPE_LABEL } from '@/features/plan/sondIcon'
+import { iconOf, typeOf, symHref, defaultIcon, iconNameOf, iconLabel, iconNames, SYM_TYPES, typeLabel, TYPE_LABEL } from '@/features/plan/sondIcon'
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
@@ -37,7 +37,7 @@ const MINK = 0.01 // dézoom maximal : de quoi replacer le projet dans son conte
 
 export function PlanPage() {
   const { project, list, active } = useVisible()
-  const { planLabels, planBg, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planBg: s.planBg, set: s.set, setPage: s.setPage })))
+  const { planLabels, planBg, symMap: _symMap, symCustom: _symCustom, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planBg: s.planBg, symMap: s.symMap, symCustom: s.symCustom, set: s.set, setPage: s.setPage })))
   const bg = { ...PLAN_BG, ...planBg }
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
@@ -185,12 +185,13 @@ export function PlanPage() {
             <Card><CardContent className="p-4">
               <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{active.name}</div><div className="text-xs text-muted-foreground">{active.grp ?? 'sans groupe'}</div></div>
                 <Button size="sm" variant="outline" onClick={() => setPage('sondages')}>Ouvrir</Button></div>
-              <div className="mt-3 flex items-center gap-2 text-sm"><span className="text-muted-foreground">Symbole</span>
+              <div className="mt-3 space-y-1 text-sm"><span className="text-muted-foreground">Symbole sur le plan</span>
                 <Select value={active.sym ?? 'auto'} onValueChange={(v) => actions.updateSondage(active.id, { sym: v === 'auto' ? undefined : v })}>
-                  <SelectTrigger className="ml-auto h-8 w-56" aria-label="Symbole du sondage"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-8 w-full" aria-label="Symbole du sondage"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">Automatique (d’après le nom{typeOf(active) ? ` : ${typeOf(active)}` : ''})</SelectItem>
-                    {SYM_TYPES.map((t) => <SelectItem key={t} value={t}><span className="flex items-center gap-2"><img src={symHref(t)} alt="" className="h-4 w-5 object-contain" />{t} · {TYPE_LABEL[t]}</span></SelectItem>)}
+                    <SelectGroup><SelectLabel>Par type d’essai</SelectLabel>{SYM_TYPES.map((t) => <SelectItem key={t} value={t}><span className="flex items-center gap-2"><img src={symHref(iconNameOf(t))} alt="" className="h-4 w-5 object-contain" />{t} · {TYPE_LABEL[t]}</span></SelectItem>)}</SelectGroup>
+                    <SelectGroup><SelectLabel>Icône libre</SelectLabel>{iconNames().map((n) => <SelectItem key={n} value={'ico:' + n}><span className="flex items-center gap-2"><img src={symHref(n)} alt="" className="h-4 w-5 object-contain" />{iconLabel(n)}</span></SelectItem>)}</SelectGroup>
                     <SelectItem value="none">Pastille simple (sans icône)</SelectItem>
                   </SelectContent>
                 </Select></div>
@@ -204,15 +205,49 @@ export function PlanPage() {
               <div className="mt-3 flex justify-center rounded-lg bg-muted/30 py-2"><MiniLog sd={active} layers={project.layers} height={220} /></div>
             </CardContent></Card>
           ) : null}
-          {groups.length > 0 && (
-            <Card><CardContent className="space-y-1.5 p-4"><div className="text-xs font-medium text-muted-foreground">Groupes</div>
+          {(
+            <Card><CardContent className="space-y-1.5 p-4">{groups.length > 0 && <div className="text-xs font-medium text-muted-foreground">Groupes</div>}
               {groups.map((g) => <div key={g} className="flex items-center gap-2 text-sm"><span className="h-2.5 w-2.5 rounded-full" style={{ background: groupColor(project, g) }} />{g}<span className="ml-auto text-xs text-muted-foreground">{project.sondages.filter((s) => s.grp === g).length}</span></div>)}
-              {types.length > 0 && <div className="mt-1 space-y-1 border-t pt-2"><div className="text-xs font-medium text-muted-foreground">Types</div>{types.map(({ t, href, n }) => <div key={t} className="flex items-center gap-2 text-sm"><img src={href} alt="" className="h-5 w-5 object-contain" />{TYPE_LABEL[t]}<span className="ml-auto text-xs text-muted-foreground">{n}</span></div>)}</div>}
+              {types.length > 0 && <div className="mt-1 space-y-1 border-t pt-2"><div className="text-xs font-medium text-muted-foreground">Types (icône modifiable)</div>{types.map(({ t, n }) => <div key={t} className="flex items-center gap-2 text-sm">
+                {t.startsWith('ico:') ? <img src={symHref(t.slice(4))} alt="" className="h-5 w-6 object-contain" /> : (
+                  <Select value={iconNameOf(t)} onValueChange={(v) => { const m = { ...useUI.getState().symMap }; if (v === defaultIcon(t)) delete m[t]; else m[t] = v; set({ symMap: m }) }}>
+                    <SelectTrigger className="h-7 w-16 shrink-0 px-1.5" aria-label={`Icône des essais ${t}`} title="Changer l’icône de tous les essais de ce type"><SelectValue><img src={symHref(iconNameOf(t))} alt="" className="h-4 w-5 object-contain" /></SelectValue></SelectTrigger>
+                    <SelectContent>{iconNames().map((nm) => <SelectItem key={nm} value={nm}><span className="flex items-center gap-2"><img src={symHref(nm)} alt="" className="h-4 w-5 object-contain" />{iconLabel(nm)}{nm === defaultIcon(t) ? ' (d’origine)' : ''}</span></SelectItem>)}</SelectContent>
+                  </Select>)}
+                <span className="min-w-0 flex-1 truncate">{typeLabel(t)}</span><span className="ml-auto text-xs text-muted-foreground">{n}</span></div>)}</div>}
+              <Stamps />
               <div className="pt-1 text-[11px] text-muted-foreground">○ pointillé = position automatique</div></CardContent></Card>
           )}
         </div>}
       </div>
       <PlanPrintDialog open={printOpen} onOpenChange={setPrintOpen} project={project} list={list} pos={(s) => posOf(project, s)} />
+    </div>
+  )
+}
+
+/** Tampons importables : images (PNG, JPG, SVG) réduites à 96 px, conservées dans les préférences et utilisables comme icône de sondage */
+function Stamps() {
+  const list = useUI((s) => s.symCustom), set = useUI((s) => s.set), file = React.useRef<HTMLInputElement>(null)
+  const add = async (f: File) => {
+    try {
+      const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode()
+      const k = Math.min(1, 96 / Math.max(im.naturalWidth || 96, im.naturalHeight || 96)), w = Math.max(1, Math.round((im.naturalWidth || 96) * k)), h = Math.max(1, Math.round((im.naturalHeight || 96) * k))
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d')!.drawImage(im, 0, 0, w, h); URL.revokeObjectURL(url)
+      set({ symCustom: [...list, { id: Math.random().toString(36).slice(2, 8), name: f.name.replace(/\.[^.]+$/, '').slice(0, 24) || 'Tampon', src: cv.toDataURL('image/png') }] })
+      toast.success('Tampon ajouté', { description: 'Choisissez-le dans « Symbole sur le plan » ou dans la liste des types.' })
+    } catch { toast.error('Image illisible', { description: 'Utilisez un PNG, un JPG ou un SVG.' }) }
+  }
+  return (
+    <div className="mt-1 space-y-1.5 border-t pt-2">
+      <div className="flex items-center justify-between"><div className="text-xs font-medium text-muted-foreground">Tampons importés</div>
+        <Button size="xs" variant="outline" onClick={() => file.current?.click()}><Upload /> Importer</Button></div>
+      <input ref={file} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void add(f) }} />
+      {list.length === 0 ? <p className="text-[11px] text-muted-foreground">Importez vos propres symboles (PNG, JPG, SVG).</p> :
+        <div className="flex flex-wrap gap-1.5">{list.map((c) => (
+          <div key={c.id} className="group relative grid h-9 w-9 place-items-center rounded-md border bg-white" title={c.name}>
+            <img src={c.src} alt={c.name} className="h-7 w-7 object-contain" />
+            <button type="button" aria-label={`Supprimer le tampon ${c.name}`} className="absolute -right-1.5 -top-1.5 hidden h-4 w-4 place-items-center rounded-full bg-destructive text-[10px] leading-none text-destructive-foreground group-hover:grid" onClick={() => set({ symCustom: list.filter((x) => x.id !== c.id) })}>×</button>
+          </div>))}</div>}
     </div>
   )
 }

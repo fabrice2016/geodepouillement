@@ -64,6 +64,8 @@ interface Prefs {
   printValues: boolean
   printHdr: Record<string, Record<string, string>>
   rawMode: 'native' | 'advanced'
+  symCustom: { id: string; name: string; src: string }[] // plan : tampons (images) importés par l'utilisateur, utilisables comme icônes de sondage
+  symMap: Record<string, string> // plan : icône choisie pour chaque type de sondage (type → nom d'icône) ; vide = icône d'origine
   pressioSnap: boolean // pressiomètre : repères p1 / p2 / pf aimantés aux paliers, pour tous les essais
   labHideCols: string[]; labOffTests: string[] // synthèse labo : colonnes masquées, essais exclus
   mgHideCols: string[]; mgOffTests: string[] // modèle géotechnique
@@ -74,7 +76,7 @@ interface Prefs {
 }
 const defaults: Prefs = {
   labHideCols: [], labOffTests: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }
