@@ -123,14 +123,23 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
     K = vc ? { cls: 'VC', sub: pv[1] + pv[2], by: 'PV', other: `Dmax > 63 mm : classe ${pv[1]}${pv[2] ? ` (fraction 0/63 mm : ${pv[2]})` : ''} lue sur le PV` } : { cls: pv[1], by: 'PV' }
     etat = pv[3] && pv[3] !== 'ins' ? pv[3] : (vc ? null : etat)
   }
-  const use = K.cls && ok(p63) ? gtrUse(K.cls, p63 as number, vbs) : null
+  // classe VC : les règles d'emploi sont celles de la fraction 0/63 mm (G1, S2, F3…), avec élimination ou fragmentation des gros éléments
+  const base = K.cls === 'VC' ? (/[FISG]\d/.exec(K.sub ?? '')?.[0] ?? null) : K.cls
+  const use = base && ok(p63) ? gtrUse(base, p63 as number, vbs) : null
+  if (use && K.cls === 'VC') { use.cdf = [use.cdf[0], use.cdf[1] + ' ; éliminer ou fragmenter les éléments > 63 mm gênant le réglage'] as typeof use.cdf }
   const sd = project.sondages.find((s) => s.id === e.sd)
   const st = sd?.strata.find((s) => e.z >= s.top && e.z < s.base)
   const lay = st ? project.layers.find((l) => l.id === st.layerId) : null
   return {
     p63: p63 as number | null, p2m, dmax, cu, ip: A ? A.ip : null, ipZ: A ? A.z : null, vbs, K, use, ic, wZ: Wn ? Wn.z : null, etat,
-    meteo: K.cls && ok(p63) && use ? gtrMeteo(K.cls, p63 as number, vbs) : null,
-    plat: K.cls && use ? gtrPlat(K.cls, etat, insens(p63 as number, vbs)) : null,
+    meteo: base && ok(p63) && use ? gtrMeteo(base, p63 as number, vbs) : null,
+    plat: base && use ? gtrPlat(base, etat, insens(p63 as number, vbs)) : null,
     layer: st ? { name: lay?.name ?? 'couche', top: st.top, base: st.base } : null,
   }
+}
+
+/** Classe et état hydrique lus sur un PV (« G1 », « F2 th », « VC2G1 ins ») : options de la chaussée (VC → classe de la fraction 0/63 mm) */
+export function pvOpt(clsPv: string | null | undefined): { cls?: string; etat?: string } {
+  const m = clsPv ? /^(VC[12])?(F4\+|[FISG]\d)\S*(?:\s+(th|h|m|s|ts|ins))?$/.exec(clsPv.trim()) : null
+  return m ? { cls: m[2], ...(m[3] && m[3] !== 'ins' ? { etat: m[3] } : {}) } : {}
 }

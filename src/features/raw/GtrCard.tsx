@@ -26,7 +26,7 @@ export function GtrCard({ id }: { id: string }) {
       <CardHeader className="pb-2"><CardTitle className="text-sm">Classification GTR 2024 <span className="font-normal text-muted-foreground">· fascicule 2, annexe 1</span></CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-20 min-w-24 items-center justify-center rounded-xl border-2 border-primary/50 bg-primary/10 px-4 text-3xl font-bold">{K.cls ?? '?'}{K.sub ? ` · ${K.sub}` : ''}</div>
+          <div className="flex h-20 min-w-24 items-center justify-center rounded-xl border-2 border-primary/50 bg-primary/10 px-4 text-3xl font-bold">{K.cls === 'VC' && K.sub?.startsWith('VC') ? K.sub : <>{K.cls ?? '?'}{K.sub ? ` · ${K.sub}` : ''}</>}</div>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="font-medium">{GTR_NOM[K.cls ?? ''] ?? K.other ?? 'Classe à préciser'}</div>
             {e && typeof e.par.clsPv === 'string' && e.par.clsPv && <p className="text-xs text-muted-foreground">Classe indiquée sur le PV du laboratoire : <b className="text-foreground">{e.par.clsPv}</b></p>}

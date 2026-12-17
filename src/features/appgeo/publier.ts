@@ -23,7 +23,7 @@ const caract = (s: { mean: number; std: number | null } | null) => (s ? (s.std !
 
 export function synthese(p: Project) {
   const list = visibleSondages(p, '')
-  const interp = new Map(globalSummary(p, list).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups)]))
+  const interp = new Map(globalSummary(p, list).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups, g.clsPv)]))
   const guide = gdSynthese(p, list)
   const agSol = agressByLayer(p, list, 'sol'), agEau = agressByLayer(p, list, 'eau')
   const modele = modelRows(p, list).map((m) => {

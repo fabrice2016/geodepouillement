@@ -9,7 +9,7 @@ import { labInterp } from '@/core/labInterp'
 import { AR_TXT, CLASSES, chaussee, corps, PF_TXT, STRUCT_TXT, TRAFICS, TRAFIC_TXT, VOIES, type MatCdf } from '@/core/chaussee'
 import type { Layer, Voie } from '@/core/chausseeCatalogue'
 import { CoupeChaussee, MiniCoupe } from '@/features/chaussee/Coupe'
-import { ETAT, GTR_NOM } from '@/features/raw/gtr'
+import { ETAT, GTR_NOM, pvOpt } from '@/features/raw/gtr'
 import type { Project, Sondage } from '@/core/types'
 import { cn } from '@/lib/utils'
 import { useUI } from '@/store/ui'
@@ -28,7 +28,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   const data = React.useMemo(() => {
     const order = project.layers.map((l) => l.name.trim().toLowerCase())
     return globalSummary(project, list)
-      .map((g) => ({ name: g.name, color: g.color, groups: g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && t.key !== 'agsol' && t.key !== 'ageau' && !off.includes(t.key)), interp: labInterp(g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && !off.includes(t.key))) }))
+      .map((g) => ({ name: g.name, color: g.color, groups: g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && t.key !== 'agsol' && t.key !== 'ageau' && !off.includes(t.key)), interp: labInterp(g.groups.filter((t) => TEST[t.key]?.tab === 'labo' && !off.includes(t.key)), g.clsPv) }))
       .filter((g) => g.groups.length)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, off])
@@ -46,7 +46,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   const voie = ch.voie as Voie, trs = TRAFICS[voie] ?? [], trafic = trs.includes(ch.trafic) ? ch.trafic : trs[0]
   const chs = React.useMemo(() => {
     const order = project.layers.map((l) => l.name.trim().toLowerCase())
-    return globalSummary(project, list).map((g) => ({ name: g.name, color: g.color, c: chaussee(g.groups, { ...ch.over[g.name], mat: ch.mat as MatCdf }) })).filter((g) => g.c)
+    return globalSummary(project, list).map((g) => ({ name: g.name, color: g.color, c: chaussee(g.groups, { ...pvOpt(g.clsPv), ...ch.over[g.name], mat: ch.mat as MatCdf }) })).filter((g) => g.c)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, ch])
   const copyCh = async () => {

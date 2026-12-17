@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gtrClass, gtrEtat, gtrMeteo, gtrUse } from './gtr'
+import { gtrClass, gtrEtat, gtrMeteo, gtrUse, pvOpt } from './gtr'
 
 // Seuils de l'annexe 1 du guide GTR (fascicule 2) : pages 12 à 18
 describe('gtrClass — sols fins (> 35 % < 63 µm)', () => {
@@ -57,5 +57,12 @@ describe('gtrEtat — Ic', () => {
     expect(gtrEtat('F3', 1.25)).toBe('s'); expect(gtrEtat('F3', 1.26)).toBe('ts')
     expect(gtrEtat('F4', 0.8)).toBe('th'); expect(gtrEtat('F4', 1.2)).toBe('s')
     expect(gtrEtat('I2', 1.15)).toBe('m'); expect(gtrEtat('I2', 1.25)).toBe('s')
+  })
+})
+
+describe('pvOpt — classe lue sur le PV', () => {
+  it('VC2G1 ins → G1 sans état ; F2 th → F2 très humide ; S11 → S1 ; vide → rien', () => {
+    expect(pvOpt('VC2G1 ins')).toEqual({ cls: 'G1' }); expect(pvOpt('F2 th')).toEqual({ cls: 'F2', etat: 'th' })
+    expect(pvOpt('S11')).toEqual({ cls: 'S1' }); expect(pvOpt(null)).toEqual({})
   })
 })
