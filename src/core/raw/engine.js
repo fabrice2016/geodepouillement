@@ -2103,7 +2103,7 @@ function coupeSvg(sd, opt){
   const zS = Math.max(0, ...(sd.strata || []).map(q => q.base));   // base de la dernière strate
   let zEnd = zS; trk.forEach(t => { t.pts.forEach(d => { zEnd = Math.max(zEnd, d.z); }); t.series.forEach(q => q.data.forEach(d => { zEnd = Math.max(zEnd, d.z); })); });
   let zmax = coupeZmax(sd, trk, opt); const zlo = ok(opt.zmin) ? opt.zmin : 0; if (ok(opt.zmax) && opt.zmax > zlo) zmax = opt.zmax; if (zmax <= zlo) zmax = zlo + 1;
-  const LG = G.legend ? cpLegend(trk, PW, M) : null, HB = 40, HH = cpHdrH(G, LG), TH = G.th, FT = (G.legend && !G.hdr) || G.foot ? 9 : 4, bodyH = PH - 2 * M - HH - TH - FT, pd = Math.max(1, Math.floor(bodyH / mm)), pages = Math.ceil((zmax - zlo) / pd);
+  const LG = G.legend ? cpLegend(trk, PW, M) : null, HB = 40, HH = cpHdrH(G, LG), TH = G.th, FT = (G.legend && !G.hdr) || G.foot ? 9 : 4, bodyH = PH - 2 * M - HH - TH - FT, pd = (zmax - zlo) <= bodyH / mm + 1e-9 ? (zmax - zlo) : bodyH / mm >= 1 ? Math.floor(bodyH / mm) : Math.max(0.1, Math.floor(bodyH / mm * 10) / 10), pages = Math.ceil((zmax - zlo) / pd);   // une coupe qui tient dans la hauteur de page n'est pas découpée, même si sa profondeur n'est pas un nombre entier de mètres
   const hasZt = ok(sd.zt) && !off.co, lay = id => (P.layers || []).find(l => l.id === id);
   /* colonnes : axe, cote, lithologie, eau, puis pistes avec un axe de profondeur à chaque changement de groupe */
   const wAx = G.wAx, wCo = hasZt ? G.wCo : 0, wEau = ok(sd.nappe) && !off.ea ? G.wEau : 0;

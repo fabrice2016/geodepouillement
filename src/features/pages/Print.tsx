@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -29,7 +30,7 @@ export function PrintPage() {
   const ui = useUI()
   const C: CoupeCfg = { ...CP_INIT, ...ui.cp }
   // un réglage manuel d'échelle, de profondeur ou de format annule l'ajustement par coupe
-  const setC = (patch: Partial<CoupeCfg>) => ui.set({ cp: { ...C, ...patch, ...(('scale' in patch || 'zmin' in patch || 'zmax' in patch || 'orient' in patch) && !('scales' in patch) ? { scales: undefined } : {}) } })
+  const setC = (patch: Partial<CoupeCfg>) => ui.set({ cp: { ...C, ...('scale' in patch && !('fitAuto' in patch) ? { fitAuto: false } : {}), ...patch, ...(('scale' in patch || 'zmin' in patch || 'zmax' in patch || 'orient' in patch) && !('scales' in patch) ? { scales: undefined } : {}) } })
   const sds = project.sondages
   const logo = ui.printLogo
   const wrapRef = React.useRef<HTMLDivElement>(null)
@@ -65,6 +66,11 @@ export function PrintPage() {
   const inter = usePrintInteract((id) => { setC({ edit: id, hide: false, open: { ...C.open, trk: true } }); setTimeout(() => document.getElementById('cp-track-edit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) },
     (ck, tid, w) => { if (ck === 'trk') { if (tid) setC({ tk: { ...C.tk, [tid]: { ...(C.tk[tid] ?? {}), w } } }) } else setC({ g: { ...C.g, [ck]: w } }); toast.success(`Largeur de colonne : ${w} mm`) })
   const [fitting, setFitting] = React.useState(false)
+  const fitRef = React.useRef<(silent?: boolean) => Promise<void>>()
+  // une page par coupe : l'échelle de chaque coupe est recalculée dès que le contenu ou la mise en page change (sauf échelle saisie à la main)
+  const fitOn = C.fitAuto !== false
+  const fitKey = JSON.stringify({ ...buildCfg, scale: 0, scales: 0, fitAuto: 0 })
+  React.useEffect(() => { if (!fitOn || !act) return; const t = setTimeout(() => void fitRef.current?.(true), 350); return () => clearTimeout(t) }, [fitOn, fitKey, projB]) // eslint-disable-line react-hooks/exhaustive-deps
   const [q, setQ] = React.useState('') // avant tout retour anticipé (règle des hooks)
   if (!sds.length || !act) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Layers />} title="Aucune coupe à imprimer" description="Créez des sondages avec des strates, ou chargez la démonstration." /></div>
 
@@ -76,13 +82,13 @@ export function PrintPage() {
   const setG = (k: string, v: unknown) => setC({ g: { ...C.g, [k]: v } })
   const setTk = (id: string, k: string, v: unknown) => setC({ tk: { ...C.tk, [id]: { ...(C.tk[id] ?? {}), [k]: v } } })
   const move = (id: string, d: number) => { const ids = tracks.map((t) => t.id); const i = ids.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setC({ order: ids }) }
-  const fit = async () => {
+  const fit = async (silent = false) => {
     if (fitting) return
     setFitting(true)
     const tick = () => new Promise<void>((r) => setTimeout(r, 0))
     await tick()
     // le nombre de pages décroît quand l'échelle augmente : recherche dichotomique (5 constructions au lieu de 21)
-    const sc = [10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 2000]
+    const sc = [...Array.from({ length: 20 }, (_, i) => i + 5), ...Array.from({ length: 16 }, (_, i) => 25 + i * 5), ...Array.from({ length: 10 }, (_, i) => 110 + i * 10), 225, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000] // 1/5 … 1/2000, pas de plus en plus large
     const base = JSON.parse(JSON.stringify(cfg))
     const scales: Record<string, number> = {}
     let fail = 0
@@ -96,11 +102,12 @@ export function PrintPage() {
       await tick()
     }
     setFitting(false)
-    if (!Object.keys(scales).length) { toast.error('Impossible de tenir sur une page'); return }
+    if (!Object.keys(scales).length) { if (!silent) toast.error('Impossible de tenir sur une page'); return }
     ui.set({ cp: { ...C, scales, scale: Math.max(...Object.values(scales)) } })
     const v = [...new Set(Object.values(scales))].sort((a, b) => a - b)
-    toast.success(`Une page par coupe : échelle 1/${v.join(', 1/')} selon la profondeur`, { description: fail ? `${fail} coupe(s) ne tiennent pas sur une page.` : undefined })
+    if (!silent || fail) toast[fail ? 'warning' : 'success'](silent ? `${fail} coupe(s) ne tiennent pas sur une page.` : `Une page par coupe : échelle 1/${v.join(', 1/')} selon la profondeur`, { description: !silent && fail ? `${fail} coupe(s) ne tiennent pas sur une page.` : undefined })
   }
+  fitRef.current = fit
   const exportSvg = () => {
     const nodes = Array.from(document.querySelectorAll('#print-area .cpage svg')) as SVGSVGElement[]
     if (!nodes.length) return
@@ -161,7 +168,7 @@ export function PrintPage() {
           <Button variant="ghost" size="xs" onClick={() => setC({ zoom: 1 })}>Largeur</Button>
           <Button variant="ghost" size="xs" onClick={zoomPage}>Page entière</Button>
         </div>
-        <Button size="sm" variant="outline" onClick={fit} disabled={fitting} title="Adapte l'échelle de profondeur pour que chaque coupe cochée tienne sur une page"><Maximize2 /> {fitting ? 'Calcul…' : 'Ajuster sur une page'}</Button>
+        <Button size="sm" variant="outline" onClick={() => void fit()} disabled={fitting} title="Adapte l'échelle de profondeur pour que chaque coupe cochée tienne sur une page"><Maximize2 /> {fitting ? 'Calcul…' : 'Ajuster sur une page'}</Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setC({ hide: !C.hide })}>{C.hide ? <PanelRightOpen /> : <PanelRightClose />}{C.hide ? 'Afficher' : 'Masquer'} le panneau</Button>
       </div>
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
@@ -188,6 +195,7 @@ export function PrintPage() {
             </>, true)}
 
             {section('scale', '2 · Échelle et page', <div className="grid gap-3">
+              <label className="flex items-center gap-2 text-sm"><Switch checked={fitOn} onCheckedChange={(v) => { setC({ fitAuto: v }); if (v) void fit(true) }} />Une page par coupe (échelle automatique)</label>
               <label className="grid gap-1 text-xs text-muted-foreground">Échelle verticale 1/<Input className="h-8" type="number" min={10} max={10000} list="cp-scales" value={C.scale} onChange={(e) => setC({ scale: +e.target.value || 100 })} /><datalist id="cp-scales">{[20, 25, 50, 75, 100, 150, 200, 250, 500, 1000].map((v) => <option key={v} value={v} />)}</datalist></label>
               <label className="grid gap-1 text-xs text-muted-foreground">Profondeur de début (m, vide = 0)<NumInput className="h-8 border-input text-left" value={C.zmin} placeholder="0" onCommit={(v) => setC({ zmin: v })} /></label>
               <label className="grid gap-1 text-xs text-muted-foreground">Profondeur de fin (m, vide = auto)<NumInput className="h-8 border-input text-left" value={C.zmax} placeholder="auto" onCommit={(v) => setC({ zmax: v })} /></label>
