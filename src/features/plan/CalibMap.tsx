@@ -13,7 +13,7 @@ import { Basemap, creditsOf, type Frame } from './Basemap'
 const W = 600, H = 460, MAXSC = 60
 
 /** Mini-carte (fond IGN / OSM, cadastre) pour relever les coordonnées d'un point de calage : le clic renvoie X, Y dans le repère du projet */
-export function CalibMap({ crs, marks, onPick }: { crs: string; marks: { x: number; y: number; label: string }[]; onPick: (x: number, y: number) => void }) {
+export function CalibMap({ crs, marks, onPick, home }: { crs: string; marks: { x: number; y: number; label: string }[]; onPick: (x: number, y: number) => void; home?: { x: number; y: number; sc?: number } | null }) {
   const pc = planCrs(crs)
   const [base, setBase] = React.useState('ign-ortho')
   const [cad, setCad] = React.useState(true)
@@ -21,6 +21,7 @@ export function CalibMap({ crs, marks, onPick }: { crs: string; marks: { x: numb
   const [view, setView] = React.useState(() => {
     const m = marks[0] && toPlanXY(crs, marks[0].x, marks[0].y)
     if (m) return { cx: m[0], cy: m[1], sc: 2 }
+    if (home) { const h = toPlanXY(crs, home.x, home.y); if (h) return { cx: h[0], cy: h[1], sc: home.sc ?? 2 } }
     const p = fromLonLat(pc, 2.3522, 48.8566)
     return { cx: p?.[0] ?? 0, cy: p?.[1] ?? 0, sc: 0.05 }
   })

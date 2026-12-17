@@ -12,7 +12,9 @@ import { Switch } from '@/components/ui/switch'
 import { Field, NumInput } from '@/components/common'
 import { pdfjs } from '@/lib/pdfText'
 import { crsLabel, isGeoref, toPlanXY } from '@/lib/geo'
-import { actions } from '@/store/project'
+import { actions, useProject } from '@/store/project'
+import { fromLonLat, fromPlanXY, planCrs } from '@/lib/geo'
+import { posOf } from '@/features/pages/Plan'
 import type { PlanBg } from '@/store/ui'
 import type { PlanImg, PlanImgPt } from '@/core/types'
 import { BASES, OVERLAYS } from './sources'
@@ -61,6 +63,13 @@ function Calib({ img, crs, onClose }: { img: Omit<PlanImg, 'a' | 'b'> & Partial<
   // écart de chaque point de calage par rapport à l'ajustement (m)
   const err = (p: Partial<PlanImgPt>) => { if (!M || !full(p)) return null; const w = toPlanXY(crs, p.x!, p.y!); if (!w) return null; const zr = p.px!, zi = -p.py!; return Math.hypot(M.mr * zr - M.mi * zi + M.tx - w[0], M.mr * zi + M.mi * zr + M.ty - w[1]) }
   const geo = isGeoref(crs)
+  const project = useProject((s) => s.project)
+  const home = (() => {
+    const g = project.adresseGeo, pc = planCrs(crs)
+    if (g) { const p = fromLonLat(pc, g.lon, g.lat); if (p) return { x: p[0], y: p[1], sc: 2 } }
+    const l = project.sondages.map((s) => ({ s, ...posOf(project, s) })).filter((p) => !p.auto)
+    return l.length ? { x: l.reduce((t, p) => t + p.x, 0) / l.length, y: l.reduce((t, p) => t + p.y, 0) / l.length, sc: 2 } : null
+  })()
   const marks = pts.map((p, i) => ({ p, i })).filter(({ p }) => Number.isFinite(p.x) && Number.isFinite(p.y)).map(({ p, i }) => ({ x: p.x as number, y: p.y as number, label: String(i + 1) }))
   const imgBox = (
     <div className="space-y-1">
@@ -77,7 +86,7 @@ function Calib({ img, crs, onClose }: { img: Omit<PlanImg, 'a' | 'b'> & Partial<
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={`max-h-[94vh] overflow-y-auto ${geo ? 'max-w-6xl' : 'max-w-3xl'}`}>
         <DialogHeader><DialogTitle>Caler le plan de masse</DialogTitle><DialogDescription>Choisissez le point actif, cliquez-le sur le plan, puis cliquez le même endroit sur la carte (angle de bâtiment, borne…) : les coordonnées se remplissent seules. Ajoutez autant de points que souhaité : le calage est ajusté par moindres carrés et l’écart de chaque point est affiché.</DialogDescription></DialogHeader>
-        {geo ? <div className="grid gap-3 lg:grid-cols-2">{imgBox}<div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">Carte : cliquez le point {next + 1}</div><CalibMap crs={crs} marks={marks} onPick={(x, y) => set(next, { x, y })} /></div></div> : imgBox}
+        {geo ? <div className="grid gap-3 lg:grid-cols-2">{imgBox}<div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">Carte : cliquez le point {next + 1}</div><CalibMap crs={crs} home={home && (crs === 'wgs84' ? (() => { const w = fromPlanXY(crs, home.x, home.y); return w ? { x: w[0], y: w[1], sc: home.sc } : null })() : home)} marks={marks} onPick={(x, y) => set(next, { x, y })} /></div></div> : imgBox}
         <p className="text-xs text-muted-foreground">Point actif : {next + 1} (un nouveau clic remplace sa position). Repère du projet : {crsLabel(crs)}.{!geo && ' Choisissez un repère géoréférencé (Lambert-93, CC, WGS84) pour pointer sur une carte.'}</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {pts.map((p, i) => { const e = err(p); return (

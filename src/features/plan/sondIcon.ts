@@ -8,7 +8,7 @@ const URL_OF = (n: string) => n.startsWith('cust-') ? useUI.getState().symCustom
 
 /** Type de sondage → icône (table ICO0 de GéoCampagne 5D) */
 const ICO0: Record<string, string> = {
-  SP: 'quart-vert', SC: 'rond-jaune', SD: 'rond-bleu', TA: 'rond-rouge', PEL: 'rond-rouge', PDE: 'quart-bleu', PM: 'noeud-rouge',
+  SP: 'quart-vert', SC: 'rond-jaune', SD: 'rond-bleu', TA: 'rond-rouge', PEL: 'triangle-orange', PDE: 'quart-bleu', PM: 'noeud-rouge',
   PZ: 'piezo', FM: 'noeud-vert', PL: 'quart-rouge', CPT: 'noeud-bleu', PAN: 'quart-bleu', RF: 'noeud-rouge',
 }
 const ALIAS: Record<string, string> = { RT: 'PEL', FP: 'PEL', TR: 'PEL', PM: 'PM', TAR: 'TA', PD: 'PDE', PZO: 'PZ' } // RT, FP, TR : pelle mécanique (rétro), fouille ou tranchée
