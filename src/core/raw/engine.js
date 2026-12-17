@@ -1363,7 +1363,7 @@ function gtrClass(p63, p2m, dmax, ip, vbs, cu){
   return { cls:(sand ? 'S' : 'G') + (cu >= 6 ? (p63 <= 5 ? 1 : 3) : (p63 <= 5 ? 2 : 4)) };
 }
 function gtrUse(K, p63, vbs){
-  const c = K.cls, ins = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 < 12 && vbs < 0.1));
+  const c = K.cls, ins = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 <= 10 && vbs < 0.1));
   if (c === 'F1' || c === 'F2') return { cdf:['cond', 'traitement obligatoire (liant hydraulique ± chaux)'], rem:['cond', 'selon l’état hydrique (th : inutilisable en l’état)'] };
   if (c === 'F3') return { cdf:['cond', 'traitement : chaux + liant, ou chaux seule (étude)'], rem:['cond', 'selon l’état hydrique (th : inutilisable en l’état)'] };
   if (c === 'F4') return { cdf:['no', 'sols normalement inutilisables'], rem:['cond', 'remblai de faible hauteur, traitement et étude spécifique'] };
@@ -1374,7 +1374,7 @@ function gtrUse(K, p63, vbs){
   return null;
 }
 function gtrMeteo(K, p63, vbs){
-  const c = K.cls, ins = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 < 12 && vbs < 0.1)), N = { v:'no', t:'NON', c:'' }, NA = { v:'na', t:'non précisé', c:'' };
+  const c = K.cls, ins = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 <= 10 && vbs < 0.1)), N = { v:'no', t:'NON', c:'' }, NA = { v:'na', t:'non précisé', c:'' };
   const Z = (v, t, c) => ({ v, t, c });
   if (c === 'F1' || c === 'F2') return { cells:[N, N, Z('cond', 'traitement liant ± chaux', '0122')], note:'' };
   if (c === 'F3') return { cells:[N, Z('cond', 'chaux + liant, ou chaux seule', '0132 / 0142'), Z('cond', 'chaux + liant, ou chaux seule', '0132 / 0142')], note:'F3 : évaporation importante = NON ; sol sec déconseillé (humidification difficile).' };
@@ -1411,19 +1411,25 @@ function gtrBlock(e, R, sd, G, y0){
   let at = null, wn = null; essaisOf(e.sd).forEach(x => { const dz = Math.abs(x.z - e.z); if (dz > 1.5) return; const o = compute(x).out;
     if (x.key === 'atterberg' && ok(o.IP) && (!at || dz < at.dz)) at = { ip:o.IP, wL:o.wL, dz, z:x.z };
     if (x.key === 'w' && ok(o.w) && (!wn || dz < wn.dz)) wn = { w:o.w, dz, z:x.z }; });
-  const vbs = ok(e.par.vbs) ? e.par.vbs : null, K = gtrClass(p63, p2m, dmax, at ? at.ip : null, vbs, cu), U = K.cls && gtrUse(K, p63, vbs);
-  const ic = at && wn && at.ip > 0 ? (at.wL - wn.w) / at.ip : null, et = gtrEtat(K.cls, ic);
+  if (ok(e.par.dmax) && e.par.dmax > (dmax || 0)) dmax = e.par.dmax; // Dmax mesuré, repris du PV
+  const vbs = ok(e.par.vbs) ? e.par.vbs : null; let K = gtrClass(p63, p2m, dmax, at ? at.ip : null, vbs, cu);
+  const ic = at && wn && at.ip > 0 ? (at.wL - wn.w) / at.ip : null; let et = gtrEtat(K.cls, ic);
+  // classe inscrite sur le PV du laboratoire (« G1 », « F2 th », « VC2G1 ins ») : lue d'abord, le calcul n'est qu'un repli
+  const pv = typeof e.par.clsPv === 'string' ? /^(VC[12]|F4\+|[FISG]\d)(\S*)(?:\s+(th|h|m|s|ts|ins))?$/.exec(e.par.clsPv.trim()) : null;
+  if (pv) { const vc = pv[1].indexOf('VC') === 0; K = vc ? { cls:'VC', sub:pv[1] + pv[2], other:'Dmax > 63 mm : classe ' + pv[1] + (pv[2] ? ' (fraction 0/63 mm : ' + pv[2] + ')' : '') + ' lue sur le PV' } : { cls:pv[1] }; et = pv[3] && pv[3] !== 'ins' ? pv[3] : (vc ? null : et); }
+  const KB = K.cls === 'VC' ? { cls:(/[FISG]\d/.exec(K.sub || '') || [null])[0] } : K; // classe VC : règles de la fraction 0/63 mm
+  const U = KB.cls && gtrUse(KB, p63, vbs);
   const st = sd && (sd.strata || []).find(s => e.z >= s.top && e.z < s.base), lay = st && (S.proj.layers || []).find(l => l.id === st.layerId);
   let g = ll(40, y0 - 14, 984, y0 - 14, { c:'var(--line)', w:1 }) + lt(40, y0 + 6, 'Classification GTR 2024 (fascicule 2, annexe 1)', { s:12.5, w:700, c:'var(--ink)' }) + lt(984, y0 + 6, 'classe de nature', { a:'end', s:10.5 });
-  g += lr(40, y0 + 20, 90, 70, { r:10, f:tint(col, 14), c:col, w:1.4 }) + lt(85, y0 + 62, K.cls || '?', { a:'middle', s:K.cls && K.cls.length > 3 ? 17 : 32, w:700, c:'var(--ink)' });
+  g += lr(40, y0 + 20, 90, 70, { r:10, f:tint(col, 14), c:col, w:1.4 }) + lt(85, y0 + 62, K.sub || K.cls || '?', { a:'middle', s:(K.sub || K.cls || '').length > 3 ? 17 : 32, w:700, c:'var(--ink)' });
   const inp = [`< 63 µm ${ok(p63) ? fx(p63, 0) + ' %' : '—'}`, `< 2 mm ${ok(p2m) ? fx(p2m, 0) + ' %' : '—'}`, `Dmax ${ok(dmax) ? fx(dmax, dmax < 10 ? 1 : 0) + ' mm' : '—'}`, `Cu ${ok(cu) ? fx(cu, 1) : '—'}`, `IP ${at ? fx(at.ip, 1) + ' (à ' + fx(at.z, 2) + ' m)' : '—'}`, `VBS ${ok(vbs) ? fx(vbs, 2) : '—'}`];
   g += lt(150, y0 + 34, esc(GTR_NOM[K.cls] || (K.other || 'Classe à préciser')), { s:12, w:700, c:'var(--ink)' }) + lt(150, y0 + 51, inp.join('  ·  '), { s:10.5 });
   if (K.miss) g += lt(150, y0 + 76, `À renseigner : ${K.miss.join(', ')}${/VBS/.test(K.miss[0]) ? ' (champ « VBS » dans les paramètres de l’essai)' : ''}`, { s:11.5, w:700, c:LV.warn });
   else if (U) {
-    g += lt(150, y0 + 68, et ? `État hydrique indicatif : ${et} (Ic = ${fx(ic, 2)}, w mesurée à ${fx(wn.z, 2)} m)` : GTR_IC[K.cls] ? 'État hydrique : ajouter un Atterberg et une teneur en eau proches (±1,5 m), ou IPI / w sur wOPN' : 'État hydrique : IPI ou w sur wOPN requis (Ic non défini pour cette classe)', { s:10.5, w:et ? 700 : 400, c:et ? 'var(--ink)' : 'var(--mut)' });
+    g += lt(150, y0 + 68, et ? `État hydrique indicatif : ${et} (Ic = ${fx(ic, 2)}, w mesurée à ${fx(wn.z, 2)} m)` : GTR_IC[KB.cls] ? 'État hydrique : ajouter un Atterberg et une teneur en eau proches (±1,5 m), ou IPI / w sur wOPN' : 'État hydrique : IPI ou w sur wOPN requis (Ic non défini pour cette classe)', { s:10.5, w:et ? 700 : 400, c:et ? 'var(--ink)' : 'var(--mut)' });
     const lv = { ok:['Possible', 'var(--ok)'], cond:['Sous conditions', 'var(--rv)'], no:['Déconseillé', 'var(--warn)'] };
     [['Remblai', U.rem, y0 + 89]].forEach(([n, v, y]) => { const L = lv[v[0]]; g += lt(150, y, n, { s:11.5, w:700, c:'var(--ink)' }) + lr(255, y - 12, 96, 16, { r:8, f:tint(L[1], 16), c:L[1], w:1 }) + lt(303, y, L[0], { a:'middle', s:10.5, w:700, c:'var(--ink)' }) + lt(361, y, esc(v[1]), { s:10.5 }); });
-    const M = gtrMeteo(K, p63, vbs);
+    const M = gtrMeteo(KB, p63, vbs);
     if (M) {
       g += lt(40, y0 + 128, 'Couche de forme selon la météo (annexe 3)', { s:12, w:700, c:'var(--ink)' }) + lt(984, y0 + 128, 'code GWTS', { a:'end', s:10 });
       [['Pluie forte', '++'], ['Pluie faible', '+'], ['Pas de pluie', '= ou −']].forEach((h, i) => { const x = 40 + i * 320, c = M.cells[i], L = c.v === 'ok' ? 'var(--ok)' : c.v === 'cond' ? 'var(--rv)' : c.v === 'no' ? 'var(--warn)' : 'var(--mut)';
@@ -1433,7 +1439,7 @@ function gtrBlock(e, R, sd, G, y0){
   }
   const th = st ? st.base - st.top : null;
   g += lt(40, y0 + 238, st ? `Couche de sol de l’essai : ${esc(lay ? lay.name : 'couche')} de ${fx(st.top, 2)} à ${fx(st.base, 2)} m, soit ${fx(th, 2)} m d’épaisseur` : 'Couches de sol du sondage non renseignées : épaisseur inconnue', { s:11, w:600, c:'var(--ink)' });
-  const insS = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 < 12 && vbs < 0.1)), PL = U ? gtrPlat(K, et, insS) : null, YP = y0 + 266;
+  const insS = ok(vbs) && ((p63 <= 5 && vbs < 0.2) || (p63 <= 10 && vbs < 0.1)), PL = U ? gtrPlat(KB, et, insS) : null, YP = y0 + 266;
   g += ll(40, YP - 14, 984, YP - 14, { c:'var(--line)', w:1 }) + lt(40, YP + 4, 'Plate-forme : PST, arase et épaisseur (fascicule 1, § 4.3)', { s:12.5, w:700, c:'var(--ink)' }) + lt(984, YP + 4, 'couche de forme non traitée, règles sécuritaires', { a:'end', s:10.5 });
   if (PL) {
     g += lt(40, YP + 22, esc(PL.why), { s:11, w:600, c:'var(--ink)' });
