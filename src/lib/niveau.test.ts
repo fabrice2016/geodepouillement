@@ -60,3 +60,17 @@ describe('coupes PDF : forage sur plusieurs pages', () => {
     expect(r[0]).toMatchObject({ sondage: 'SP5', x: 9157557.9, zt: 135.08 })
   })
 })
+
+describe('coupes PDF : autres gabarits Jean Lutz', () => {
+  const T = (s: string, x: number, y: number) => ({ s, x, y })
+  const head = [T('Forage :', 262, 745), T('SP6', 323, 745), T('X :', 303, 690), T('9157552.6', 322, 690), T('Y :', 303, 678), T('1593864.8', 322, 678), T('Z :', 304, 666), T('133.9', 322, 666), T('Cote (m)', 30, 618), T('Profondeur', 48, 614), T('Outil', 228, 625)]
+  const ticks = [0, 1, 2, 3, 4].map((d) => T(String(d), 50, 600 - d * 28.5))
+  it('base dont la cote est entière : seule la profondeur est en 2 décimales', () => {
+    const r = parseCoupePdfPages([[...head, ...ticks, T('133', 18, 582), T('1,00', 40, 582), T('1,00', 40, 582), T('3,50', 40, 511), T('Sable', 100, 591), T('Limon', 98, 540), T('1,4m', 195, 572), T('03/03/2026', 206, 518)]])
+    expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 1, 'Sable'], [1, 3.5, 'Limon']])
+  })
+  it('base écrite « 0,20 m » sans cote', () => {
+    const r = parseCoupePdfPages([[...head, ...ticks, T('0,20 m', 96, 591), T('1,30 m', 96, 543), T('Terre végétale', 104, 600), T('Sable limoneux', 102, 581), T('-1.10m/TN le 11/09/2025', 183, 543)]])
+    expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 0.2, 'Terre végétale'], [0.2, 1.3, 'Sable limoneux']])
+  })
+})

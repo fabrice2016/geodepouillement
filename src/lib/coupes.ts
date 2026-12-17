@@ -58,10 +58,18 @@ export function parseCoupePdfPages(pages: PdfTxt[][]): CoupeRow[] {
     for (const a of dec2) {
       const row = dec2.filter((b) => Math.abs(b.y - a.y) <= 2.6)
       const xs = [...new Set(row.map((r) => Math.round(r.x)))].sort((p, q) => p - q)
-      if (xs.length < 2) continue
-      const dep = row.find((r) => Math.round(r.x) === xs[1])!
+      // la profondeur est le nombre le plus à droite ; s'il est seul (cote entière non imprimée en 2 décimales), il doit être dans la colonne « Profondeur » (x ≥ 34)
+      if (xs.length < 2 && xs[0] < 34) continue
+      const dep = row.find((r) => Math.round(r.x) === xs[xs.length - 1])!
       const d = nm(dep.s)!
       if (!bases.some((b) => Math.abs(b.d - d) < 1e-6)) bases.push({ d, y: dep.y })
+    }
+    // autre gabarit : base écrite « 4,80 m » à gauche de la colonne lithologie (sans cote)
+    for (const it of items) {
+      const m = /^(\d+(?:[,.]\d+)?)\s*m$/.exec(it.s)
+      if (!m || it.x < 80 || it.x > 100) continue
+      const d = nm(m[1])!
+      if (!bases.some((b) => Math.abs(b.d - d) < 1e-6)) bases.push({ d, y: it.y })
     }
     // étalonnage y = a + b·profondeur : de préférence sur les graduations entières de l'axe « Profondeur » (propres à chaque page), sinon sur les bases
     const hy = Math.min(...['Profondeur', 'Cote (m)'].map((h) => at(new RegExp('^' + h.replace(/[()]/g, '\\$&')))?.y ?? 1e9))
@@ -82,7 +90,7 @@ export function parseCoupePdfPages(pages: PdfTxt[][]): CoupeRow[] {
     // colonne lithologie : sous l'en-tête, à gauche de la colonne « Outil »
     const xo = at(/^Outil$/)?.x ?? 356
     for (const it of items) {
-      if (it.x < 75 || it.x >= xo - 2 || it.y >= hy - 6 || it.y < yMin || /^[\d\s,.\-]+$/.test(it.s) || /mm$|^∅$|^Eau$/.test(it.s)) continue
+      if (it.x < 75 || it.x >= xo - 2 || it.y >= hy - 6 || it.y < yMin || /^[\d\s,.\-]+$/.test(it.s) || /mm$|^∅$|^Eau$|^\d+(?:[,.]\d+)?\s*m$|^\d{1,2}\/\d{1,2}\/\d{2,4}$|^EI\s*n°\s*\d+$|m\/TN\b|^\[\.+\/\.+\]$/i.test(it.s)) continue // hors lithologie : diamètre, niveau d'eau, date, n° d'échantillon
       f.labels.push({ d: (it.y - icpt) / slope, s: it.s, x: it.x })
     }
   }
