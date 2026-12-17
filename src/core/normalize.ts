@@ -94,6 +94,7 @@ export function normalizeProject(s: any): Project | null {
   if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y }, ...(Array.isArray(pi.pts) && pi.pts.length >= 2 && pi.pts.every(pt) ? { pts: pi.pts.map((q: any) => ({ px: +q.px, py: +q.py, x: +q.x, y: +q.y })) } : {}) }
   const rp = s.refPlan
   if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
+  if (typeof s.dossier === 'string' && s.dossier.trim()) proj.dossier = s.dossier.trim()
   if (typeof s.adresse === 'string' && s.adresse.trim()) {
     proj.adresse = s.adresse.trim()
     const g = s.adresseGeo
@@ -111,6 +112,7 @@ export function toLegacyJson(p: Project) {
     activeId: p.activeId, ngf: p.ngf, crs: p.crs, geo: p.geo, par: p.par, gprof: p.gprof, gniv: p.gniv, fv: 2,
     ...(p.planImg ? { planImg: p.planImg } : {}),
     ...(p.refPlan ? { refPlan: p.refPlan } : {}),
+    ...(p.dossier ? { dossier: p.dossier } : {}),
     ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }

@@ -417,6 +417,7 @@ export const actions = {
     if (g) useProject.getState().edit((d) => { r = placerAutour(d as Project, g.lon, g.lat) })
     return r
   },
+  setDossier(v: string) { useProject.getState().edit((d) => { if (v.trim()) d.dossier = v.trim(); else delete d.dossier }, { merge: 'dossier' }) },
   setName(name: string) { useProject.getState().edit((d) => { d.name = name }, { merge: 'name' }) },
   /** Change le repère ; `convert` recalcule les coordonnées des sondages (repères géoréférencés seulement) */
   setCrs(crs: string, convert: boolean) {

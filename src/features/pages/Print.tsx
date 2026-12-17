@@ -206,7 +206,6 @@ export function PrintPage() {
               {metaIn('diam', 'Diamètre de l’outil', { placeholder: '64 mm' })}
               {metaIn('debut', 'Date de début', { type: 'datetime-local', step: 1 })}
               {metaIn('fin', 'Date de fin', { type: 'datetime-local', step: 1 })}
-              {metaIn('obs', 'Observation')}
               <HeadApply act={act} />
               <div className="flex items-center gap-2">{logo ? <img src={logo} alt="Logo" className="h-9 max-w-[110px] rounded border bg-white object-contain p-0.5" /> : <span className="text-xs text-muted-foreground">Aucun logo</span>}
                 <label className="inline-flex"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => ui.set({ printLogo: String(fr.result) }); fr.readAsDataURL(f); e.target.value = '' }} /><span className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" /> Logo…</span></label>
@@ -287,7 +286,7 @@ export function PrintPage() {
 }
 export type { Sondage }
 
-const HEAD_KEYS: [string, string, boolean][] = [['machine', 'Machine', true], ['outilk', 'Type d’outil', true], ['outil', 'Outil (texte)', true], ['diam', 'Diamètre', true], ['debut', 'Date de début', false], ['fin', 'Date de fin', false], ['obs', 'Observation', false]]
+const HEAD_KEYS: [string, string, boolean][] = [['machine', 'Machine', true], ['outilk', 'Type d’outil', true], ['outil', 'Outil (texte)', true], ['diam', 'Diamètre', true], ['debut', 'Date de début', false], ['fin', 'Date de fin', false]]
 /** Recopie des renseignements d'en-tête du sondage affiché vers les autres (tous, ou ceux cochés dans la liste) */
 function HeadApply({ act }: { act: Sondage }) {
   const project = useProject((s) => s.project)

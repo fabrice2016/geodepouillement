@@ -2075,7 +2075,8 @@ function coupeZmax(sd, trk, opt){
   const st = sd.strata || []; let z = Math.max(0, ...st.map(s => s.base), ok(sd.nappe) ? sd.nappe : 0);
   trk.forEach(t => { t.pts.forEach(d => { z = Math.max(z, d.z); }); t.series.forEach(s => s.data.forEach(d => { z = Math.max(z, d.z); })); (t.ann || []).forEach(a => { z = Math.max(z, a.z); }); });
   /* sans piste de données (sondage à la tarière, à la pelle…) : l'axe s'arrête à la fin du sondage, sans mètre en trop */
-  return Math.max(1, Math.ceil(z + (trk.length ? 0.01 : -1e-9)));
+  if (!trk.length) return z > 0 ? Math.round(z * 100) / 100 : 1;   // l'axe s'arrête exactement à la base du sondage (ex. 1,05 m)
+  return Math.max(1, Math.ceil(z + 0.01));
 }
 const CP_DEF = { fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wNm:0, nmCol:true, wEau:8, step:0.5, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
 function cpLegend(trk, PW, M){
@@ -2131,7 +2132,7 @@ function coupeSvg(sd, opt){
     g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#257482" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#257482"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#eaf6f8">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fff">${e2(sd.name)}</tspan></text>`;
     const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
     if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.3}" width="${W * 0.22}" height="8.4" preserveAspectRatio="xMinYMid meet"/>`;
-    if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Dossier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'Observation') + val(lx0, M + b0 + 13.4, meta.obs || '', '', mx0 - lx0 - 3); }
+    if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Chantier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'N° de dossier') + val(lx0, M + b0 + 13.4, P.dossier || '', '', mx0 - lx0 - 3); }
     g += `<text x="${lx0}" y="${M + HB - 4.3}" font-size="2.1" fill="#555">${hasZt ? 'Tête ' + fx(sd.zt, 2) + ' m NGF' : ''}${hasZt && ok(sd.nappe) ? ' · ' : ''}${ok(sd.nappe) ? 'Eau ' + fx(sd.nappe, 2) + ' m' + (sd.nappeDate ? ' (mesure du ' + coupeDate(sd.nappeDate).slice(0, 10) + ')' : '') : ''}${hasZt || ok(sd.nappe) ? ' · ' : ''}1/${opt.scale} · ${opt.all ? 'tous statuts' : 'retenus'}</text>`;
     if (G.hForage) g += lbl(mx0, M + 12, 'Machine') + val(mx0, M + 16, meta.machine || '') + lbl(mx0, M + 21, 'Outil de forage') + val(mx0, M + 25, meta.outil || (sd.outil && FTOOLS[sd.outil.k] ? FTOOLS[sd.outil.k].l : '')) + lbl(mx0, M + 30, "Diamètre de l'outil") + val(mx0, M + 34, (v => /^\d+(?:[.,]\d+)?$/.test(v) ? v + ' mm' : v)(String(meta.diam || (sd.outil && sd.outil.d) || '').trim()));
     { const tk0 = toolOf(sd, meta); if (G.hForage && tk0) g += `<g transform="translate(${(rx0 - 14).toFixed(1)} ${M + 13}) scale(.45)" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${e2(FTOOLS[tk0].l)}</title>${FTOOLS[tk0].d}</g>`; }
@@ -2172,7 +2173,13 @@ function coupeSvg(sd, opt){
       if (wNm) { b += `<g data-nm="1"><rect x="${X.nm}" y="${ya}" width="${wNm}" height="${hgt}" fill="#fff" stroke="#000" stroke-width=".25"/>`; const L = coupeWrap(nm, Math.max(6, Math.floor((wNm - 2) / 1.35))).slice(0, Math.max(1, Math.floor((hgt - 1) / 3))); L.forEach((q, i) => { b += `<text x="${X.nm + wNm / 2}" y="${(ya + yb) / 2 + 1 - (L.length - 1) * 1.5 + i * 3}" font-size="2.6" text-anchor="middle">${e2(q)}</text>`; }); b += '</g>'; }
       else if (hgt >= 5 && G.litNames) b += `<text x="${X.li + wLi / 2}" y="${(ya + yb) / 2 + 1}" font-size="2.6" text-anchor="middle" stroke="#fff" stroke-width="${fig ? .7 : 0}" paint-order="stroke">${e2(nm)}</text>`;
       b += '</g>'; });
-    cols.forEach(c => { if (c.k !== 'ax' && c.k !== 'ax2' && c.k !== 'co') return; for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) b += `<text x="${c.x + c.w - 1.5}" y="${Y(z) + 1 + (z <= z0 + 1e-9 ? 1.6 : z >= z1 - 1e-9 ? -1.1 : 0)}" font-size="2.5" text-anchor="end"${c.k === 'co' ? ' fill="#555"' : ''}>${c.k === 'co' ? fx(sd.zt - z, 1) : f1(z)}</text>`; });
+    /* graduations de profondeur et de cote ; la base du sondage est repérée par sa valeur exacte (prof. et cote), en retirant la graduation qui la chevauche */
+    cols.forEach(c => { if (c.k !== 'ax' && c.k !== 'ax2' && c.k !== 'co') return;
+      const lab = (z, bold) => `<text x="${c.x + c.w - 1.5}" y="${Y(z) + 1 + (z <= z0 + 1e-9 ? 1.6 : z >= z1 - 1e-9 ? -1.1 : 0)}" font-size="2.5" text-anchor="end"${bold ? ' font-weight="700"' : ''}${c.k === 'co' ? ' fill="#555"' : ''}>${c.k === 'co' ? fx(sd.zt - z, bold ? 2 : 1) : (bold ? fx(z, 2) : f1(z))}</text>`;
+      const hasEnd = zEnd > z0 + 1e-9 && zEnd <= z1 + 1e-9 && Math.abs(zEnd - Math.round(zEnd / step) * step) > 1e-6;
+      for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) { if (hasEnd && Math.abs(z - zEnd) * mm < 3.4) continue; b += lab(z, false); }
+      if (hasEnd) b += lab(zEnd, true);
+    });
     cols.forEach(c => { if (c.k === 'ax' || c.k === 'ax2' || c.k === 'co') b += `<rect x="${c.x}" y="${top}" width="${c.w}" height="${bot - top}" fill="none" stroke="#000" stroke-width=".25"/>`; });
     /* pistes de données */
     /* fin du sondage dans la colonne lithologie : même repère que les pistes (trait + étiquette), bas grisé non décrit */
@@ -2238,7 +2245,7 @@ function coupeSvg(sd, opt){
       if (wEau && ok(sd.nappe) && sd.nappe >= z0 && sd.nappe <= z1) { const y = Y(sd.nappe); b += `<g class="cpdrag" data-dk="nap"><line class="hit" x1="${X.ea}" x2="${xr}" y1="${y}" y2="${y}"/><title>Glisser pour déplacer le niveau d'eau (${fx(sd.nappe, 2)} m)</title></g>`; }
     }
     g += `<g clip-path="url(#cp${pre}${k})">${b}</g>`;
-    if (noT) { const zf = st.length ? Math.max(...st.map(s => s.base)) : zmax; if (zf > z0 && zf <= z1 + 1e-9) g += `<text x="${M + 2}" y="${Y(zf) + 4}" font-size="2.4" font-weight="700">Fin du sondage à ${fx(zf, Number.isInteger(zf) ? 0 : 2)} m</text>`; }
+    if (noT) { const zf = st.length ? Math.max(...st.map(s => s.base)) : zmax; if (zf > z0 && zf <= z1 + 1e-9) g += `<text x="${M + 2}" y="${Y(zf) + 4}" font-size="2.4" font-weight="700" transform="translate(${(cols.filter(c => c.k === 'ax' || c.k === 'ax2' || c.k === 'co').reduce((a, c) => a + c.w, 0)).toFixed(1)} 0)">Fin du sondage à ${fx(zf, Number.isInteger(zf) ? 0 : 2)} m</text>`; }
     else if (z1 >= zEnd - 1e-9) g += `<text x="${M + 2}" y="${bot + 4.5}" font-size="2.4" font-weight="700">Fin du sondage à ${fx(zEnd, Number.isInteger(zEnd) ? 0 : 2)} m</text>`;
     /* pied : légende + pagination */
     const ly = PH - M - 1;

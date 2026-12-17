@@ -110,7 +110,7 @@ function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: num
   const t = (v: string, n = 70) => (v.length > n ? v.slice(0, n - 1) + '…' : v)
   const crs = project.crs === 'local' ? 'Repère local' : crsLabel(planCrs(project.crs)).replace(/\s*\(.*\)/, '')
   const half = xs + lw * 0.5
-  const info: [string, string][] = [['N° DE DOSSIER', cfg.dossier || '—'], ['COORDONNÉES', crs], ['ÉCHELLE', scaleTxt], ['FORMAT', `${cfg.fmt} · ${cfg.ori === 'l' ? 'paysage' : 'portrait'}`]]
+  const info: [string, string][] = [['N° DE DOSSIER', cfg.dossier || project.dossier || '—'], ['COORDONNÉES', crs], ['ÉCHELLE', scaleTxt], ['FORMAT', `${cfg.fmt} · ${cfg.ori === 'l' ? 'paysage' : 'portrait'}`]]
   const lab = { fontSize: 2.8 * k, fill: '#334155', fontWeight: 700, letterSpacing: 0.1 * k } as const
   return (
     <g fontFamily={FONT}>
@@ -333,7 +333,7 @@ export function PlanPrintDialog({ open, onOpenChange, project, list, pos }: { op
                 {txt('title', 'Libellé du plan d’implantation')}
                 <div className="grid grid-cols-2 gap-2">{txt('ind', 'Indice')}{txt('date', 'Date', today())}</div>
                 <div className="grid grid-cols-3 gap-2">{txt('dessin', 'Dessin')}{txt('chef', 'Chargé d’affaire')}{txt('appr', 'Approuvé')}</div>
-                {txt('chantier', 'Chantier', project.name)}{txt('adresse', 'Adresse', project.adresse || project.adresseGeo?.label)}{txt('dossier', 'N° de dossier')}
+                {txt('chantier', 'Chantier', project.name)}{txt('adresse', 'Adresse', project.adresse || project.adresseGeo?.label)}{txt('dossier', 'N° de dossier', project.dossier)}
                 {!logo && txt('org', 'Société (texte si pas de logo)')}
                 <div className="flex items-center gap-2">
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-accent"><ImagePlus className="h-3.5 w-3.5" />{logo ? 'Changer le logo' : 'Ajouter un logo'}

@@ -58,6 +58,8 @@ export interface Project {
   name: string
   /** Adresse ou lieu du site (rapport des risques naturels, fond de plan) */
   adresse?: string
+  /** N° de dossier (affaire) : repris dans l'en-tête des coupes imprimables et le cartouche du plan */
+  dossier?: string
   /** Position géocodée de l'adresse (WGS84), Géoplateforme IGN */
   adresseGeo?: { label: string; context: string; lon: number; lat: number; insee: string; commune: string }
   profiles: Profile[]
