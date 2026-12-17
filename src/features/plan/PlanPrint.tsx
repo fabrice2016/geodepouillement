@@ -125,12 +125,12 @@ function Cartouche({ W, H, M, k, cfg, project, title, scaleTxt, logo }: { W: num
       <text x={xs + 2 * k} y={yr3 + 4 * k} {...lab}>CHANTIER</text>
       <text x={xs + 2 * k} y={yr3 + 9 * k} fontSize={4.2 * k} fontWeight={700} fill="#0f172a">{t(cfg.chantier || project.name, 52)}</text>
       <text x={xs + 2 * k} y={yr3 + 14 * k} {...lab}>ADRESSE</text>
-      <text x={xs + 2 * k} y={yr3 + 18.4 * k} fontSize={3.7 * k} fill="#0f172a">{t(cfg.adresse || project.adresse || project.adresseGeo?.label || '—', 70)}</text>
+      <text x={xs + 2 * k} y={yr3 + 18.4 * k} fontSize={3.6 * k} fontWeight={700} fill="#0f172a">{t(cfg.adresse || project.adresse || project.adresseGeo?.label || '—', 70)}</text>
       <line x1={half} x2={half} y1={yr3 + 2 * k} y2={y0 + CH - 2 * k} {...ln} />
       {info.map(([l, v], i) => {
         const col = i % 2, row = Math.floor(i / 2)
         const bx = half + 3 * k + col * lw * 0.25, by = yr3 + 4 * k + row * (r3 - 2) / 2
-        return <g key={l}><text x={bx} y={by} {...lab}>{l}</text><text x={bx} y={by + 4.4 * k} fontSize={3.6 * k} fontWeight={700} fill="#0f172a">{t(v, col ? 18 : 26)}</text></g>
+        return <g key={l}><text x={bx} y={by} {...lab}>{l}</text><text x={bx} y={by + 4.4 * k} fontSize={Math.min(3.6 * k, (lw * 0.25 - 4 * k) / (Math.max(1, v.length) * 0.58))} fontWeight={700} fill="#0f172a">{v}</text></g>
       })}
       <rect x={xs + lw} y={y0} width={LW} height={CH} fill="#fff" />
       {logo ? <image href={logo} x={xs + lw + 3 * k} y={y0 + 3 * k} width={LW - 6 * k} height={CH - 6 * k} preserveAspectRatio="xMidYMid meet" />
