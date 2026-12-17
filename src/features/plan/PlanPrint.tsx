@@ -59,8 +59,8 @@ function MapArea({ x, y, w, h, cx, cy, den, bg, planImg, project, pc, grid, k, c
       <clipPath id={'mc' + id}><rect width={w} height={h} /></clipPath>
       <rect width={w} height={h} fill="#fff" />
       <g clipPath={`url(#mc${id})`}>
-        {geoBg && <Basemap bg={bg} f={frame} />}
         {planImg && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(a, b) => toPlanXY(project.crs, a, b)} f={frame} />}
+        {geoBg && <Basemap bg={bg} f={frame} />}
         {grid && <g fontFamily={FONT} fontSize={3.0 * k} fill="#111">
           {gx.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={0} y2={h} stroke="#000" strokeOpacity={0.3} strokeWidth={0.3 * k} strokeDasharray={`${2 * k} ${1.5 * k}`} /><text x={X(v) + 1} y={h - 1.5 * k} {...halo}>{`X=${fr(Math.round(v))}`}</text></g>)}
           {gy.map((v) => <g key={'y' + v}><line y1={Y(v)} y2={Y(v)} x1={0} x2={w} stroke="#000" strokeOpacity={0.3} strokeWidth={0.3 * k} strokeDasharray={`${2 * k} ${1.5 * k}`} /><text transform={`translate(${3.4 * k},${Y(v) - 1}) rotate(-90)`} {...halo}>{`Y=${fr(Math.round(v))}`}</text></g>)}

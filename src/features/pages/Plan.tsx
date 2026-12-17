@@ -153,8 +153,8 @@ export function PlanPage() {
             </div>
           )}
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
-            {geoBg && <Basemap bg={bg} f={frame} />}
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
+            {geoBg && <Basemap bg={bg} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
             {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
             {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}

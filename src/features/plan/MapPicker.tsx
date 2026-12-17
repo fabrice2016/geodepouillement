@@ -100,8 +100,8 @@ export function MapPicker({ sd, onClose }: { sd: Sondage; onClose: () => void })
             onPointerUp={(e) => { const d = drag.current; drag.current = null; if (d && !d.moved) { const { px, py } = toSvg(e); setMark(inv(px, py)) } }}
             onPointerLeave={() => setCur(null)}>
             <rect width={W} height={H} fill="hsl(var(--muted) / 0.4)" />
-            {geo && base !== 'none' || cad ? <Basemap bg={bg} f={frame} /> : null}
             {project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(crs, x, y)} f={frame} />}
+            {geo && base !== 'none' || cad ? <Basemap bg={bg} f={frame} /> : null}
             {others.map((p) => <g key={p.s.id} transform={`translate(${X(p.x)},${Y(p.y)})`} pointerEvents="none"><circle r={4.5} fill="hsl(var(--background))" stroke="hsl(var(--foreground))" strokeWidth={1.5} /><text y={-8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{p.s.name}</text></g>)}
             {mark && <g transform={`translate(${X(mark.x)},${Y(mark.y)})`} pointerEvents="none"><path d="M-14 0H-4M4 0H14M0 -14V-4M0 4V14" stroke="hsl(var(--background))" strokeWidth={4} /><path d="M-14 0H-4M4 0H14M0 -14V-4M0 4V14" stroke="hsl(var(--primary))" strokeWidth={2} /><circle r={5} fill="hsl(var(--primary))" stroke="hsl(var(--background))" strokeWidth={2} /><text y={-20} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--primary))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{sd.name}</text></g>}
             {credits && <text x={W - 6} y={H - 5} textAnchor="end" fontSize={9} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={2.5} paintOrder="stroke">{credits}</text>}
