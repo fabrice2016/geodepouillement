@@ -74,3 +74,17 @@ describe('coupes PDF : autres gabarits Jean Lutz', () => {
     expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 0.2, 'Terre végétale'], [0.2, 1.3, 'Sable limoneux']])
   })
 })
+
+import { decodeText, parseCoupeGte } from './coupes'
+describe('coupes : export texte Jean Lutz (ComplexExport_GTE)', () => {
+  const TXT = 'ComplexExport_GTE\r\n\r\n[ENTETE]\r\nContrat=TEA250285\r\nSondage=SP2\r\nX=1562093,417\r\nY=9133650,31\r\nCote_NGF=23.3 NGF\r\nProfondeur_fin=8,15\r\n\r\n[LITHOLOGIE]\r\nTitre=Description lithologique\r\nProf1=0\r\nProf2=0.3\r\nTexte="Sable graveleux brun"\r\nProf1=0.3\r\nProf2=8.15\r\nTexte="Craie beige "\r\n\r\n[COLONNE]\r\nTitre=Outil\r\nProf1=0\r\nProf2=8\r\nTexte=Tarière ∅ 63 mm\r\n'
+  it('lit sondage, X, Y, Z et les strates', () => {
+    const r = parseCoupeGte(TXT)
+    expect(r.map((x) => [x.top, x.base, x.litho])).toEqual([[0, 0.3, 'Sable graveleux brun'], [0.3, 8.15, 'Craie beige']])
+    expect(r[0]).toMatchObject({ sondage: 'SP2', x: 1562093.417, y: 9133650.31, zt: 23.3 })
+  })
+  it('décode l\'UTF-16 avec BOM', () => {
+    const u = new Uint16Array(TXT.length + 1); u[0] = 0xfeff; for (let i = 0; i < TXT.length; i++) u[i + 1] = TXT.charCodeAt(i)
+    expect(parseCoupeGte(decodeText(u.buffer))).toHaveLength(2)
+  })
+})

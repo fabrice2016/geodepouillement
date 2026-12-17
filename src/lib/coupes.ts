@@ -110,6 +110,40 @@ export function parseCoupePdfPages(pages: PdfTxt[][]): CoupeRow[] {
   return out
 }
 
+/** Décode un fichier texte : UTF-16 (BOM), UTF-8, sinon Windows-1252 */
+export function decodeText(buf: ArrayBuffer): string {
+  const b = new Uint8Array(buf)
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2))
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2))
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch { return new TextDecoder('windows-1252').decode(b) }
+}
+
+/**
+ * Export texte « ComplexExport_GTE » de Jean Lutz (un forage par fichier) : [ENTETE] (Sondage, X, Y, Cote_NGF) puis [LITHOLOGIE]
+ * avec des triplets Prof1 / Prof2 / Texte="…". Les autres sections (outil, mesures) sont ignorées.
+ */
+export function parseCoupeGte(text: string): CoupeRow[] {
+  const nm = (t: string | undefined) => { const n = Number((t ?? '').replace(/[^\d,.\-]/g, '').replace(',', '.')); return t && t.trim() && Number.isFinite(n) ? n : null }
+  const sec = (name: string) => { const m = new RegExp('^\\[' + name + '\\][^\\n]*\\n([\\s\\S]*?)(?=^\\[[A-Z_]+\\]|$(?![\\s\\S]))', 'm').exec(text); return m ? m[1] : '' }
+  const head = sec('ENTETE'), val = (k: string) => new RegExp('^' + k + '=(.*)$', 'm').exec(head)?.[1].trim()
+  const sondage = val('Sondage')
+  if (!sondage) return []
+  const x = nm(val('X')), y = nm(val('Y')), z = nm(val('Cote_NGF'))
+  const out: CoupeRow[] = []
+  let top: number | null = null, base: number | null = null
+  for (const line of sec('LITHOLOGIE').split(/\r?\n/)) {
+    const m = /^(Prof1|Prof2|Texte)=(.*)$/.exec(line.trim())
+    if (!m) continue
+    if (m[1] === 'Prof1') top = nm(m[2])
+    else if (m[1] === 'Prof2') base = nm(m[2])
+    else if (top !== null && base !== null && base > top) {
+      out.push({ sondage, top, base, litho: m[2].trim().replace(/^"|"$/g, '').trim() || 'Non défini', ...(x !== null ? { x } : {}), ...(y !== null ? { y } : {}), ...(z !== null ? { zt: z } : {}) })
+      top = base = null
+    }
+  }
+  return out
+}
+
 export async function readCoupes(file: File): Promise<CoupeRow[]> {
   if (/\.pdf$/i.test(file.name)) {
     const { pdfPages } = await import('./pdfText')
@@ -124,8 +158,14 @@ export async function readCoupes(file: File): Promise<CoupeRow[]> {
     }
     return []
   }
-  const buf = await file.arrayBuffer()
-  let text: string
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf) } catch { text = new TextDecoder('windows-1252').decode(buf) }
+  const text = decodeText(await file.arrayBuffer())
+  if (/^\[LITHOLOGIE\]/m.test(text)) return parseCoupeGte(text)
   return parseCoupes(csvRows(text))
+}
+
+/** Plusieurs fichiers à la fois (ex. un export texte par forage) : strates réunies */
+export async function readCoupesFiles(files: File[]): Promise<CoupeRow[]> {
+  const out: CoupeRow[] = []
+  for (const f of files) out.push(...await readCoupes(f))
+  return out
 }

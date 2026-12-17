@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { readCoupes, type CoupeRow } from '@/lib/coupes'
+import { readCoupesFiles, type CoupeRow } from '@/lib/coupes'
 import { nameKey } from '@/lib/niveau'
 import { actions, useProject } from '@/store/project'
 import { fmtNum } from '@/lib/utils'
@@ -27,13 +27,13 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   }, [rows, project.sondages]) // eslint-disable-line react-hooks/exhaustive-deps
   const newLayers = [...new Set((rows ?? []).map((r) => r.litho.trim().toLowerCase()))].filter((l) => !layers.has(l))
   const nApply = groups.filter((g) => g.found || create).length
-  const load = async (f: File) => {
+  const load = async (fs: File[]) => {
     setBusy(true)
     try {
-      const r = await readCoupes(f)
-      if (!r.length) { toast.error('Aucune strate reconnue', { description: 'Attendu : un PDF de coupes Jean Lutz, ou une colonne Sondage, une profondeur De, une profondeur À et la lithologie (en-tête libre).' }); return }
-      setRows(r); setFname(f.name)
-    } catch { toast.error('Fichier illisible', { description: 'Utilisez un classeur Excel (.xlsx, .xls) ou un fichier CSV.' }) } finally { setBusy(false) }
+      const r = await readCoupesFiles(fs)
+      if (!r.length) { toast.error('Aucune strate reconnue', { description: 'Attendu : un PDF ou un export texte (.txt) de coupes Jean Lutz, ou une colonne Sondage, une profondeur De, une profondeur À et la lithologie (en-tête libre).' }); return }
+      setRows(r); setFname(fs.length > 1 ? `${fs.length} fichiers` : fs[0].name)
+    } catch { toast.error('Fichier illisible', { description: 'Utilisez un classeur Excel (.xlsx, .xls), un fichier CSV, un export texte Jean Lutz ou un PDF avec texte.' }) } finally { setBusy(false) }
   }
   const apply = () => {
     const r = actions.applyCoupes(rows!, { create, key: nameKey })
@@ -43,11 +43,11 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, dont X, Y et Z sont aussi repris. Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
-        <input ref={file} type="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt,.pdf,text/csv,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void load(f) }} />
+        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, ou export texte Jean Lutz (.txt, un forage par fichier : plusieurs fichiers peuvent être choisis ensemble) ; X, Y et Z sont alors aussi repris. Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
+        <input ref={file} type="file" multiple accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt,.pdf,text/csv,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void load(fs) }} />
         {!rows ? (
           <button type="button" onClick={() => file.current?.click()} disabled={busy} className="grid w-full place-items-center gap-2 rounded-lg border-2 border-dashed p-8 text-sm text-muted-foreground hover:bg-accent/40">
-            <FileSpreadsheet className="h-8 w-8" /> {busy ? 'Lecture…' : 'Choisir un fichier Excel, CSV ou PDF'}
+            <FileSpreadsheet className="h-8 w-8" /> {busy ? 'Lecture…' : 'Choisir un fichier Excel, CSV, texte ou PDF'}
           </button>
         ) : <>
           <div className="flex flex-wrap items-center gap-3 text-sm"><span className="font-medium">{fname}</span><span className="text-muted-foreground">{rows.length} strate(s) · {groups.length} sondage(s) · {newLayers.length} nouvelle(s) lithologie(s)</span>
