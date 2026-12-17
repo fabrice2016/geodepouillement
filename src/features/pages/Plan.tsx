@@ -25,11 +25,30 @@ import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basem
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
 
-/** Position d'un sondage (m) ; implantation automatique en grille si non renseignée */
+/** Coin (x, y) minimal des sondages positionnés, en mètres : sert à poser les sondages sans coordonnées à côté d'eux plutôt qu'à l'origine du repère */
+const boxCache = new WeakMap<object, { x: number; y: number } | null>()
+const givenCorner = (p: Project) => {
+  const key = p.sondages
+  if (boxCache.has(key)) return boxCache.get(key)!
+  let mx = Infinity, my = Infinity
+  for (const s of p.sondages) {
+    if (!(ok(s.x) && ok(s.y))) continue
+    const m = p.crs === 'wgs84' ? toPlanXY(p.crs, s.x as number, s.y as number) : null
+    const x = m ? m[0] : (s.x as number), y = m ? m[1] : (s.y as number)
+    if (x < mx) mx = x
+    if (y < my) my = y
+  }
+  const r = Number.isFinite(mx) ? { x: mx, y: my } : null
+  boxCache.set(key, r)
+  return r
+}
+
+/** Position d'un sondage (m) ; implantation automatique en grille si non renseignée (posée au pied des sondages coordonnés, sinon à l'origine) */
 export const posOf = (p: Project, sd: Sondage) => {
   const given = ok(sd.x) && ok(sd.y), m = given && p.crs === 'wgs84' ? toPlanXY(p.crs, sd.x as number, sd.y as number) : null // WGS84 : tracé en mètres (Lambert-93)
   const g = gridPos(p, sd) // grille automatique si non renseigné
-  return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : g.x, y: m ? m[1] : ok(sd.y) ? (sd.y as number) : g.y, auto: !given }
+  const o = !given && p.crs !== 'local' ? givenCorner(p) : null
+  return { x: m ? m[0] : ok(sd.x) ? (sd.x as number) : g.x + (o?.x ?? 0), y: m ? m[1] : ok(sd.y) ? (sd.y as number) : g.y + (o?.y ?? 0) - (o ? 40 : 0), auto: !given }
 }
 
 const MAXK = 80 // zoom maximal (× l'ajustement initial)
