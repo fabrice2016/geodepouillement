@@ -78,11 +78,11 @@ export const NumInput = React.forwardRef<
 NumInput.displayName = 'NumInput'
 
 /** Champ texte validé à la sortie */
-export function TextInput({ value, onCommit, className, placeholder, ariaLabel }: { value: string; onCommit: (v: string) => void; className?: string; placeholder?: string; ariaLabel?: string }) {
+export function TextInput({ value, onCommit, className, placeholder, ariaLabel, list }: { value: string; onCommit: (v: string) => void; className?: string; placeholder?: string; ariaLabel?: string; list?: string }) {
   const [txt, setTxt] = React.useState(value)
   React.useEffect(() => setTxt(value), [value])
   return (
-    <input value={txt} placeholder={placeholder} aria-label={ariaLabel} onChange={(e) => setTxt(e.target.value)}
+    <input value={txt} placeholder={placeholder} aria-label={ariaLabel} list={list} onChange={(e) => setTxt(e.target.value)}
       onBlur={() => { if (txt !== value) onCommit(txt) }}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(value); (e.currentTarget as HTMLInputElement).blur() } }}
       className={cn('h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring', className)} />

@@ -86,20 +86,22 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
             <b>Lecture par reconnaissance de texte</b> : vérifiez et corrigez les valeurs ci-dessous avant d’importer ; les cellules en orange sont douteuses.
             {ocr.length > 0 && <ul className="mt-1 list-disc pl-4 text-muted-foreground">{ocr.slice(0, 8).map((n, i) => <li key={i}>{n}</li>)}</ul>}</div>}
           {ocr && strati.length > 0 && <div className="rounded-lg border p-2.5">
-            <div className="mb-1.5 text-xs font-medium">Colonne stratigraphique : lithologie de chaque couche du tableau (appliquée à tous les sondages)</div>
+            <div className="mb-1.5 text-xs font-medium">Lithologie du projet à attribuer à chaque couche du tableau (appliquée à tous les sondages)</div>
             <div className="grid gap-1.5 sm:grid-cols-2">{strati.map((c) => (
               <label key={c.n} className="flex items-center gap-2 text-xs"><span className="w-20 shrink-0 text-muted-foreground">Couche {c.n} <span className="opacity-70">({c.nb})</span></span>
                 <Input key={c.litho} list="coupes-litho" className="h-8" defaultValue={c.litho} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.litho) setCouche(c.n, v) }} /></label>))}</div>
           </div>}
+          <datalist id="coupes-strat">{[...new Set([...project.sondages.flatMap((x) => x.strata.map((t) => t.strat ?? '')), ...(rows ?? []).map((r) => r.strat ?? '')].filter(Boolean))].map((n) => <option key={n} value={n} />)}</datalist>
           <datalist id="coupes-litho">{project.layers.map((l) => l.name).filter((n, i, a) => a.indexOf(n) === i).map((n) => <option key={n} value={n} />)}</datalist>
           {ocr ? <div className="max-h-[45vh] overflow-auto rounded-lg border">
-            <table className="w-full text-sm"><thead className="sticky top-0 bg-muted text-xs text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Sondage</th><th className="px-2 py-1.5 text-right">Toit (m)</th><th className="px-2 py-1.5 text-right">Base (m)</th><th className="px-2 py-1.5 text-left">Lithologie / couche</th><th className="w-8" /></tr></thead>
+            <table className="w-full text-sm"><thead className="sticky top-0 bg-muted text-xs text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Sondage</th><th className="px-2 py-1.5 text-right">Toit (m)</th><th className="px-2 py-1.5 text-right">Base (m)</th><th className="px-2 py-1.5 text-left">Lithologie</th><th className="px-2 py-1.5 text-left">Stratigraphie</th><th className="w-8" /></tr></thead>
               <tbody>{[...rows].sort((p, q) => (nameKey(p.sondage) < nameKey(q.sondage) ? -1 : nameKey(p.sondage) > nameKey(q.sondage) ? 1 : p.top - q.top)).map((r, i) => (
                 <tr key={`${r.sondage}|${r.top}|${r.base}|${r.litho}|${i}`} className="border-t">
                   <td className="px-1 py-0.5"><Input className="h-8 w-24" defaultValue={r.sondage} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.sondage && edit(r, { sondage: e.target.value.trim() })} /></td>
                   <td className="px-1 py-0.5"><Input className="h-8 w-20 text-right" defaultValue={fmtNum(r.top, 2)} onBlur={(e) => { const v = parseNum(e.target.value); if (v !== null && v !== r.top) edit(r, { top: v }) }} /></td>
                   <td className="px-1 py-0.5"><Input className={`h-8 w-20 text-right ${r.doute ? 'border-amber-500 bg-amber-500/10' : ''}`} defaultValue={fmtNum(r.base, 2)} onBlur={(e) => { const v = parseNum(e.target.value); if (v !== null && v !== r.base) edit(r, { base: v }) }} /></td>
                   <td className="px-1 py-0.5"><Input className="h-8" list="coupes-litho" defaultValue={r.litho} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== r.litho && edit(r, { litho: e.target.value.trim() })} /></td>
+                  <td className="px-1 py-0.5"><Input className="h-8" list="coupes-strat" defaultValue={r.strat ?? ''} placeholder="ex. Alluvions anciennes" onBlur={(e) => e.target.value.trim() !== (r.strat ?? '') && edit(r, { strat: e.target.value.trim() || undefined })} /></td>
                   <td className="px-1"><Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" title="Retirer cette strate" onClick={() => setRows((rs) => { const n = (rs ?? []).filter((x) => x !== r); return n.length ? n : null })}><Trash2 /></Button></td></tr>))}</tbody></table>
           </div> : (
           <div className="max-h-[45vh] overflow-auto rounded-lg border">

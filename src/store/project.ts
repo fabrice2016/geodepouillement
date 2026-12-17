@@ -152,7 +152,7 @@ export const actions = {
     })
   },
   /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
-  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; nappe?: number | null; x?: number; y?: number; zt?: number }[], opt: { create: boolean; key: (s: string) => string }) {
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number }[], opt: { create: boolean; key: (s: string) => string }) {
     const res = { sondages: 0, strates: 0, couches: 0, crees: 0 }
     useProject.getState().edit((d) => {
       const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3', '#c2a0a0', '#a0b8c2']
@@ -170,7 +170,7 @@ export const actions = {
         if (rs[0].x != null) s.x = rs[0].x
         if (rs[0].y != null) s.y = rs[0].y
         if (rs[0].zt != null) s.zt = rs[0].zt
-        s.strata = rs.sort((a, b) => a.top - b.top).map((r) => ({ id: uid('T'), layerId: layerOf(r.litho), top: r.top, base: r.base }))
+        s.strata = rs.sort((a, b) => a.top - b.top).map((r) => ({ id: uid('T'), layerId: layerOf(r.litho), top: r.top, base: r.base, ...(r.strat?.trim() ? { strat: r.strat.trim() } : {}) }))
         const n = rs.find((r) => r.nappe != null)?.nappe; if (n != null) s.nappe = n
         res.sondages++; res.strates += rs.length
       }
@@ -282,12 +282,13 @@ export const actions = {
       s.strata.push({ id: uid('T'), layerId: layerId ?? d.layers[0]?.id ?? '', top: last, base: last + 2 })
     })
   },
-  updateStratum(sdId: string, tId: string, patch: { layerId?: string; top?: number; base?: number }, linked = true) {
+  updateStratum(sdId: string, tId: string, patch: { layerId?: string; top?: number; base?: number; strat?: string }, linked = true) {
     useProject.getState().edit((d) => {
       const s = d.sondages.find((x) => x.id === sdId)
       const t = s?.strata.find((x) => x.id === tId)
       if (!s || !t) return
       if (patch.layerId) t.layerId = patch.layerId
+      if (patch.strat !== undefined) t.strat = patch.strat.trim() || undefined
       const E = 1e-6
       if (patch.top !== undefined && ok(patch.top)) {
         const old = t.top
@@ -358,7 +359,7 @@ export const actions = {
       if (!s || !t || z <= t.top + MIN_THICK || z >= t.base - MIN_THICK) return
       const base = t.base
       t.base = z
-      s.strata.push({ id: uid('T'), layerId: t.layerId, top: z, base })
+      s.strata.push({ id: uid('T'), layerId: t.layerId, top: z, base, ...(t.strat ? { strat: t.strat } : {}) })
       s.strata.sort((a, b) => a.top - b.top)
     })
   },
@@ -399,6 +400,23 @@ export const actions = {
     })
   },
   /* ----- couches ----- */
+  /** Recopie la lithologie dans la stratigraphie (`toStrat`) ou la stratigraphie dans la lithologie (couche du profil créée au besoin) pour les strates d'un sondage (`null` : tous les sondages du projet) en une fois. Retourne le nombre de strates modifiées. */
+  transferStrat(sdId: string | null, dir: 'toStrat' | 'toLitho') {
+    let n = 0
+    useProject.getState().edit((d) => {
+      const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3']
+      const lk = (v: string) => v.trim().toLowerCase()
+      for (const t of d.sondages.filter((x) => sdId === null || x.id === sdId).flatMap((x) => x.strata)) {
+        if (dir === 'toStrat') { const nm = d.layers.find((l) => l.id === t.layerId)?.name; if (nm && t.strat !== nm) { t.strat = nm; n++ } }
+        else if (t.strat?.trim()) {
+          let l = d.layers.find((x) => lk(x.name) === lk(t.strat!))
+          if (!l) { l = { id: uid('L'), name: t.strat.trim(), color: cols[d.layers.length % cols.length], prof: d.profiles[0].id }; d.layers.push(l) }
+          if (t.layerId !== l.id) { t.layerId = l.id; n++ }
+        }
+      }
+    })
+    return n
+  },
   addLayer(prof?: string) {
     const id = uid('L')
     useProject.getState().edit((d) => {

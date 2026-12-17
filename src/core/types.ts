@@ -23,7 +23,8 @@ export interface Param {
 }
 
 export interface Layer { id: string; name: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number }
-export interface Stratum { id: string; layerId: string; top: number; base: number }
+/** `strat` : unité stratigraphique / formation (ex. « Alluvions anciennes »), distincte de la lithologie (`layerId`) */
+export interface Stratum { id: string; layerId: string; top: number; base: number; strat?: string }
 export interface Profile { id: string; name: string }
 
 export interface EquipTube { t: 'plein' | 'crepine' | 'tete'; z0: number; z1: number; d?: string }

@@ -148,7 +148,7 @@ export function parseCoupeOcr(words: OcrWord[]): OcrCoupes {
         const label = nameOf(k)
         const litho = label.replace(/[^\p{L}\d' -]/gu, '').trim().length >= 4 ? label : `Couche ${n0 + k}`
         if (!(L.d > top)) { notes.push(`${nm[j]} : base ${k + 1} (${L.d} m) ≤ base précédente, ignorée.`); continue }
-        rows.push({ sondage: nm[j], top, base: L.d, litho, couche: n0 + k, ...(Z[j] !== null ? { zt: Z[j]! } : {}), ...(L.doubt ? { doute: true } : {}) })
+        rows.push({ sondage: nm[j], top, base: L.d, litho, couche: n0 + k, ...(litho === `Couche ${n0 + k}` ? {} : { strat: litho }), ...(Z[j] !== null ? { zt: Z[j]! } : {}), ...(L.doubt ? { doute: true } : {}) })
         if (L.doubt) notes.push(`${nm[j]} : base de la couche ${n0 + k} (${L.d} m) à vérifier.`)
         if (L.plus) notes.push(`${nm[j]} : couche ${n0 + k}, base non atteinte (> ${L.d} m).`)
         top = L.d

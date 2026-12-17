@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { NivellementImport } from './NivellementImport'
 import { CoupesImport } from './CoupesImport'
-import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, GripVertical, FileSpreadsheet } from 'lucide-react'
+import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, ArrowLeftRight, GripVertical, FileSpreadsheet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useReorder } from '@/components/reorder'
 import { Button } from '@/components/ui/button'
@@ -104,6 +104,7 @@ function Detail({ id }: { id: string }) {
   const [pick, setPick] = React.useState(false)
   const lev = ok(sd.zt)
   const sorted = [...sd.strata].sort((a, b) => a.top - b.top)
+  const stratOptions = [...new Set(project.sondages.flatMap((s) => s.strata.map((t) => t.strat ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
   const ro = useReorder((tId, to) => actions.moveStratum(sd.id, tId, to))
   const nappeShown = ok(sd.nappe) ? (project.ngf && lev ? sd.zt! - sd.nappe : sd.nappe) : null
   const total = sorted.length ? Math.max(...sorted.map((t) => t.base)) : 0
@@ -181,7 +182,7 @@ function Detail({ id }: { id: string }) {
                 <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune strate : ajoutez-en une avec « Strate ».</div>
               ) : (
                 <Table>
-                  <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead>Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead>Lithologie</TableHead><TableHead className="min-w-40"><span className="flex items-center gap-1">Stratigraphie<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre lithologie et stratigraphie" title="Transférer entre lithologie et stratigraphie"><ArrowLeftRight /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{([['toStrat', 'Lithologie → stratigraphie'], ['toLitho', 'Stratigraphie → lithologie']] as const).map(([dir, lab]) => [sd.id as string | null, null].map((who) => <DropdownMenuItem key={dir + (who ?? 'all')} onSelect={() => { const n = actions.transferStrat(who, dir); toast.success(`${lab} : ${n} strate(s) modifiée(s)`, { description: (who ? 'Ce sondage.' : 'Tous les sondages du projet.') + (dir === 'toLitho' ? ' Les couches absentes du profil sont créées.' : '') + ' Ctrl+Z pour annuler.' }) }}>{lab} ({who ? 'ce sondage' : 'tous les sondages'})</DropdownMenuItem>))}</DropdownMenuContent></DropdownMenu></span></TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
                   <TableBody>
                     {sorted.map((t, i) => {
                       const prev = sorted[i - 1]
@@ -195,6 +196,7 @@ function Detail({ id }: { id: string }) {
                               <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent>
                             </Select>
                           </TableCell>
+                          <TableCell><StratCell value={t.strat ?? ''} options={stratOptions} onChange={(v) => actions.updateStratum(sd.id, t.id, { strat: v })} /></TableCell>
                           <TableCell><NumInput value={t.top} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { top: v })} /></TableCell>
                           <TableCell><NumInput value={t.base} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { base: v })} /></TableCell>
                           <TableCell className="num text-right text-muted-foreground">{fmtNum(t.base - t.top)}</TableCell>
@@ -330,5 +332,23 @@ function GroupsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
         <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const STRAT_NONE = '__none__', STRAT_NEW = '__new__'
+/** Unité stratigraphique d'une strate : choix parmi celles du projet, ou saisie d'une nouvelle */
+function StratCell({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const [typing, setTyping] = React.useState(false)
+  const list = value && !options.includes(value) ? [value, ...options] : options
+  if (typing || !list.length) return <TextInput value={value} placeholder="ex. Alluvions anciennes" ariaLabel="Unité stratigraphique" onCommit={(v) => { onChange(v); setTyping(false) }} />
+  return (
+    <Select value={value || STRAT_NONE} onValueChange={(v) => (v === STRAT_NEW ? setTyping(true) : onChange(v === STRAT_NONE ? '' : v))}>
+      <SelectTrigger aria-label="Unité stratigraphique" className="h-8 border-transparent bg-transparent shadow-none hover:border-input"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={STRAT_NONE}><span className="text-muted-foreground">— aucune —</span></SelectItem>
+        {list.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+        <SelectItem value={STRAT_NEW}>＋ Nouvelle unité…</SelectItem>
+      </SelectContent>
+    </Select>
   )
 }
