@@ -7,7 +7,7 @@ export const STATUTS: Record<Statut, string> = { retenu: 'Retenu', ecarte: 'Éca
 export interface Essai {
   id: string; sd: string; key: string; z: number; statut: Statut; com: string
   par: Record<string, any>; calib: Record<string, any>; brut: Record<string, number | null>[]
-  bornes: { auto?: boolean; i1?: number; i2?: number; pf?: number | null }; p0: { mode: 'calc' | 'saisi'; val: number | null }
+  bornes: { auto?: boolean; i1?: number; i2?: number; pf?: number | null; extrap?: boolean }; p0: { mode: 'calc' | 'saisi'; val: number | null }
   sonde: string | null; maj?: string; ovr?: Record<string, number>; [k: string]: any
 }
 export interface Sonde { id: string; name: string; [k: string]: any }

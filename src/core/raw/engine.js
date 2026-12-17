@@ -284,8 +284,6 @@ const CATALOGUE = {
 /* ---------- 3. Contraintes in situ (même calcul que GéoDépouillement) ---------- */
 const parp = (proj, k, d) => { const q = proj && proj.par; return q && ok(q[k]) ? q[k] : d; };
 const sigmaAt = (proj, sd, d) => GEOCORE.stress(proj, sd, d);
-/* pLM : mesurée seulement (V ≥ VL atteint). L'extrapolation D.4.3 (courbe inverse 1/V, double hyperbole) est désactivée : mettre true pour la rétablir. */
-const EXTRAPOLE_PLM = false;
 /* écart relatif toléré entre p2 et pfMi avant alerte (la norme ne chiffre pas « proche » : seuil indicatif) */
 const P2_PFMI_TOL = 0.2;
 const p0Calc =(proj, sd, z) => proj && sd && ok(z) ? GEOCORE.p0Auto(proj, sd, z) : null;
@@ -483,26 +481,29 @@ METHODES.pressio = {
       R.VL = R.Vc + 2 * R.V1; R.pLast = P[n - 1];
       let direct = null; for (let j = b.i1 + 1; j < n; j++) if (V[j] >= R.VL && V[j] > V[j - 1]) { direct = P[j - 1] + (R.VL - V[j - 1]) * (P[j] - P[j - 1]) / (V[j] - V[j - 1]); break; }
       if (direct !== null) { R.out.Pl = direct; R.pl = { mode:'directe' }; }
-      else if (!EXTRAPOLE_PLM) R.pl = { mode:'non atteinte' };   /* le dernier palier est repris plus bas */
-      else if (ok(R.Pf) && pts.filter(p => p.P > R.Pf + 1e-9).length < 2) R.flags.push({ l:'warn', t:'Moins de 2 paliers au-delà de pfM : extrapolation de pLM interdite (D.4.3.1).' });
       else {
-        const me = {};
-        { const xs = P.slice(n - 3), ys = V.slice(n - 3).map(v => 1 / v), g = linreg(xs, ys);          // D.4.3.2 : 3 derniers relevés
-          if (g && g.b < 0) { const A = g.b, B = g.a, pl = -B / A + 1 / (A * R.VL); me.inv = { A, B, pl, err:mean(xs.map((x, i) => Math.abs(1 / (A * x + B) - V[n - 3 + i]))), valid:ok(pl) && pl >= R.pLast }; } }
-        { const ks = P.map((_, i) => i).filter(i => V[i] > 0), dh = fitDH(ks.map(i => P[i]), ks.map(i => V[i]));   // D.4.3.3 : tous les relevés après la remise à zéro
-          if (dh) { dh.pl = rootDH(dh, P[b.i1], R.VL); dh.valid = dh.pl !== null && dh.pl >= R.pLast; me.dh = dh; } }
-        const cand = ['inv', 'dh'].filter(k => me[k] && me[k].valid).sort((x, y) => me[x].err - me[y].err);
-        R.pl = { mode:'extrapolée', methods:me, retenue:cand[0] || null };
-        if (cand.length) { R.out.Pl = me[cand[0]].pl; R.flags.push({ l:'info', t:`pLM extrapolée (${cand[0] === 'inv' ? 'courbe inverse 1/V' : 'double hyperbole'}, erreur moyenne ${fx(me[cand[0]].err, 1)} cm³).` }); }
-        else { R.pl.mode = 'non atteinte'; R.plNote = `pLM > ${fx(R.pLast, 2)} MPa`; R.flags.push({ l:'warn', t:`pLM non atteinte ni extrapolable : ${R.plNote} (D.4.3.1). Exportée vide.` }); }
+        /* D.4.3.1 : l'extrapolation n'est permise que si au moins 2 paliers suivent pfM ; elle reste un choix de l'utilisateur (bornes.extrap) */
+        R.extrapDispo = ok(R.Pf) && pts.filter(p => p.P > R.Pf + 1e-9).length >= 2;
+        if (R.extrapDispo) {
+          const me = {};
+          { const xs = P.slice(n - 3), ys = V.slice(n - 3).map(v => 1 / v), g = linreg(xs, ys);          // D.4.3.2 : 3 derniers relevés
+            if (g && g.b < 0) { const A = g.b, B = g.a, pl = -B / A + 1 / (A * R.VL); me.inv = { A, B, pl, err:mean(xs.map((x, i) => Math.abs(1 / (A * x + B) - V[n - 3 + i]))), valid:ok(pl) && pl >= R.pLast }; } }
+          { const ks = P.map((_, i) => i).filter(i => V[i] > 0), dh = fitDH(ks.map(i => P[i]), ks.map(i => V[i]));   // D.4.3.3 : tous les relevés après la remise à zéro
+            if (dh) { dh.pl = rootDH(dh, P[b.i1], R.VL); dh.valid = dh.pl !== null && dh.pl >= R.pLast; me.dh = dh; } }
+          const cand = ['inv', 'dh'].filter(k => me[k] && me[k].valid).sort((x, y) => me[x].err - me[y].err);   // D.4.4 : plus basse erreur moyenne ; pLM ≥ dernière pression (D.6)
+          R.plExtrap = { methods:me, retenue:cand[0] || null, pl:cand.length ? me[cand[0]].pl : null, err:cand.length ? me[cand[0]].err : null };
+          if (bo.extrap === true && cand.length) {
+            R.pl = { mode:'extrapolée', methods:me, retenue:cand[0] }; R.out.Pl = me[cand[0]].pl;
+            R.flags.push({ l:'info', t:`pLM extrapolée (${cand[0] === 'inv' ? 'courbe inverse 1/V' : 'double hyperbole'}, erreur moyenne ${fx(me[cand[0]].err, 1)} cm³).` });
+          }
+        }
       }
     }
-    /* pLM non mesurée (VL non atteint, ou pas assez de paliers après p2) et non extrapolée : on retient la pression du dernier palier, comme EXPRS (valeur minorante, « > ») */
-    if (!EXTRAPOLE_PLM && !ok(R.out.Pl) && n >= 4 && ok(P[n - 1])) {
+    /* pLM ni mesurée ni extrapolée (extrapolation non permise ou non choisie) : « pLM > p », p = dernière pression corrigée (D.4.3.1) ; on retient ce dernier palier comme valeur minorante, comme EXPRS */
+    if (!ok(R.out.Pl) && n >= 4 && ok(P[n - 1])) {
       R.pLast = P[n - 1]; R.out.Pl = R.pLast; R.pl = { mode:'dernier palier' }; R.plNote = `pLM > ${fx(R.pLast, 3)} MPa`;
-      R.flags.push({ l:'info', t:`pLM non atteinte (${R.plNote}) : pression du dernier palier retenue comme valeur minorante, non extrapolée.` });
-    }
-    if (ok(R.p0) && ok(R.out.Pf) && R.p0 >= R.out.Pf) R.flags.push({ l:'warn', t:'σhs (p0) ≥ pfM : valeurs incohérentes, vérifier p0 et les corrections.' });
+      R.flags.push({ l:'info', t:`pLM non atteinte (${R.plNote}) : pression du dernier palier retenue comme valeur minorante` + (R.plExtrap && ok(R.plExtrap.pl) ? `. Extrapolation permise par la norme (≥ 2 paliers après pfM) : ${fx(R.plExtrap.pl, 3)} MPa, à choisir dans la fiche.` : ' ; extrapolation non permise (D.4.3.1 : au moins 2 paliers après pfM).') });
+    }    if (ok(R.p0) && ok(R.out.Pf) && R.p0 >= R.out.Pf) R.flags.push({ l:'warn', t:'σhs (p0) ≥ pfM : valeurs incohérentes, vérifier p0 et les corrections.' });
     if (ok(R.out.Pl) && ok(R.out.Pf) && R.out.Pl <= R.out.Pf) R.flags.push({ l:'warn', t:'pLM ≤ pfM : valeurs incohérentes.' });
     if (R.nseg < 2) R.flags.push({ l:'info', t:'Plage pseudo-élastique d\'un seul intervalle : module peu représentatif.' });
     /* Contrôle qualité (fiche QA/QC NF EN ISO 22476-4) */
@@ -541,7 +542,7 @@ METHODES.pressio = {
       if (ok(R.Pf)) { v1.vlines.push({ x:R.Pf, label:'pfM' }); v2.vlines.push({ x:R.Pf, label:'pfM' }); }
       if (R.L2 && R.L3) { const lin = (L, a, b2) => ({ pts:[[a, L.a + L.b * a], [b2, L.a + L.b * b2]], line:true, color:C_INV, dash:'5 3' }); v2.series.push(lin(R.L2, R.p1, Math.max(R.p2, R.Pf || 0)), lin(R.L3, Math.min(P[R.i2 + 1], R.Pf || 1e9), P[P.length - 1])); }
       if (ok(R.VL)) { v1.hlines.push({ y:R.VL, label:'VL = Vc + 2·V1' }); v3.hlines.push({ y:1000 / R.VL, label:'1/VL' }); }
-      const m = R.pl && R.pl.methods;
+      const m = (R.pl && R.pl.methods) || (R.plExtrap && R.plExtrap.methods);   // courbes d'extrapolation tracées dès qu'elles sont permises, même non retenues
       if (m && m.inv) { const x0 = P[P.length - 3], x1 = Math.max(ok(m.inv.pl) ? m.inv.pl : 0, P[P.length - 1]), c1 = [], c3 = [];
         for (let k = 0; k <= 24; k++) { const x = x0 + (x1 - x0) * k / 24, d = m.inv.A * x + m.inv.B; if (d > 0) { c1.push([x, 1 / d]); c3.push([x, 1000 * d]); } }
         v1.series.push({ pts:c1.filter(q => q[1] < 1.6 * (R.VL || 1e9)), line:true, color:C_INV, dash:'4 3' }); v3.series.push({ pts:c3, line:true, color:C_INV, dash:'5 3' }); v3.series.push({ pts:pts.slice(-3).map(p => [p.P, 1000 / p.V]), dots:true, color:C_INV, r:4 }); }

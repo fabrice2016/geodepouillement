@@ -69,7 +69,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
       const c = sondes.map((s) => ({ s, o: sondeCalc(project, s) })).filter((q) => ok(q.o.Vc) && q.o.Vc > 0).sort((a, b) => (b.s.cal?.rows?.length ?? 0) - (a.s.cal?.rows?.length ?? 0))
       if (c.length) { rawActions.patch(e.id, (d) => { d.sonde = c[0].s.id }); fixed.push(`sonde « ${c[0].s.nom} » rattachée`) } else left.push('aucune sonde avec étalonnage valide : complétez la page Sondes')
     }
-    if (qc.some((x) => !x.ok && /Plage pseudo/.test(x.t)) && R.manuel) { rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } }); fixed.push('plage remise en automatique') }
+    if (qc.some((x) => !x.ok && /Plage pseudo/.test(x.t)) && R.manuel) { rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null, extrap: d.bornes?.extrap } }); fixed.push('plage remise en automatique') }
     qc.filter((x) => !x.ok && !/Étalonnage sonde|Plage pseudo/.test(x.t)).forEach((x) => left.push(x.t))
     toast(fixed.length ? `Corrigé : ${fixed.join(', ')}.` : 'Rien à corriger automatiquement.', { description: left.length ? `À vérifier : ${left.join(' ; ')}.` : undefined })
   }
@@ -174,7 +174,7 @@ function RangePanel({ e, R, snap, setSnap, move }: { e: Essai; R: RawResult; sna
       <span className="text-xs text-muted-foreground">{(R.nseg as number) + 1} paliers · Δp {fx((R.p2 as number) - (R.p1 as number), 2)} MPa · ΔV {fx((R.V2 as number) - (R.V1 as number), 0)} cm³</span>
       <span className="ml-auto flex items-center gap-3">
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={snap} onCheckedChange={setSnap} /> Aimanter aux paliers</label>
-        {R.manuel ? <Button size="xs" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } })}><RotateCcw /> Valeurs auto</Button> : null}
+        {R.manuel ? <Button size="xs" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null, extrap: d.bornes?.extrap } })}><RotateCcw /> Valeurs auto</Button> : null}
       </span>
     </div>
   )
@@ -199,7 +199,7 @@ function Reglages({ e, R, move }: { e: Essai; R: RawResult; move: (id: 'i1' | 'i
           ))}
           <div className="flex flex-wrap items-center gap-2 text-sm"><span className="w-56 text-muted-foreground">pfM imposée (MPa ; vide = pfMi)</span>
             <NumInput className="h-8 w-28 border-input" value={e.bornes?.pf ?? null} decimals={4} placeholder="auto" onCommit={(v) => rawActions.patch(e.id, (d) => { d.bornes.pf = v })} /></div>
-          <Button size="sm" variant="outline" disabled={!R.manuel} onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null } })}><RotateCcw /> Recalculer automatiquement</Button>
+          <Button size="sm" variant="outline" disabled={!R.manuel} onClick={() => rawActions.patch(e.id, (d) => { d.bornes = { auto: true, pf: null, extrap: d.bornes?.extrap } })}><RotateCcw /> Recalculer automatiquement</Button>
         </div>
       ) : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Info className="h-4 w-4" />Les réglages apparaissent dès que l’essai peut être dépouillé (4 paliers minimum).</p>}
       <div className="space-y-2">
@@ -249,13 +249,17 @@ function SondeTab({ e, R }: { e: Essai; R: RawResult }) {
 /* ---------- onglet Calculs ---------- */
 function Calculs({ e, R }: { e: Essai; R: RawResult }) {
   const C = CAT.pressio
-  const pl = R.pl as { retenue?: string; methods?: Record<string, any> } | undefined
+  const px = R.plExtrap as { retenue?: string | null; methods?: Record<string, any>; pl?: number | null } | undefined
+  const pl = (R.pl as { retenue?: string; methods?: Record<string, any> } | undefined)?.methods ? (R.pl as { retenue?: string; methods?: Record<string, any> }) : px
   const m = pl?.methods
+  const dispo = !!R.extrapDispo, choisie = e.bornes?.extrap === true
   return (
     <div className="space-y-4">
       {R.emFormule ? <p className="text-sm text-muted-foreground">EM : {String(R.emFormule)}</p> : null}
       <div>
-        <div className="mb-1.5 text-sm font-medium">Extrapolation de pLM</div>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">Extrapolation de pLM</span>
+          {dispo ? <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={choisie} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} />Retenir la valeur extrapolée{px && px.pl != null ? ` (${fx(px.pl as number)} MPa)` : ''}</label> : null}
+        </div>
         {m ? (
           <div className="overflow-hidden rounded-lg border"><Table>
             <TableHeader><TableRow><TableHead>Méthode</TableHead><TableHead>Paramètres</TableHead><TableHead className="text-right">Erreur moy. (cm³)</TableHead><TableHead className="text-right">pLM (MPa)</TableHead></TableRow></TableHeader>
@@ -263,7 +267,7 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
               {m.inv && <TableRow><TableCell>Courbe inverse 1/V{pl?.retenue === 'inv' ? ' ✔' : ''}</TableCell><TableCell className="num text-xs">A = {m.inv.A.toExponential(3)} ; B = {m.inv.B.toExponential(3)}</TableCell><TableCell className="num text-right">{fx(m.inv.err, 1)}</TableCell><TableCell className="num text-right">{ok(m.inv.pl) ? fx(m.inv.pl) : '–'}</TableCell></TableRow>}
               {m.dh && <TableRow><TableCell>Double hyperbole{pl?.retenue === 'dh' ? ' ✔' : ''}</TableCell><TableCell className="num text-xs">A1 = {fx(m.dh.c[0], 1)} ; A2 = {fx(m.dh.c[1], 1)} ; A3 = {fx(m.dh.c[2], 1)} ; A4 = {fx(m.dh.c[3], 1)} ; A5 = {fx(m.dh.A5)} ; A6 = {fx(m.dh.A6)}</TableCell><TableCell className="num text-right">{fx(m.dh.err, 1)}</TableCell><TableCell className="num text-right">{ok(m.dh.pl) ? fx(m.dh.pl) : '–'}</TableCell></TableRow>}
             </TableBody></Table></div>
-        ) : <p className="text-sm text-muted-foreground">Pas d’extrapolation de pLM : elle n’est donnée que lorsque la pression limite est atteinte (V ≥ VL).</p>}
+        ) : <p className="text-sm text-muted-foreground">Extrapolation non permise (ISO 22476-4, D.4.3.1 : au moins 2 paliers après pfM) ou pression limite atteinte (V ≥ VL). Sinon pLM &gt; dernier palier.</p>}
       </div>
       <div><div className="mb-1 text-sm font-medium">Points à vérifier</div><p className="mb-1 text-xs text-muted-foreground">{C.norme}</p><ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">{C.verifier.map((v, i) => <li key={i}>{v}</li>)}</ul></div>
       <span className="hidden">{e.id}</span>
