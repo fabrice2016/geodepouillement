@@ -140,6 +140,15 @@ if (typeof document !== 'undefined') {
 export const activeSondage = (p: Project): Sondage | undefined => p.sondages.find((s) => s.id === p.activeId) ?? p.sondages[0]
 
 export const actions = {
+  /** Réordonne les sondages : `id` prend la place de `toId` (glisser-déposer) ou se décale de `delta` rangs */
+  moveSondage(id: string, to: string | number) {
+    useProject.getState().edit((d) => {
+      const i = d.sondages.findIndex((s) => s.id === id); if (i < 0) return
+      const j = typeof to === 'number' ? Math.max(0, Math.min(d.sondages.length - 1, i + to)) : d.sondages.findIndex((s) => s.id === to)
+      if (j < 0 || j === i) return
+      const [s] = d.sondages.splice(i, 1); d.sondages.splice(j, 0, s)
+    })
+  },
   addSondage(name?: string, grp?: string) {
     const id = uid('S')
     useProject.getState().edit((d) => {

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine } from 'lucide-react'
+import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, GripVertical } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useReorder } from '@/components/reorder'
 import { Button } from '@/components/ui/button'
@@ -56,8 +56,9 @@ export function SondagesPage() {
         </div>
         <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto scroll-thin px-2 pb-3 max-h-[40vh] lg:max-h-none">
           {list.map((s) => (
-            <li key={s.id}>
-              <button onClick={() => useProject.getState().setActive(s.id)} className={cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors', s.id === active?.id ? 'bg-primary/10 ring-1 ring-primary/30' : 'hover:bg-accent')}>
+            <li key={s.id} draggable={!q && !filter} onDragStart={(e) => { e.dataTransfer.setData('text/sondage', s.id); e.dataTransfer.effectAllowed = 'move' }} onDragOver={(e) => { if (e.dataTransfer.types.includes('text/sondage')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('text/sondage'); if (id && id !== s.id) { e.preventDefault(); actions.moveSondage(id, s.id) } }} className="group relative">
+              {!q && !filter && <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-muted-foreground/0 group-hover:text-muted-foreground" aria-hidden><GripVertical className="h-3.5 w-3.5" /></span>}
+              <button onKeyDown={(e) => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); actions.moveSondage(s.id, e.key === 'ArrowUp' ? -1 : 1) } }} title={!q && !filter ? 'Glisser pour réordonner (ou Alt + ↑ / ↓)' : undefined} onClick={() => useProject.getState().setActive(s.id)} className={cn('flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors', s.id === active?.id ? 'bg-primary/10 ring-1 ring-primary/30' : 'hover:bg-accent')}>
                 <MiniStrip sdId={s.id} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm font-medium"><span className="truncate">{s.name}</span>{!s.strata.length && <Badge variant="warning" className="px-1 py-0">sans strate</Badge>}</span>
