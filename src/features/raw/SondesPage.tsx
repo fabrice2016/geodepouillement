@@ -113,7 +113,7 @@ function Editor({ s, used, onDeleted }: { s: Sonde; used: number; onDeleted: () 
       </Card>
 
       <Card>
-        <CardHeader className="pb-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle className="text-base">Étalonnage : résistance propre pe(Vr)</CardTitle><CardDescription>Étalonnage à l’air de la sonde (B.4.3) ; fonction pe(Vr) selon D.1.3.</CardDescription></div>
+        <CardHeader className="pb-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle className="text-base">Étalonnage : résistance propre pe(Vr)</CardTitle><CardDescription>Étalonnage à l’air de la sonde (B.4.3) ; fonction pe(Vr) selon D.1.3, tracée en Vr = f(pe) comme la courbe expérimentale de la figure B.4.</CardDescription></div>
           <div className="flex flex-wrap gap-2">
             <ToggleGroup type="single" value={s.modeEta === 'direct' ? 'direct' : 'brut'} onValueChange={(v) => v && patch((x) => { x.modeEta = v })}><ToggleGroupItem value="brut">Depuis les relevés</ToggleGroupItem><ToggleGroupItem value="direct">Valeurs saisies</ToggleGroupItem></ToggleGroup>
             <ToggleGroup type="single" value={s.peMethod} onValueChange={(v) => v && patch((x) => { x.peMethod = v })}>{Object.entries(PE_METHODES).map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}</ToggleGroup></div></div></CardHeader>
@@ -124,7 +124,7 @@ function Editor({ s, used, onDeleted }: { s: Sonde; used: number; onDeleted: () 
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               <ReleveTable rows={s.eta.rows} unit={s.unitP} onChange={(fn) => patch((x) => fn(x.eta.rows))} />
-              <div>{o.info.eta ? <XYChart height={260} xLabel="Vr (cm³)" yLabel="pe (MPa)" series={[{ pts: o.info.eta.pts.map((r: any) => ({ x: r.v, y: r.p })), color: '#9333ea', line: false }, { pts: (() => { const a = o.info.eta.pts, v0 = a[0].v, v1 = a[a.length - 1].v; return Array.from({ length: 61 }, (_, k) => { const v = v0 + ((v1 - v0) * k) / 60; return { x: v, y: o.peFn(v) } }) })(), color: '#ea580c', dots: false }]} />
+              <div>{o.info.eta ? <XYChart height={260} xLabel="pe (MPa)" yLabel="Vr (cm³)" series={[{ pts: o.info.eta.pts.map((r: any) => ({ x: r.p, y: r.v })), color: '#9333ea', line: false }, { pts: (() => { const a = o.info.eta.pts, v0 = a[0].v, v1 = a[a.length - 1].v; return Array.from({ length: 61 }, (_, k) => { const v = v0 + ((v1 - v0) * k) / 60; return { x: o.peFn(v), y: v } }) })(), color: '#ea580c', dots: false }]} />
                 : <p className="flex h-40 items-center justify-center text-sm text-muted-foreground">Étalonnage : au moins 2 points (pression, V60).</p>}</div>
             </div>
           )}
