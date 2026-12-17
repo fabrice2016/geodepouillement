@@ -44,6 +44,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
   const [zoom, setZoom] = React.useState<{ x0: number; x1: number; y0: number; y1: number } | null>(null)
   const [brush, setBrush] = React.useState(false)
   const [sel, setSel] = React.useState<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>(null)
+  const [tip, setTip] = React.useState<{ px: number; py: number; col: string; lines: string[] } | null>(null)
   const view = React.useRef<Dom | null>(null)
   const anim = React.useRef(0)
   const [, force] = React.useReducer((x: number) => x + 1, 0)
@@ -135,6 +136,20 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
   const inX = (v: number) => v >= x0 - 1e-9 && v <= x1 + 1e-9, inY = (v: number) => v >= y0 - 1e-9 && v <= y1 + 1e-9
   const pxToData = (px: number, py: number) => ({ x: x0 + ((px - m.l) / (W - m.l - m.r)) * (x1 - x0), y: y0 + ((H - m.b - py) / (H - m.t - m.b)) * (y1 - y0) })
   const svgPt = (ev: React.PointerEvent) => { const r = (local.current as SVGSVGElement).getBoundingClientRect(); return { x: ((ev.clientX - r.left) * W) / r.width, y: ((ev.clientY - r.top) * H) / r.height } }
+  // infobulle : point mesuré le plus proche du curseur (rayon 14 px), nom de la courbe, abscisse et ordonnée
+  const onHover = (ev: React.PointerEvent) => {
+    if (drag || sel || brush) { if (tip) setTip(null); return }
+    const q = svgPt(ev); let best: { d: number; px: number; py: number; s: Spec['series'][number]; p: number[] } | null = null
+    spec.series.forEach((sr) => {
+      if (!sr.dots || hid.has(sr.color)) return
+      const YY = sr.y2 ? Y2 : Y
+      sr.pts.forEach((p) => { if (!ok(p[0]) || !ok(p[1])) return; const px = X(p[0]), py = YY(p[1]), d = Math.hypot(px - q.x, py - q.y); if (d <= 14 && (!best || d < best.d)) best = { d, px, py, s: sr, p } })
+    })
+    if (!best) { if (tip) setTip(null); return }
+    const b = best as { px: number; py: number; s: Spec['series'][number]; p: number[] }
+    const name = spec.legend?.find(([c]) => c === b.s.color)?.[1]
+    setTip({ px: b.px, py: b.py, col: b.s.color, lines: [...(name ? [name] : []), `${spec.xl} : ${f(b.p[0], 3)}`, `${(b.s.y2 ? spec.y2l : spec.yl) ?? ''} : ${f(b.p[1], Math.abs(b.p[1]) < 10 ? 2 : 1)}`] })
+  }
   const clip = 'clip-' + uid
   const toX = (clientX: number) => {
     const sv = (local.current as SVGSVGElement), r = sv.getBoundingClientRect()
@@ -207,7 +222,7 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
         </button>
         {zoom && <button type="button" onClick={() => setZoom(null)} className="inline-flex h-7 items-center rounded-md border bg-card px-2 text-xs text-muted-foreground hover:text-foreground">Vue entière</button>}
       </div>
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={spec.title} style={{ fontSize: 11, fill: 'hsl(var(--foreground))' }}>
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={spec.title} style={{ fontSize: 11, fill: 'hsl(var(--foreground))' }} onPointerMove={onHover} onPointerLeave={() => setTip(null)}>
         <defs><clipPath id={clip}><rect x={m.l} y={m.t} width={pw0} height={ph0} /></clipPath></defs>
         {!spec.hideTitle && <text x={m.l} y={15} fontWeight={650} fontSize={12.5}>{spec.title}</text>}
         {tx.t.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={m.t} y2={H - m.b} stroke="hsl(var(--border))" /><text x={X(v)} y={H - m.b + 14} textAnchor="middle" fill="hsl(var(--muted-foreground))">{lab ? lab(v) : f(v, tx.dec)}</text></g>)}
@@ -268,6 +283,11 @@ export function SpecChart({ spec, width = 640, height, onHandle, svgRef }: { spe
             </g>
           )
         })}
+        {tip && (() => {
+          const w = Math.max(...tip.lines.map((l) => l.length)) * 6 + 16, h = tip.lines.length * 15 + 8
+          const tx0 = tip.px + 12 + w > W - 4 ? tip.px - 12 - w : tip.px + 12, ty0 = Math.max(4, Math.min(H - h - 4, tip.py - h - 8))
+          return <g pointerEvents="none"><circle cx={tip.px} cy={tip.py} r={6} fill="none" stroke={ln(tip.col)} strokeWidth={2} /><rect x={tx0} y={ty0} width={w} height={h} rx={5} fill="hsl(var(--popover))" stroke="hsl(var(--border))" />{tip.lines.map((l, i) => <text key={i} x={tx0 + 8} y={ty0 + 15 + i * 15} fontWeight={i === 0 && tip.lines.length > 2 ? 650 : 400} style={{ fill: 'hsl(var(--popover-foreground))' }}>{l}</text>)}</g>
+        })()}
         {brush && <rect x={m.l} y={m.t} width={pw0} height={ph0} fill="transparent" {...brushProps} />}
         {sel && <rect x={Math.min(sel.a.x, sel.b.x)} y={Math.min(sel.a.y, sel.b.y)} width={Math.abs(sel.b.x - sel.a.x)} height={Math.abs(sel.b.y - sel.a.y)} fill="hsl(var(--primary) / 0.12)" stroke="hsl(var(--primary))" strokeDasharray="4 3" pointerEvents="none" />}
       </svg>
