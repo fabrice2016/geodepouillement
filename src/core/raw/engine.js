@@ -1879,10 +1879,12 @@ const FTOOLS = {
   carottier:{ l:'Carottier', d:'<path d="M7 2v15M17 2v15M7 2h10"/><path d="M7 17l1.7 4.5 1.65-4.5 1.65 4.5 1.65-4.5 1.65 4.5 1.7-4.5"/><path d="M10.2 4v12.5M13.8 4v12.5" stroke-dasharray="1.5 1.5"/>' },
   mft:{ l:'Marteau fond de trou', d:'<path d="M9.5 2h5v5h-5z"/><path d="M7 7h10v9H7z"/><path d="M7 16q5 7 10 0"/><circle cx="9.6" cy="19" r=".8"/><circle cx="12" cy="20.4" r=".8"/><circle cx="14.4" cy="19" r=".8"/><path d="M10.2 9.5v4M13.8 9.5v4" stroke-dasharray="1.2 1.2"/>' },
   lames:{ l:'Trépan à lames (PDC)', d:'<path d="M10 2h4v5h-4z"/><path d="M12 7L5.5 18l3.2 3.5M12 7l6.5 11-3.2 3.5M12 7v14.5"/><path d="M5.5 18h13"/>' },
-  battage:{ l:'Battage / pointe', d:'<path d="M9 2h6v7H9z"/><path d="M12 9v5"/><path d="M8 14h8l-4 8z"/><path d="M9.5 5.5h5"/>' }
+  battage:{ l:'Battage / pointe', d:'<path d="M9 2h6v7H9z"/><path d="M12 9v5"/><path d="M8 14h8l-4 8z"/><path d="M9.5 5.5h5"/>' },
+  pelle:{ l:'Pelle mécanique', d:'<path d="M2 22h12M3 22v-3h10v3"/><path d="M4.5 19v-4.5h5V19"/><path d="M8.5 14.5L12.5 5l5.5 3.5"/><path d="M18 8.5l2.2 8"/><path d="M20.2 16.5l-3.4 3.2h5.2z"/>' },
+  manuel:{ l:'Outils manuels (pioche, pelle…)', d:'<path d="M4.5 21L16 6.5"/><path d="M11 3.5q7-.5 9.5 6"/><path d="M19.5 21L9 7.5"/><path d="M5.2 3.2L2.8 8.4 7.4 10l2.4-4.7z"/>' }
 };
 const toolIc = (k, px, col) => FTOOLS[k] ? `<svg class="ftool" viewBox="0 0 24 24" width="${px || 22}" height="${px || 22}" fill="none" stroke="${col || 'currentColor'}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FTOOLS[k].d}</svg>` : '';
-const toolOf = (sd, meta) => { if (sd && sd.outil && FTOOLS[sd.outil.k]) return sd.outil.k; const t = String((meta && meta.outil) || '').toLowerCase(); return /tari/.test(t) ? 'tariere' : /tric|molette/.test(t) ? 'tricone' : /carott/.test(t) ? 'carottier' : /mft|marteau|fond de trou/.test(t) ? 'mft' : /pdc|lame|trépan|trepan/.test(t) ? 'lames' : /batt|pointe/.test(t) ? 'battage' : ''; };
+const toolOf = (sd, meta) => { if (sd && sd.outil && FTOOLS[sd.outil.k]) return sd.outil.k; const t = String((meta && meta.outil) || '').toLowerCase(); return /pelle|pelleteuse|rétro|retro|tranch/.test(t) && !/manuel/.test(t) ? 'pelle' : /manuel|pioche|bêche|beche/.test(t) ? 'manuel' : /tari/.test(t) ? 'tariere' : /tric|molette/.test(t) ? 'tricone' : /carott/.test(t) ? 'carottier' : /mft|marteau|fond de trou/.test(t) ? 'mft' : /pdc|lame|trépan|trepan/.test(t) ? 'lames' : /batt|pointe/.test(t) ? 'battage' : ''; };
 
 const coupeTicks = t => {
   const a = t.min, b = t.max, rng = b - a; if (!(rng > 0)) return [];

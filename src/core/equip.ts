@@ -21,7 +21,7 @@ export const eqSubscribe = (f: () => void) => { eqSubs.add(f); return () => { eq
 export const eqVersion = () => eqVer
 try { const q = JSON.parse(localStorage.getItem('dep.eqcol') || '{}'); Object.keys(q).forEach((k) => { if (EQ_DEF[k] && /^#[0-9a-f]{6}$/i.test(q[k])) { if (EQ_MAT[k]) EQ_MAT[k].c = q[k]; else EQ_COL[k] = q[k] } }) } catch { /* ignoré */ }
 export const EQ_CAPOT: Record<string, string> = { aucun: 'Aucun', bouche: 'Bouchon de tête', affleurant: 'Capot affleurant' }
-export const OUTILS: Record<string, string> = { tariere: 'Tarière', tricone: 'Tricône', carottier: 'Carottier', mft: 'Marteau fond de trou', lames: 'Trépan à lames (PDC)', battage: 'Battage / pointe' }
+export const OUTILS: Record<string, string> = { tariere: 'Tarière', tricone: 'Tricône', carottier: 'Carottier', mft: 'Marteau fond de trou', lames: 'Trépan à lames (PDC)', battage: 'Battage / pointe', pelle: 'Pelle mécanique', manuel: 'Outils manuels (pioche, pelle…)' }
 
 export const hasEquip = (e?: Equip) => !!e && (e.tubes.length > 0 || e.fills.length > 0 || e.eau.length > 0)
 export const blankEquip = (): Equip => ({ tubes: [], fills: [], eau: [], capot: 'aucun', fond: true })
