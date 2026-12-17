@@ -117,7 +117,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <button onClick={() => setTab('controles')} className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5', nOk === qc.length && !R.flags.length ? 'text-success' : 'border-warning/40 bg-warning/5 text-warning')}>{nOk === qc.length && !R.flags.length ? <><Check className="h-3 w-3" /> Contrôles {nOk}/{qc.length} OK</> : <><AlertTriangle className="h-3 w-3" /> {qc.length - nOk + R.flags.length} point(s) à vérifier →</>}</button>
           <span className={cn(R.manuel && 'font-medium text-warning')}>{R.manuel ? 'Réglage manuel' : 'Calcul automatique'}</span>
-          {plMeth && <><span>·</span><span>pLM : {plMeth.toLowerCase()}</span></>}
+          {plMeth && <><span>·</span><span>{pl?.mode === 'dernier palier' ? plMeth : `pLM : ${plMeth.toLowerCase()}`}</span></>}
           <Collapsible><CollapsibleTrigger className="inline-flex items-center gap-1 underline-offset-2 hover:underline [&[data-state=open]>svg]:rotate-180"><ChevronDown className="h-3 w-3 transition-transform" />Détails</CollapsibleTrigger>
             <CollapsibleContent className="absolute z-10 mt-2 grid data-[state=closed]:hidden max-w-md grid-cols-2 gap-x-6 gap-y-1 rounded-lg border bg-popover p-3 text-xs shadow-md">{extra.map(([l, v]) => <div key={l} className="flex justify-between gap-3"><span>{l}</span><b className="num text-foreground">{v}</b></div>)}</CollapsibleContent></Collapsible>
         </div>

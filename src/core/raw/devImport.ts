@@ -52,7 +52,9 @@ export function classifyEssai(c: ImportCtx, nm: unknown, key: string, z: number,
   return r
 }
 const impCom = (old: unknown, line: string) => { const base = String(old || '').replace(/(?:^|\s*\|\s*)Import [^|]*? · essai \d+ du [^|]*$/, '').trim(); return base ? base + ' | ' + line : line } // garde la note de l'utilisateur
-const calRowsOf = (c: any) => (c && c.tube ? c.tube.rows.map((r: any) => ({ p: r.pr, v60: r.v60 })) : [])
+/** pression du palier : celle lue à 60 s (pr60), comme EXPRS et la norme (volumes à 60 s) ; à défaut, la consigne en début de palier */
+const pPalier = (r: any) => (ok(r.pr60) ? r.pr60 : r.pr)
+const calRowsOf = (c: any) => (c && c.tube ? c.tube.rows.map((r: any) => ({ p: pPalier(r), v60: r.v60 })) : [])
 const limRowsOf = (l: LimFile, unitP: string) => { const U = (CAT.pressio as any).unitesP[unitP] || 1; return l.rows.filter((q) => ok(q.p) && ok(q.v60)).map((q) => ({ p: +((q.p as number) * 0.1 / U).toFixed(5), v60: q.v60 })) }
 function sondeFromCal(serial: string, cal: any, t0: any) { // t0 : un essai du même appareil (géométrie)
   const s: any = newSonde('Sonde ' + serial), src = cal || {}
@@ -60,10 +62,10 @@ function sondeFromCal(serial: string, cal: any, t0: any) { // t0 : un essai du m
   const m = /TF\s*(\d+)/i.exec((t0 || src).tubeCode || '')
   s.lc = (t0 || src).lc ?? null; s.di = (t0 || src).di ?? null; s.dci = (t0 || src).dci ?? null; s.dc = m ? +m[1] : null
   if (src.tube) {
-    s.cal.rows = src.tube.rows.map((r: any) => ({ p: r.pr, v60: r.v60 }))
+    s.cal.rows = src.tube.rows.map((r: any) => ({ p: pPalier(r), v60: r.v60 }))
     s.cal.i0 = calI0(s.cal.rows); s.calDate = dateIso(dateMs(src.tube.date))
   }
-  if (src.air) s.eta.rows = src.air.rows.map((r: any) => ({ p: r.pr, v60: r.v60 }))
+  if (src.air) s.eta.rows = src.air.rows.map((r: any) => ({ p: pPalier(r), v60: r.v60 }))
   return s
 }
 
@@ -187,7 +189,7 @@ export const defaultDevForm = (M: DevModel): DevForm => {
 export function buildDevPlan(M: DevModel, F: DevForm, ctx: ImportCtx): any[] {
   const { G, lims, calS, csvG } = M
   const cr = !!F.cr, maxJ = +F.cj > 0 ? +F.cj : CAL_JOURS_DEF, out: any[] = []
-  const devRows = (t: any) => t.rows.map((q: any) => ({ p: q.pr, v15: q.v15, v30: q.v30, v60: q.v60 }))
+  const devRows = (t: any) => t.rows.map((q: any) => ({ p: pPalier(q), v15: q.v15, v30: q.v30, v60: q.v60 }))
   const calInfo = (v: string) => { // nombre de paliers de calibrage et date de calibrage de la sonde choisie, après application des fichiers
     let n = 0, ms: number | null = null
     const s = v && sondeOf(ctx, v)
