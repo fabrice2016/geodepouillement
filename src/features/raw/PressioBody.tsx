@@ -78,6 +78,7 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
     { k: 'EM', l: <>E<sub>M</sub> · Module</>, v: out.EM, d: 2, s: ok(R.p2) ? `Plage p1 → p2 · ${(R.nseg as number) + 1} paliers` : '', lock: !!R.manuel, c: '#D96B27' },
     { k: 'Pl', l: <>p<sub>LM</sub> · Pression limite</>, v: out.Pl, d: 2, s: plMeth ?? '', net: ok(out.Pl) && ok(out.p0) ? out.Pl - out.p0 : null, nl: <>p*<sub>LM</sub></>, tag: pl?.mode === 'extrapolée' ? 'extrapolée' : pl?.mode === 'dernier palier' ? 'dernier palier' : '', c: '#d9731f' },
     { k: 'Pf', l: <>p<sub>fM</sub> · Pression de fluage</>, v: out.Pf, d: 2, s: R.pfManuel ? 'Imposée' : 'Intersection droites de fluage', net: ok(out.Pf) && ok(out.p0) ? out.Pf - out.p0 : null, nl: <>p*<sub>fM</sub></>, c: '#1E6091' },
+    { k: 'rat', l: <>E<sub>M</sub> / p*<sub>LM</sub></>, v: ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0 ? out.EM / (out.Pl - out.p0) : NaN, d: 1, pre: pl?.mode === 'extrapolée' || pl?.mode === 'dernier palier' ? '< ' : '', s: 'Rapport EM / p*LM (pLM minorée : rapport majoré). Guide : 8 à 15 pour un sol en place non remanié.', c: '#5b6b7b' },
     { k: 'p0', l: <>σ<sub>hs</sub> (p0) · Contrainte</>, v: out.p0, d: 3, s: e.p0?.mode === 'saisi' ? 'Saisie' : 'Calculée (K0, σ′v0, nappe)', c: '#8a948f' },
   ]
 
@@ -104,14 +105,14 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
       </TabsList>
       <TabsContent value="courbes" className="mt-0 space-y-3">
         {/* résultats : l'essentiel */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {kpis.map((k) => (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {kpis.map((k) => { const net1 = (k.k === 'Pl' || k.k === 'Pf') && ok(k.net); return (   /* tuiles pLM et pfM : la pression nette (p*LM, p*fM) en valeur principale, la pression brute en rappel */
             <div key={k.k} className={cn('rounded-xl border bg-card px-3.5 py-2', !ok(k.v) && 'opacity-50')} title={k.s}>
-              <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{k.l}</span>{k.lock && <Lock className="h-3 w-3 shrink-0" aria-label="Réglage manuel" />}
-                {k.k === 'Pl' && R.extrapDispo ? <label className="flex shrink-0 cursor-pointer items-center gap-1.5" title={`Retenir la valeur extrapolée${(R.plExtrap as { pl?: number | null } | undefined)?.pl != null ? ` (${fx((R.plExtrap as { pl: number }).pl)} MPa)` : ''} · ISO 22476-4, D.4.3.1 : permise car au moins 2 paliers suivent pfM. Sinon pLM > dernier palier.`}>extrapoler<Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={e.bornes?.extrap === true} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} /></label> : null}</div>
-              <div className="flex flex-wrap items-baseline gap-x-1.5"><b className="num text-xl font-semibold">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <span className="text-[11px] font-medium text-warning">{k.tag}</span>}{k.nl && <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{k.nl} = <span className="num text-foreground">{fx(k.net, 2)}</span></span>}</div>
+              <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{net1 ? (k.k === 'Pl' ? <>p*<sub>LM</sub> · Limite nette</> : <>p*<sub>fM</sub> · Fluage net</>) : k.l}</span>{k.lock && <Lock className="h-3 w-3 shrink-0" aria-label="Réglage manuel" />}
+                {k.k === 'Pl' && R.extrapDispo ? <label className="flex shrink-0 cursor-pointer items-center gap-1.5" title={`Retenir la valeur extrapolée${(R.plExtrap as { pl?: number | null } | undefined)?.pl != null ? ` (${fx((R.plExtrap as { pl: number }).pl)} MPa)` : ''} · ISO 22476-4, D.4.3.1 : permise car au moins 2 paliers suivent pfM. Sinon pLM > dernier palier.`}>extrap.<Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={e.bornes?.extrap === true} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} /></label> : null}</div>
+              <div className="flex flex-wrap items-baseline gap-x-1.5"><b className="num text-xl font-semibold">{k.pre}{net1 ? fx(k.net, 2) : fx(k.v, k.d)}</b>{k.k !== 'rat' && <span className="text-xs text-muted-foreground">MPa</span>}{k.tag && <span className="text-[11px] font-medium text-warning">{k.tag}</span>}{k.nl && <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{net1 ? (k.k === 'Pl' ? <>p<sub>LM</sub></> : <>p<sub>fM</sub></>) : k.nl} = <span className="num text-foreground">{net1 ? fx(k.v, 2) : fx(k.net, 2)}</span></span>}</div>
             </div>
-          ))}
+          ) })}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <button onClick={() => setTab('controles')} className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5', nOk === qc.length && !R.flags.length ? 'text-success' : 'border-warning/40 bg-warning/5 text-warning')}>{nOk === qc.length && !R.flags.length ? <><Check className="h-3 w-3" /> Contrôles {nOk}/{qc.length} OK</> : <><AlertTriangle className="h-3 w-3" /> {qc.length - nOk + R.flags.length} point(s) à vérifier →</>}</button>
