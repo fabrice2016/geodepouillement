@@ -89,15 +89,18 @@ export const creditsOf = (bg: PlanBg) => [...new Set([...BASES.filter((b) => b.i
 
 /** Plan de masse importé : image calée sur deux points (similitude : rotation, échelle, translation) */
 export function planImgMatrix(img: PlanImg, toPlan: (x: number, y: number) => [number, number] | null) {
-  const A = toPlan(img.a.x, img.a.y), B = toPlan(img.b.x, img.b.y)
-  if (!A || !B) return null
-  const dpx = img.b.px - img.a.px, dpy = -(img.b.py - img.a.py) // pixels, ordonnée vers le haut
-  const den = dpx * dpx + dpy * dpy
+  // tous les points de calage : similitude (rotation + échelle + translation) ajustée par moindres carrés, en nombres complexes
+  const P = (img.pts && img.pts.length >= 2 ? img.pts : [img.a, img.b]).map((q) => ({ z: [q.px, -q.py] as [number, number], w: toPlan(q.x, q.y) })).filter((q): q is { z: [number, number]; w: [number, number] } => !!q.w)
+  if (P.length < 2) return null
+  const n = P.length, zm = [P.reduce((t, q) => t + q.z[0], 0) / n, P.reduce((t, q) => t + q.z[1], 0) / n], wm = [P.reduce((t, q) => t + q.w[0], 0) / n, P.reduce((t, q) => t + q.w[1], 0) / n]
+  let nr = 0, ni = 0, den = 0
+  for (const q of P) {
+    const zr = q.z[0] - zm[0], zi = q.z[1] - zm[1], wr = q.w[0] - wm[0], wi = q.w[1] - wm[1]
+    nr += zr * wr + zi * wi; ni += zr * wi - zi * wr; den += zr * zr + zi * zi // Σ conj(z)·w
+  }
   if (!den) return null
-  const dx = B[0] - A[0], dy = B[1] - A[1]
-  const mr = (dx * dpx + dy * dpy) / den, mi = (dy * dpx - dx * dpy) / den // multiplicateur complexe m = (B−A)/(b−a)
-  const zr = img.a.px, zi = -img.a.py
-  const tx = A[0] - (mr * zr - mi * zi), ty = A[1] - (mr * zi + mi * zr) // image de l'origine du pixel (0,0)
+  const mr = nr / den, mi = ni / den
+  const tx = wm[0] - (mr * zm[0] - mi * zm[1]), ty = wm[1] - (mr * zm[1] + mi * zm[0]) // image de l'origine du pixel (0,0)
   return { mr, mi, tx, ty }
 }
 export function PlanImage({ img, op, toPlan, f }: { img: PlanImg; op: number; toPlan: (x: number, y: number) => [number, number] | null; f: Frame }) {

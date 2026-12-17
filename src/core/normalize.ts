@@ -91,7 +91,7 @@ export function normalizeProject(s: any): Project | null {
     crs: typeof s.crs === 'string' ? s.crs : 'local', geo, par, gprof, gniv,
   }
   const pi = s.planImg, pt = (q: any) => q && ['px', 'py', 'x', 'y'].every((k) => Number.isFinite(+q[k]))
-  if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y } }
+  if (pi && typeof pi.src === 'string' && pi.src.startsWith('data:image/') && pt(pi.a) && pt(pi.b)) proj.planImg = { name: String(pi.name || 'Plan'), src: pi.src, w: +pi.w || 1, h: +pi.h || 1, a: { px: +pi.a.px, py: +pi.a.py, x: +pi.a.x, y: +pi.a.y }, b: { px: +pi.b.px, py: +pi.b.py, x: +pi.b.x, y: +pi.b.y }, ...(Array.isArray(pi.pts) && pi.pts.length >= 2 && pi.pts.every(pt) ? { pts: pi.pts.map((q: any) => ({ px: +q.px, py: +q.py, x: +q.x, y: +q.y })) } : {}) }
   const rp = s.refPlan
   if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
   if (typeof s.adresse === 'string' && s.adresse.trim()) {

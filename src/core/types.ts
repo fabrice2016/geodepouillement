@@ -51,7 +51,8 @@ export interface Sondage {
 export interface CalcPar { gw: number; gam: number; k0: number; a: number; er: number; nkt: number; M: number; H: number; A: number; Mp: number }
 
 export interface PlanImgPt { px: number; py: number; x: number; y: number }
-export interface PlanImg { name: string; src: string; w: number; h: number; a: PlanImgPt; b: PlanImgPt }
+/** Plan de masse calé : a et b = deux premiers points de calage ; pts = tous les points (≥ 2), ajustés par moindres carrés (rotation, échelle, translation) */
+export interface PlanImg { name: string; src: string; w: number; h: number; a: PlanImgPt; b: PlanImgPt; pts?: PlanImgPt[] }
 
 export interface Project {
   name: string

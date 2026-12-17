@@ -422,7 +422,7 @@ export const actions = {
   setCrs(crs: string, convert: boolean) {
     useProject.getState().edit((d) => {
       if (convert) d.sondages.forEach((s) => { if (ok(s.x) && ok(s.y)) { const c = convertCrs(d.crs, crs, s.x as number, s.y as number); if (c) { const dec = crs === 'wgs84' ? 7 : 2; s.x = +c[0].toFixed(dec); s.y = +c[1].toFixed(dec) } } })
-      if (convert && d.planImg) for (const q of [d.planImg.a, d.planImg.b]) { const c = convertCrs(d.crs, crs, q.x, q.y); if (c) { const dec = crs === 'wgs84' ? 7 : 2; q.x = +c[0].toFixed(dec); q.y = +c[1].toFixed(dec) } } // le calage du plan de masse suit le repère
+      if (convert && d.planImg) for (const q of [d.planImg.a, d.planImg.b, ...(d.planImg.pts ?? [])]) { const c = convertCrs(d.crs, crs, q.x, q.y); if (c) { const dec = crs === 'wgs84' ? 7 : 2; q.x = +c[0].toFixed(dec); q.y = +c[1].toFixed(dec) } } // le calage du plan de masse suit le repère
       d.crs = crs
     })
   },
