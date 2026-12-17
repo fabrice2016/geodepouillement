@@ -126,14 +126,16 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
             <CardTitle className="text-sm">Courbes pressiométriques et de fluage</CardTitle>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              {view === 'corr' && ok(R.p2) && <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground" title="Les repères p1, p2 et pf se calent sur le point de mesure le plus proche pendant le glissement."><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={snap} onCheckedChange={setSnap} />Aimanter</label>}
+              {view === 'corr' && <label className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', R.extrapDispo ? 'cursor-pointer' : 'opacity-50')} title={R.extrapDispo ? `Retenir la valeur extrapolée${(R.plExtrap as { pl?: number | null } | undefined)?.pl != null ? ` (${fx((R.plExtrap as { pl: number }).pl)} MPa)` : ''} · ISO 22476-4, D.4.3.1. Sinon pLM > dernier palier.` : 'Extrapolation non permise (D.4.3.1 : au moins 2 paliers après pfM) ou pression limite atteinte.'}><Switch disabled={!R.extrapDispo} className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={R.extrapDispo === true && e.bornes?.extrap === true} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} />Extrapoler</label>}
               <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as typeof view)} aria-label="Type de courbe"><ToggleGroupItem value="corr">Corrigée</ToggleGroupItem><ToggleGroupItem value="brute">Brute</ToggleGroupItem><ToggleGroupItem value="inv">1/V</ToggleGroupItem></ToggleGroup>
               <Button variant="ghost" size="icon-sm" aria-label="Télécharger le graphique (SVG)" title="Télécharger le graphique (SVG)" onClick={() => { const sv = svgRef.current; if (!sv) return; const src = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(sv).replace('<svg ', '<svg font-family="Arial, sans-serif" ').replace(/hsl\(var\(--[a-z-]+\)\)/g, '#999'); download(src, `courbe_${fx(e.z, 2).replace(',', '_')}m.svg`, 'image/svg+xml') }}><Download /></Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
             {spec ? <SpecChart key={e.id + view} spec={spec} width={760} onHandle={onHandle} svgRef={svgRef} /> : <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground"><p>Pas encore de courbe : saisissez au moins 4 paliers de pression et de volume.</p><Button variant="outline" size="sm" onClick={() => setTab('releves')}>Saisir les relevés</Button></div>}
-            {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique (valeurs exactes et aimantation : onglet Réglages).</p>}
+            {view === 'corr' && ok(R.p2) && <p className="text-xs text-muted-foreground">Glissez les repères p1, p2 et pf sur la courbe pour ajuster la plage pseudo-élastique (valeurs exactes : onglet Réglages).</p>}
           </CardContent>
         </Card>
 
