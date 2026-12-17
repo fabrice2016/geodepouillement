@@ -107,7 +107,8 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {kpis.map((k) => (
             <div key={k.k} className={cn('rounded-xl border bg-card px-3.5 py-2', !ok(k.v) && 'opacity-50')} title={k.s}>
-              <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{k.l}</span>{k.lock && <Lock className="h-3 w-3 shrink-0" aria-label="Réglage manuel" />}</div>
+              <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{k.l}</span>{k.lock && <Lock className="h-3 w-3 shrink-0" aria-label="Réglage manuel" />}
+                {k.k === 'Pl' && R.extrapDispo ? <label className="flex shrink-0 cursor-pointer items-center gap-1.5" title={`Retenir la valeur extrapolée${(R.plExtrap as { pl?: number | null } | undefined)?.pl != null ? ` (${fx((R.plExtrap as { pl: number }).pl)} MPa)` : ''} · ISO 22476-4, D.4.3.1 : permise car au moins 2 paliers suivent pfM. Sinon pLM > dernier palier.`}>extrapoler<Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={e.bornes?.extrap === true} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} /></label> : null}</div>
               <div className="flex flex-wrap items-baseline gap-x-1.5"><b className="num text-xl font-semibold">{fx(k.v, k.d)}</b><span className="text-xs text-muted-foreground">MPa</span>{k.tag && <span className="text-[11px] font-medium text-warning">{k.tag}</span>}{k.nl && <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{k.nl} = <span className="num text-foreground">{fx(k.net, 2)}</span></span>}</div>
             </div>
           ))}
@@ -257,8 +258,8 @@ function Calculs({ e, R }: { e: Essai; R: RawResult }) {
     <div className="space-y-4">
       {R.emFormule ? <p className="text-sm text-muted-foreground">EM : {String(R.emFormule)}</p> : null}
       <div>
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">Extrapolation de pLM</span>
-          {dispo ? <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={choisie} onCheckedChange={(v) => rawActions.patch(e.id, (d) => { d.bornes = { ...d.bornes, extrap: v } })} />Retenir la valeur extrapolée{px && px.pl != null ? ` (${fx(px.pl as number)} MPa)` : ''}</label> : null}
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2"><span className="text-sm font-medium">Extrapolation de pLM</span>
+          {dispo ? <span className="text-xs text-muted-foreground">{choisie ? 'Valeur extrapolée retenue' : 'Non retenue'} (interrupteur « extrapoler » sur la tuile pLM, onglet Courbes)</span> : null}
         </div>
         {m ? (
           <div className="overflow-hidden rounded-lg border"><Table>
