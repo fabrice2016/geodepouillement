@@ -7,21 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import { CATALOG, SMART, SMART_SD, TEST, normHeader } from '@/core/catalog'
-import { parseNum, readText, splitCells } from '@/lib/io'
+import { CATALOG, TEST } from '@/core/catalog'
+import { parseNum, splitCells } from '@/lib/io'
+import { decodeText } from '@/lib/coupes'
+import { guess, isPressioBilan, rowKeeper, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
-
-type Map1 = string // 'ignore' | 'sondage' | 'z' | 'p:test.key'
-const Z_NAMES = new Set(['z', 'prof', 'profondeur', 'depth', 'cote', 'zm', 'profm'])
-
-function guess(h: string): Map1 {
-  const n = normHeader(h)
-  if (SMART_SD.has(n)) return 'sondage'
-  if (Z_NAMES.has(n)) return 'z'
-  const c = SMART[n]?.[0]
-  return c ? 'p:' + c : 'ignore'
-}
 
 export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolean; onOpenChange: (o: boolean) => void; defaultTest: string }) {
   const project = useProject((s) => s.project)
@@ -35,15 +26,17 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
   const table = React.useMemo(() => text.split(/\r?\n/).filter((l) => l.trim()).map(splitCells), [text])
   const numericShare = (r: string[]) => r.filter((c) => parseNum(c) !== null).length / Math.max(1, r.length)
   const hasHeader = table.length > 0 && numericShare(table[0]) < 0.5
-  const body = hasHeader ? table.slice(1) : table
+  const keep = React.useMemo(() => rowKeeper(hasHeader ? table[0] : null), [table, hasHeader])
+  const body = React.useMemo(() => (hasHeader ? table.slice(1) : table).filter(keep), [table, hasHeader, keep])
+  const onlyPressio = hasHeader && isPressioBilan(table[0])
   const ncol = Math.max(0, ...table.map((r) => r.length))
 
   // proposer un mappage à chaque changement de contenu
   React.useEffect(() => {
     if (!table.length) { setMaps([]); return }
-    if (hasHeader) setMaps(Array.from({ length: ncol }, (_, i) => guess(table[0][i] ?? '')))
+    if (hasHeader) setMaps(Array.from({ length: ncol }, (_, i) => guess(table[0][i] ?? '', onlyPressio)))
     else setMaps(Array.from({ length: ncol }, (_, i) => (i === 0 ? 'z' : TEST[defaultTest]?.cols[i - 1] ? `p:${defaultTest}.${TEST[defaultTest].cols[i - 1].k}` : 'ignore')))
-  }, [text, hasHeader, ncol, defaultTest]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text, hasHeader, ncol, defaultTest, onlyPressio]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sdCol = maps.indexOf('sondage'), zCol = maps.indexOf('z')
   const items = React.useMemo(() => {
@@ -86,12 +79,12 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
       <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>Importer des mesures</DialogTitle>
-          <DialogDescription>Collez un tableau (Excel, CSV, TSV) ou choisissez un fichier. Les en-têtes sont reconnus automatiquement ; ajustez si besoin. Sans colonne « sondage », les valeurs vont dans <b>{active?.name ?? '—'}</b>.</DialogDescription>
+          <DialogDescription>Collez un tableau (Excel, CSV, TSV) ou choisissez un fichier. Les en-têtes sont reconnus automatiquement ; ajustez si besoin. L’export « bilan » du pressiomètre (.txt) est lu directement : seules les lignes « Essai » sont gardées, pas les calibrages ni étalonnages. Sans colonne « sondage », les valeurs vont dans <b>{active?.name ?? '—'}</b>.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><FileUp /> Choisir un fichier…</Button>
-            <input ref={fileRef} type="file" hidden accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await readText(f)); e.target.value = '' }} />
+            <input ref={fileRef} type="file" hidden accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(decodeText(await f.arrayBuffer())); e.target.value = '' }} />
             {hasHeader && table.length > 0 && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wand2 className="h-3.5 w-3.5" /> En-têtes détectés</span>}
           </div>
           <Textarea rows={5} placeholder={'Sondage;z;EM;Pl\nSP01;3;6,2;0,7\nSP01;6;9,1;1,1'} value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
