@@ -17,6 +17,7 @@ import type { PlanBg } from '@/store/ui'
 import type { PlanImg, PlanImgPt } from '@/core/types'
 import { BASES, OVERLAYS } from './sources'
 import { creditsOf } from './Basemap'
+import { CalibMap } from './CalibMap'
 
 const MAXPX = 2400
 
@@ -49,20 +50,30 @@ function Calib({ img, crs, onClose }: { img: Omit<PlanImg, 'a' | 'b'> & Partial<
   const set = (i: 0 | 1, p: Partial<PlanImgPt>) => setPts((q) => (i === 0 ? [{ ...q[0], ...p }, q[1]] : [q[0], { ...q[1], ...p }]))
   const done = pts.every((p) => ['px', 'py', 'x', 'y'].every((k) => Number.isFinite((p as Record<string, number>)[k]))) && (pts[0].px !== pts[1].px || pts[0].py !== pts[1].py)
   const lab = crs === 'wgs84' ? ['Longitude', 'Latitude'] : ['X', 'Y']
+  React.useEffect(() => { const p = pts[0]; if (next === 0 && ['px', 'py', 'x', 'y'].every((k) => Number.isFinite((p as Record<string, number>)[k])) && !Number.isFinite(pts[1].px)) setNext(1) }, [pts, next])
+  const geo = isGeoref(crs), cls = (i: 0 | 1) => `rounded-lg border p-3 space-y-2 cursor-pointer ${next === i ? 'border-primary ring-1 ring-primary' : ''}`
+  const full = (p: Partial<PlanImgPt>) => Number.isFinite(p.x) && Number.isFinite(p.y)
+  const marks = ([0, 1] as const).filter((i) => full(pts[i])).map((i) => ({ x: pts[i].x as number, y: pts[i].y as number, label: i === 0 ? 'A' : 'B' }))
+  const imgBox = (
+    <div className="space-y-1">
+      <div className="text-xs font-medium text-muted-foreground">Plan : cliquez le point {next === 0 ? 'A' : 'B'}</div>
+      <div className="relative max-h-[52vh] overflow-auto rounded-lg border bg-muted/30">
+        <div className="relative cursor-crosshair" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); set(next, { px: ((e.clientX - r.left) / r.width) * img.w, py: ((e.clientY - r.top) / r.height) * img.h }) }}>
+          <img src={img.src} alt="Plan à caler" className="block w-full select-none" draggable={false} />
+          {pts.map((p, i) => Number.isFinite(p.px) && Number.isFinite(p.py) ? <span key={i} className="pointer-events-none absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-primary text-[11px] font-bold text-primary-foreground shadow" style={{ left: `${(p.px! / img.w) * 100}%`, top: `${(p.py! / img.h) * 100}%` }}>{i === 0 ? 'A' : 'B'}</span> : null)}
+        </div>
+      </div>
+    </div>
+  )
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader><DialogTitle>Caler le plan de masse</DialogTitle><DialogDescription>Cliquez deux points de l’image dont vous connaissez les coordonnées (angles de bâtiment, bornes…), puis saisissez-les. Plus les points sont éloignés, plus le calage est précis.</DialogDescription></DialogHeader>
-        <div className="relative max-h-[50vh] overflow-auto rounded-lg border bg-muted/30">
-          <div className="relative cursor-crosshair" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); set(next, { px: ((e.clientX - r.left) / r.width) * img.w, py: ((e.clientY - r.top) / r.height) * img.h }); setNext(next === 0 ? 1 : 0) }}>
-            <img src={img.src} alt="Plan à caler" className="block w-full select-none" draggable={false} />
-            {pts.map((p, i) => Number.isFinite(p.px) && Number.isFinite(p.py) ? <span key={i} className="pointer-events-none absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-primary text-[11px] font-bold text-primary-foreground shadow" style={{ left: `${(p.px! / img.w) * 100}%`, top: `${(p.py! / img.h) * 100}%` }}>{i === 0 ? 'A' : 'B'}</span> : null)}
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">Prochain clic : point {next === 0 ? 'A' : 'B'} (le clic remplace la position du point). Repère du projet : {crsLabel(crs)}.</p>
+      <DialogContent className={`max-h-[94vh] overflow-y-auto ${geo ? 'max-w-6xl' : 'max-w-3xl'}`}>
+        <DialogHeader><DialogTitle>Caler le plan de masse</DialogTitle><DialogDescription>Choisissez le point actif (A puis B), cliquez-le sur le plan, puis cliquez le même endroit sur la carte (angle de bâtiment, borne…) : les coordonnées se remplissent seules. Prenez deux points éloignés pour un calage précis.</DialogDescription></DialogHeader>
+        {geo ? <div className="grid gap-3 lg:grid-cols-2">{imgBox}<div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">Carte : cliquez le point {next === 0 ? 'A' : 'B'}</div><CalibMap crs={crs} marks={marks} onPick={(x, y) => set(next, { x, y })} /></div></div> : imgBox}
+        <p className="text-xs text-muted-foreground">Point actif : {next === 0 ? 'A' : 'B'} (un nouveau clic remplace sa position). Repère du projet : {crsLabel(crs)}.{!geo && ' Choisissez un repère géoréférencé (Lambert-93, CC, WGS84) pour pointer sur une carte.'}</p>
         <div className="grid grid-cols-2 gap-4">
           {([0, 1] as const).map((i) => (
-            <div key={i} className="space-y-2 rounded-lg border p-3"><div className="text-sm font-semibold">Point {i === 0 ? 'A' : 'B'}</div>
+            <div key={i} className={cls(i)} onClick={() => setNext(i)}><div className="text-sm font-semibold">Point {i === 0 ? 'A' : 'B'}{next === i ? ' (actif)' : ''}</div>
               <div className="grid grid-cols-2 gap-2">
                 <Field label={`${lab[0]} (${unit})`}><NumInput className="h-9" decimals={crs === 'wgs84' ? 7 : 2} value={pts[i].x} onCommit={(v) => set(i, { x: v ?? undefined })} /></Field>
                 <Field label={`${lab[1]} (${unit})`}><NumInput className="h-9" decimals={crs === 'wgs84' ? 7 : 2} value={pts[i].y} onCommit={(v) => set(i, { y: v ?? undefined })} /></Field>

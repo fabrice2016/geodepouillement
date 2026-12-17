@@ -7,6 +7,7 @@ import { download, slug, stamp } from '@/lib/io'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, PageHeader } from '@/components/common'
 import { MiniLog } from '@/components/MiniLog'
 import { groupColor, groupsOf, countRows, depthMax } from '@/core/calc'
@@ -19,7 +20,7 @@ import type { Project, Sondage } from '@/core/types'
 import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
 import { gridPos } from '@/core/placer'
-import { iconOf, TYPE_LABEL } from '@/features/plan/sondIcon'
+import { iconOf, typeOf, symHref, SYM_TYPES, TYPE_LABEL } from '@/features/plan/sondIcon'
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
@@ -152,8 +153,8 @@ export function PlanPage() {
             </div>
           )}
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
-            {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} />}
+            {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
             {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
             {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
@@ -184,6 +185,15 @@ export function PlanPage() {
             <Card><CardContent className="p-4">
               <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{active.name}</div><div className="text-xs text-muted-foreground">{active.grp ?? 'sans groupe'}</div></div>
                 <Button size="sm" variant="outline" onClick={() => setPage('sondages')}>Ouvrir</Button></div>
+              <div className="mt-3 flex items-center gap-2 text-sm"><span className="text-muted-foreground">Symbole</span>
+                <Select value={active.sym ?? 'auto'} onValueChange={(v) => actions.updateSondage(active.id, { sym: v === 'auto' ? undefined : v })}>
+                  <SelectTrigger className="ml-auto h-8 w-56" aria-label="Symbole du sondage"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Automatique (d’après le nom{typeOf(active) ? ` : ${typeOf(active)}` : ''})</SelectItem>
+                    {SYM_TYPES.map((t) => <SelectItem key={t} value={t}><span className="flex items-center gap-2"><img src={symHref(t)} alt="" className="h-4 w-5 object-contain" />{t} · {TYPE_LABEL[t]}</span></SelectItem>)}
+                    <SelectItem value="none">Pastille simple (sans icône)</SelectItem>
+                  </SelectContent>
+                </Select></div>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
                 <dt className="text-muted-foreground">X / Y</dt><dd className="num text-right">{fmtNum(posOf(project, active).x, 1)} / {fmtNum(posOf(project, active).y, 1)}</dd>
                 <dt className="text-muted-foreground">Cote de tête</dt><dd className="num text-right">{ok(active.zt) ? fmtNum(active.zt) + ' m' : '—'}</dd>

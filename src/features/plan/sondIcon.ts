@@ -24,8 +24,12 @@ export const typeOf = (sd: Sondage): string | null => {
   const t = ALIAS[k] ?? k
   return ICO0[t] ? t : null
 }
+/** Types proposés au choix, dans l'ordre d'affichage */
+export const SYM_TYPES = Object.keys(ICO0)
+export const symHref = (t: string) => URL_OF(ICO0[t])
 export const iconOf = (sd: Sondage): { type: string; href: string; wide: boolean } | null => {
-  const t = typeOf(sd); if (!t) return null
+  if (sd.sym === 'none') return null
+  const t = sd.sym && ICO0[sd.sym] ? sd.sym : typeOf(sd); if (!t) return null
   const n = ICO0[t], href = URL_OF(n)
   return href ? { type: t, href, wide: n.startsWith('noeud') } : null
 }

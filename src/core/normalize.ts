@@ -64,6 +64,7 @@ export function normalizeProject(s: any): Project | null {
       if (tubes.length || fills.length || eau.length) o.equip = { tubes, fills, eau, capot: ['bouche', 'affleurant'].includes(sd.equip.capot) ? sd.equip.capot : 'aucun', fond: sd.equip.fond !== false }
     }
     if (sd.meta && typeof sd.meta === 'object') { const m: Record<string, string> = {}; Object.entries(sd.meta).forEach(([k, v]) => { if (typeof v === 'string' && v.trim()) m[k] = v }); if (Object.keys(m).length) o.meta = m }
+    if (typeof sd.sym === 'string' && sd.sym) o.sym = sd.sym
     if (sd.outil && typeof sd.outil === 'object' && sd.outil.k) o.outil = { k: String(sd.outil.k), d: String(sd.outil.d ?? '') }
     return o
   })

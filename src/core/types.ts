@@ -42,6 +42,8 @@ export interface Sondage {
   data: Record<string, Row[]>
   equip?: Equip
   outil?: { k: string; d: string }
+  /** Symbole choisi sur le plan : type d'icône (SP, SC, SD, TA, PZ…) ou « none » (simple pastille) ; absent = déduit du nom */
+  sym?: string
   /** Renseignements de l'en-tête des coupes imprimables : machine, outil (texte), diamètre, dates, observation */
   meta?: Record<string, string>
 }
