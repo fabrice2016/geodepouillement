@@ -20,10 +20,10 @@ const pvStr = (Ls: L[], re: RegExp) => { const f = pvFind(Ls, re); if (!f) retur
 const pvRange = (s: unknown): [number, number] | null => { const m = /(\d+(?:[.,]\d+)?)\s*(?:-|–|à)\s*(\d+(?:[.,]\d+)?)/.exec(String(s || '')); if (m) return [+m[1].replace(',', '.'), +m[2].replace(',', '.')]; const v = pvN(String(s || '').trim()); return v === null ? null : [v, v] }
 const pvRowNums = (Ls: L[], re: RegExp) => { for (const l of Ls) for (let i = 0; i < l.items.length; i++) if (re.test(pvNorm(l.items[i].s))) { const a = l.items.slice(i + 1).map((x) => pvN(x.s)).filter((v): v is number => v !== null); if (a.length >= 2) return a } return [] as number[] }
 
-export type PvKind = 'cis' | 'ret' | 'att' | 'gra' | 'fic' | 'vbs' | 'unk'
+export type PvKind = 'cis' | 'ret' | 'att' | 'gra' | 'fic' | 'vbs' | 'ipi' | 'unk'
 export function pvKind(Ls: L[]): PvKind {
   const t = pvNorm(Ls.slice(0, 7).map(pvTxt).join(' '))
-  return /cisaillement/.test(t) ? 'cis' : /limite de retrait/.test(t) ? 'ret' : /limites d.atterberg/.test(t) ? 'att' : /analyse granulom/.test(t) ? 'gra' : /fiche d.identification|classification des sols/.test(t) ? 'fic' : /bleu de methylene|\bvbs\b/.test(t) ? 'vbs' : 'unk'
+  return /indice portant immediat/.test(t) ? 'ipi' : /cisaillement/.test(t) ? 'cis' : /limite de retrait/.test(t) ? 'ret' : /limites d.atterberg/.test(t) ? 'att' : /analyse granulom/.test(t) ? 'gra' : /fiche d.identification|classification des sols/.test(t) ? 'fic' : /bleu de methylene|\bvbs\b/.test(t) ? 'vbs' : 'unk'
 }
 export interface PvHeader { dossier: string; chantier: string; site: string; client: string; recep: string; dateEssais: string; sondage: string; zEch: [number, number] | null; zPrel: [number, number] | null; T: number | null; desc: string }
 export function pvHeader(Ls: L[]): PvHeader {
@@ -49,6 +49,15 @@ function pvAtterberg(Ls: L[]) {
   const rows = pen.map((p, i) => ({ pen: p, w: w[i] })).filter((r) => r.w != null && r.w !== undefined)
   return { rows, wps, wL: pvVal(Ls, /^limite de liquidite\s*:/), wP: pvVal(Ls, /^limite de plasticite\s*:/), IP: pvVal(Ls, /^indice de plasticite/), IC: pvVal(Ls, /^indice de consistance/), wn: pvVal(Ls, /^teneur en eau du sol/), date: '' }
 }
+/** Indice portant immédiat (NF P 94-078) : mode de compactage, ρd et w de confection, relevé effort – enfoncement, IPI */
+function pvIpi(Ls: L[]) {
+  const pen = pvRowNums(Ls, /^enfoncement \(mm\)$/), F = pvRowNums(Ls, /^effort en \(kn\)$/)
+  const rows = pen.map((p, i) => ({ pen: p, F: F[i] })).filter((r) => r.F != null && r.F !== undefined)
+  const after = (re: RegExp) => { for (const l of Ls) { const t = pvNorm(pvTxt(l)); if (re.test(t)) { const m = /=\s*(-?\d+(?:[.,]\d+)?)/.exec(t.replace(/\s+/g, ' ')); if (m) return +m[1].replace(',', '.') } } return null }
+  const mode = (() => { const f = pvFind(Ls, /^mode de compactage/); if (!f) return ''; const t = f.l.items.slice(f.i + 1).map((i) => i.s).join(' ').trim(); return /^[A-Za-z]{2,5}$/.test(t) ? t.toUpperCase() : '' })()
+  const ipi = (() => { for (const l of Ls) { const i = l.items.findIndex((q) => /^ipi\s*=?$/i.test(q.s.trim())); if (i >= 0) { const v = numAfter(l, i); if (v !== null) return v } } return null })()
+  return { rows, mode, rhod: after(/densite seche/), w: after(/teneur en eau de confection/), ipi, i25: pvVal(Ls, /^ipi - 2,5/), i50: pvVal(Ls, /^ipi - 5 /), date: '' }
+}
 function pvRetrait(Ls: L[]) { let wR: number | null = null; Ls.forEach((l) => { const it = l.items.map((i) => i.s); if (it[0] === 'w' && it.includes('(%)') && !it.includes('Ri')) { const v = numAfter(l, it.indexOf('(%)')); if (v !== null) wR = v } }); return { wR, date: '' } }
 function pvVbs(Ls: L[]) {
   const f = pvFind(Ls, /^vbs$/)
@@ -60,7 +69,8 @@ function pvVbs(Ls: L[]) {
 function pvFiche(Ls: L[]) {
   const o = { ip: pvVal(Ls, /^indice de plasticite ip/), wn: pvVal(Ls, /^teneur en eau wn/), ic: pvVal(Ls, /^indice de consistance ic/), cls: '', etat: '', lib: '' }
   const k = Ls.findIndex((l) => /classe du sol/.test(pvNorm(pvTxt(l))))
-  if (k >= 0) Ls.slice(k + 1, k + 5).forEach((l) => l.items.forEach((i, n) => { if (!o.cls && /^[A-Z]{1,2}\d{1,2}[a-z]?$/.test(i.s)) { o.cls = i.s; const nx = l.items[n + 1]; if (nx && /^[a-z]{1,3}$/.test(nx.s)) o.etat = nx.s } else if (!o.lib && /^[A-Z]{1,2}\d{1,2}[a-z]?_/.test(i.s)) o.lib = i.s.replace(/^[^_]*_/, '') }))
+  if (k >= 0) Ls.slice(k + 1, k + 5).forEach((l) => l.items.forEach((i, n) => { const cm = !o.cls ? /^([A-Z]{1,2}\d{1,2}(?:[A-Z]\d{1,2})?[a-z]?)(?:\s+([a-z]{1,3}))?$/.exec(i.s.trim()) : null // « G1 », « F2 th », « VC2G1 ins »
+      if (cm) { o.cls = cm[1]; const nx = l.items[n + 1]; if (cm[2]) o.etat = cm[2]; else if (nx && /^[a-z]{1,3}$/.test(nx.s)) o.etat = nx.s } else if (!o.lib && /^[A-Z]{1,2}\d{1,2}[a-z]?_/.test(i.s)) o.lib = i.s.replace(/^[^_]*_/, '') }))
   return o
 }
 function pvCis(Ls: L[]) {
@@ -78,7 +88,7 @@ function pvCis(Ls: L[]) {
   return o
 }
 
-export interface PvSample { fname: string; h: PvHeader; d: { fic?: any; gra?: any; att?: any; attT?: number; ret?: any; vbs?: any; cis?: any }; kinds: PvKind[] }
+export interface PvSample { fname: string; h: PvHeader; d: { fic?: any; gra?: any; att?: any; attT?: number; ret?: any; vbs?: any; cis?: any; ipi?: any }; kinds: PvKind[] }
 export interface PvDoc { samples: PvSample[]; unk: string[]; fname: string }
 /** Lit un PV : chaque page est rattachée à un échantillon (sondage + profondeur de prélèvement) ; les pages non reconnues sont listées */
 export function parseLabPV(pages: L[][], fname: string): PvDoc {
@@ -95,6 +105,7 @@ export function parseLabPV(pages: L[][], fname: string): PvDoc {
     else if (kind === 'att') { s.d.att = pvAtterberg(Ls); s.d.att.date = h.dateEssais; if (h.T) s.d.attT = h.T }
     else if (kind === 'ret') { s.d.ret = pvRetrait(Ls); s.d.ret.date = h.dateEssais }
     else if (kind === 'vbs') { s.d.vbs = pvVbs(Ls); s.d.vbs.date = h.dateEssais }
+    else if (kind === 'ipi') { s.d.ipi = pvIpi(Ls); s.d.ipi.date = h.dateEssais }
     else if (kind === 'cis') { s.d.cis = pvCis(Ls); s.d.cis.date = h.dateEssais; s.d.cis.T = h.T }
     if (!s.h.desc && h.desc) s.h.desc = h.desc
     if (h.T && !s.h.T) s.h.T = h.T
@@ -124,7 +135,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
   const com = (x: string, date?: string) => `Import PV ${s.fname} · dossier ${s.h.dossier || '?'} · réception ${s.h.recep || '?'}${date ? ' · essai du ' + date : ''}${x ? ' · ' + x : ''}`.replace(/\|/g, '/')
   const wCands = [d.fic && d.fic.wn, d.gra && d.gra.w, d.att && d.att.wn].filter(ok) as number[], wn = wCands.length ? wCands[0] : null
   if ((d.gra && d.gra.rows.length >= 3) || (d.vbs && ok(d.vbs.vbs))) {
-    const rows: { d: number; pas: number }[] = d.gra ? d.gra.rows.map((r: any) => ({ d: r.d, pas: r.pas })) : [], par = { vbs: d.vbs && ok(d.vbs.vbs) ? d.vbs.vbs : null }, o = rows.length >= 3 ? calcTmp('granulo', par, rows) : {}, cks: PvCand['cks'] = []
+    const rows: { d: number; pas: number }[] = d.gra ? d.gra.rows.map((r: any) => ({ d: r.d, pas: r.pas })) : [], par: Record<string, any> = { vbs: d.vbs && ok(d.vbs.vbs) ? d.vbs.vbs : null, ...(d.gra && ok(d.gra.dmax) ? { dmax: d.gra.dmax } : {}), ...(d.fic && d.fic.cls ? { clsPv: d.fic.cls + (d.fic.etat ? ' ' + d.fic.etat : '') } : {}) }, o = rows.length >= 3 ? calcTmp('granulo', par, rows) : {}, cks: PvCand['cks'] = []
     for (let i = 1; i < rows.length; i++) if (rows[i].d < rows[i - 1].d && rows[i].pas > rows[i - 1].pas + 0.05) { cks.push({ l: 'warn', t: `Passant qui augmente quand le tamis diminue (${fx(rows[i - 1].d, 3)} → ${fx(rows[i].d, 3)} mm).` }); break }
     if (rows.length && rows.length < 8) cks.push({ l: 'info', t: `${rows.length} tamis seulement.` })
     c.push({ key: 'granulo', label: 'Granulométrie', par, brut: rows, cks, com: com((d.fic && d.fic.cls ? 'classe GTR du PV : ' + d.fic.cls + (d.fic.etat ? ' ' + d.fic.etat : '') + (d.fic.lib ? ' (' + d.fic.lib + ')' : '') : '') + (d.gra && ok(d.gra.dmax) ? ' · Dmax ' + fx(d.gra.dmax, 1) + ' mm' : ''), (d.gra || d.vbs).date),
@@ -162,6 +173,18 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     const cks: PvCand['cks'] = []
     if (wCands.some((v) => Math.abs(v - (wn as number)) > 0.15)) cks.push({ l: 'warn', t: 'Teneurs en eau différentes d\'une page à l\'autre du PV : ' + wCands.map((v) => fx(v, 1)).join(' / ') + ' %.' })
     c.push({ key: 'w', label: 'Teneur en eau', par, brut: [], cks, lu: `w ${fx(wn, 1)} %${ok(T) ? ' · étuve ' + T + ' °C' : ''}`, out: calcTmp('w', par, []), com: com('', (d.gra || d.att || ({} as any)).date) })
+  }
+  if (d.ipi && d.ipi.rows.length >= 3) {
+    const x = d.ipi, cks: PvCand['cks'] = [], base: Record<string, any> = { type: 'IPI', meth: 'courbe' }
+    // la correction d'origine automatique n'est pas toujours celle du laboratoire : on retient le réglage qui retrouve l'IPI du PV
+    const oa = calcTmp('cbr', { ...base, corr: 'auto' }, x.rows), on = calcTmp('cbr', { ...base, corr: 'non' }, x.rows)
+    const dA = ok(x.ipi) && ok(oa.IPI) ? Math.abs((oa.IPI as number) - x.ipi) : null, dN = ok(x.ipi) && ok(on.IPI) ? Math.abs((on.IPI as number) - x.ipi) : null
+    const corr = dN !== null && (dA === null || dN < dA) ? 'non' : 'auto', par = { ...base, corr }, o = corr === 'non' ? on : oa
+    if (ok(x.ipi) && ok(o.IPI) && Math.abs((o.IPI as number) - x.ipi) > 1) cks.push({ l: 'warn', t: `IPI recalculé ${fx(o.IPI, 1)} ≠ ${fx(x.ipi, 0)} du PV.` })
+    if (x.rows.length < 6) cks.push({ l: 'info', t: `${x.rows.length} points seulement sur la courbe effort – enfoncement.` })
+    c.push({ key: 'cbr', label: 'IPI (indice portant immédiat)', par, brut: x.rows, cks, out: o,
+      lu: [`${x.rows.length} points effort – enfoncement`, ok(x.ipi) ? `IPI ${fx(x.ipi, 0)} %` : null, ok(x.i25) && ok(x.i50) ? `I(2,5) ${fx(x.i25, 0)} · I(5) ${fx(x.i50, 0)}` : null].filter(Boolean).join(' · '),
+      com: com([x.mode ? 'compactage ' + x.mode : '', ok(x.rhod) ? 'ρd ' + fx(x.rhod, 3) + ' Mg/m³' : '', ok(x.w) ? 'w de confection ' + fx(x.w, 1) + ' %' : ''].filter(Boolean).join(', '), x.date) })
   }
   if (d.cis && d.cis.sp.length) {
     const x = d.cis, rows = x.sp.filter((q: any) => ok(q.sig) && ok(q.tp)).map((q: any) => ({ sn: q.sig, tau: q.tp })), o = calcTmp('boite', {}, rows), cks: PvCand['cks'] = []

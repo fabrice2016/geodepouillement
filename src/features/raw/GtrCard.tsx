@@ -26,9 +26,10 @@ export function GtrCard({ id }: { id: string }) {
       <CardHeader className="pb-2"><CardTitle className="text-sm">Classification GTR 2024 <span className="font-normal text-muted-foreground">· fascicule 2, annexe 1</span></CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-20 min-w-24 items-center justify-center rounded-xl border-2 border-primary/50 bg-primary/10 px-4 text-3xl font-bold">{K.cls ?? '?'}</div>
+          <div className="flex h-20 min-w-24 items-center justify-center rounded-xl border-2 border-primary/50 bg-primary/10 px-4 text-3xl font-bold">{K.cls ?? '?'}{K.sub ? ` · ${K.sub}` : ''}</div>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="font-medium">{GTR_NOM[K.cls ?? ''] ?? K.other ?? 'Classe à préciser'}</div>
+            {e && typeof e.par.clsPv === 'string' && e.par.clsPv && <p className="text-xs text-muted-foreground">Classe indiquée sur le PV du laboratoire : <b className="text-foreground">{e.par.clsPv}</b></p>}
             <div className="flex flex-wrap gap-1.5">{inputs.map(([l, v]) => <Badge key={l} variant="outline" className="gap-1 font-normal">{l} <b>{v}</b></Badge>)}</div>
             {K.miss && <div className="flex items-start gap-2 text-sm font-medium text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />À renseigner : {K.miss.join(', ')}{/VBS/.test(K.miss[0]) ? ' (champ « VBS » dans les paramètres de l’essai)' : ''}</div>}
             {G.layer && <p className="text-xs text-muted-foreground">Couche : {G.layer.name}, de {fmtNum(G.layer.top)} à {fmtNum(G.layer.base)} m ({fmtNum(G.layer.base - G.layer.top)} m d’épaisseur)</p>}

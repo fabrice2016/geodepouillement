@@ -16,11 +16,11 @@ export const ETAT: Record<string, string> = { th: 'très humide (th)', h: 'humid
 export const gtrEtat = (k: string, ic: number | null) => { const t = GTR_IC[k]; if (!t || !ok(ic)) return null; return ic <= t[0] ? 'th' : ic <= t[1] ? 'h' : ic <= t[2] ? 'm' : ic <= t[3] ? 's' : 'ts' }
 export const gtrHasIc = (k: string) => !!GTR_IC[k]
 
-export interface Klass { cls?: string; other?: string; by?: string; miss?: string[] }
+export interface Klass { cls?: string; other?: string; by?: string; miss?: string[]; /** classe de la fraction 0/63 mm quand Dmax > 63 mm (classe VC) */ sub?: string }
 export function gtrClass(p63: number | null, p2m: number | null, dmax: number | null, ip: number | null, vbs: number | null, cu: number | null): Klass {
   const hasIp = ok(ip), hasV = ok(vbs)
   if (!ok(p63)) return { miss: ['courbe granulométrique'] }
-  if (ok(dmax) && dmax > 63) return { cls: 'VC', other: 'Dmax > 63 mm : classe VC, à rattacher à la classe de la fraction 0/63 mm' }
+  if (ok(dmax) && dmax > 63) { const k = gtrClass(p63, p2m, null, ip, vbs, cu); return { cls: 'VC', sub: k.cls, other: `Dmax > 63 mm : classe VC, à rattacher à la classe de la fraction 0/63 mm${k.cls ? ` (${k.cls})` : ''}` } }
   if (p63 > 35) {
     if (hasIp && ip! > 12) return { cls: ip! <= 22 ? 'F2' : ip! <= 40 ? 'F3' : ip! <= 55 ? 'F4' : 'F4+', by: 'IP' }
     if (hasV) return { cls: vbs! <= 2.5 ? 'F1' : vbs! <= 6 ? 'F2' : vbs! <= 8 ? 'F3' : 'F4', by: 'VBS' }
@@ -99,6 +99,7 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
   const p2m = pAt(2)
   let dmax: number | null = null
   for (const r of rows) if (r.pas >= 95) { dmax = r.d; break }
+  if (ok(e.par.dmax) && (e.par.dmax as number) > (dmax ?? 0)) dmax = e.par.dmax as number // Dmax mesuré, repris du PV
   const D10 = dAt(10), D60 = dAt(60)
   const cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
   // Atterberg et teneur en eau naturelle d'un essai voisin du sondage : ±1,5 m, sinon même couche

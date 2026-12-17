@@ -4,10 +4,10 @@ import type { Ctx, Param, Project, Row, Sondage, Stats, Stratum } from './types'
 
 const E = 1e-9
 
-/** Lignes d'un essai situées dans la strate [top ; base[ (base incluse si dernière strate) */
+/** Lignes d'un essai situées dans la strate [top ; base[ ; la dernière strate reçoit aussi les mesures situées sous sa base (échantillon à 1,0 m sous une strate qui s'arrête à 0,9 m) */
 export function stratumRows(rows: Row[], st: Stratum, all: Stratum[]): Row[] {
   const incl = !all.some((o) => o !== st && o.top >= st.base - E)
-  return rows.filter((r) => ok(r.z) && r.z >= st.top - E && (incl ? r.z <= st.base + E : r.z < st.base - E))
+  return rows.filter((r) => ok(r.z) && r.z >= st.top - E && (incl ? true : r.z < st.base - E))
 }
 
 export function stats(a: number[]): Stats | null {
@@ -74,7 +74,7 @@ export function summarizeStratum(proj: Project, sd: Sondage, st: Stratum): Strat
 export function outside(sd: Sondage): Record<string, number> {
   const out: Record<string, number> = {}
   for (const k of DATA_KEYS) {
-    const n = (sd.data[k] || []).filter((r) => !sd.strata.some((st) => r.z >= st.top - E && r.z <= st.base + E)).length
+    const n = (sd.data[k] || []).filter((r) => !sd.strata.some((st) => r.z >= st.top - E && (r.z <= st.base + E || stratumRows([r], st, sd.strata).length > 0))).length
     if (n) out[k] = n
   }
   return out

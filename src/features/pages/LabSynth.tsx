@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { fmtP, TEST } from '@/core/catalog'
-import { globalSummary } from '@/core/calc'
+import { globalSummary, outside } from '@/core/calc'
 import { labInterp } from '@/core/labInterp'
 import { AR_TXT, CLASSES, chaussee, corps, PF_TXT, STRUCT_TXT, TRAFICS, TRAFIC_TXT, VOIES, type MatCdf } from '@/core/chaussee'
 import type { Layer, Voie } from '@/core/chausseeCatalogue'
@@ -32,6 +32,13 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
       .filter((g) => g.groups.length)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, off])
+  // essais de laboratoire hors de toute strate (ex. échantillon à 1,0 m sous une dernière strate qui s'arrête à 0,9 m) : ils ne peuvent entrer dans aucune couche
+  const hors = React.useMemo(() => list.flatMap((sd) => Object.entries(outside(sd)).filter(([k]) => TEST[k]?.tab === 'labo' && k !== 'agsol' && k !== 'ageau').map(([k, n]) => ({ sd, k, n, fond: Math.max(0, ...sd.strata.map((t) => t.base)) }))), [list])
+  const horsNote = hors.length > 0 && (
+    <Card className="flex items-start gap-3 border-warning/40 bg-warning/5 p-4 text-sm"><FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><div>
+      <b>{hors.reduce((n, h) => n + h.n, 0)} mesure(s) de laboratoire hors des strates</b>, donc absentes de la synthèse par couche :
+      <span className="text-muted-foreground"> {hors.map((h) => `${h.sd.name} : ${TEST[h.k]?.label ?? h.k} (strates jusqu’à ${h.fond.toFixed(2).replace('.', ',')} m)`).join(' · ')}.</span> Ajustez les strates du sondage (page Sondages & strates) ou la profondeur de l’échantillon.</div></Card>
+  )
   const ch = ui.chaussee
   const [sel, setSel] = React.useState<{ pf: string; st: string; grp?: string } | null>(null) // structure dont la coupe est affichée
   const setCh = (v: Partial<typeof ch>) => ui.set({ chaussee: { ...ch, ...v } })
@@ -64,11 +71,12 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
     try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Synthèse labo copiée : collez-la dans Word') }
     catch { try { await navigator.clipboard.writeText(txt); toast.success('Synthèse copiée (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
   }
-  if (!data.length) return (
+  if (!data.length) return horsNote || (
     <Card className="flex items-center gap-3 p-4 text-sm text-muted-foreground"><FlaskConical className="h-4 w-4 shrink-0" />Aucun autre essai de laboratoire (teneur en eau, granulométrie, Atterberg, VBS, œdomètre, cisaillement…) dans les sondages affichés : saisissez-les dans Mesures.</Card>
   )
   return (
     <>
+    {horsNote}
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold"><FlaskConical className="h-4 w-4 text-muted-foreground" />Synthèse des autres essais de laboratoire<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div>
