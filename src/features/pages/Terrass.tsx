@@ -122,7 +122,7 @@ export function TerrassPage() {
 
   return (
     <div className="space-y-4 p-3">
-      <PageHeader title="Terrassements" sub="rattrapage des niveaux projetés"
+      <PageHeader title="Terrassements" sub="rattrapage des niveaux projetés" className="sticky top-0 z-30 -mx-3 -mt-3 border-b bg-background px-3 py-2 print:static print:border-0"
         description="Pour chaque ouvrage, saisissez les plateformes projetées (RDC, sous-sol…) : cote du niveau fini et épaisseur de structure (dallage + couche de forme). Le tableau donne, au droit de chaque sondage, la hauteur de déblai ou de remblai jusqu’au fond de forme, la couche rencontrée, la purge éventuelle et la marge sur la nappe. Les volumes sont indicatifs (surface × hauteur moyenne aux sondages)."
         actions={<>
           <OuvrageSelect project={project} />

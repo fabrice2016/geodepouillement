@@ -17,6 +17,9 @@ import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
+import { OuvrageSelect } from '@/features/coupe/filtres'
+import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
+import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { cn, fmtNum } from '@/lib/utils'
 
 /** 20 couleurs distinctes (une par sondage) */
@@ -71,7 +74,8 @@ function placer<T extends { px: number; py: number; t: string }>(items: T[], cou
 
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
 export function ProfilsPage() {
-  const { project, list } = useVisible()
+  const { project, list: visibles } = useVisible()
+  const { ordered: list } = useOrdreProfil(project, visibles) // ordre du profil tracé sur le plan (vue côte à côte, légende)
   const opts = React.useMemo(() => paramOptions(project, list), [project, list])
   const [sel, setSel] = React.useState('')
   const [pick, setPick] = React.useState<string[] | null>(null)
@@ -217,7 +221,8 @@ export function ProfilsPage() {
   return (
     <div className="space-y-4 p-3">
       <PageHeader title="Profils en profondeur" description="Un même paramètre pour plusieurs sondages, superposés sur un axe de profondeur commun : repérez les écarts et les tendances entre sondages."
-        actions={<><Button variant="outline" onClick={exportCsv}><FileDown /> CSV</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button></>} />
+        actions={<><OuvrageSelect project={project} /><ProfilBouton /><Button variant="outline" onClick={exportCsv}><FileDown /> CSV</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button></>} />
+      <ProfilEncart project={project} list={visibles} className="fixed bottom-12 right-4" />
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Paramètre" className="w-80"><Select value={cur.id} onValueChange={setSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent></Select></Field>
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
