@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { NivellementImport } from './NivellementImport'
 import { CoupesImport } from './CoupesImport'
-import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, ArrowLeftRight, GripVertical, FileSpreadsheet } from 'lucide-react'
+import { Copy, Plus, Search, Trash2, Scissors, Waves, MapPin, FolderPlus, MoreHorizontal, ArrowDownToLine, ArrowLeftRight, GripVertical, FileSpreadsheet, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useReorder } from '@/components/reorder'
 import { Button } from '@/components/ui/button'
@@ -295,6 +295,11 @@ function GroupsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [name, setName] = React.useState('')
   const [sel, setSel] = React.useState<Set<string>>(new Set())
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const [tous, setTous] = React.useState(false)
+  const parNom = (a: Sondage, b: Sondage) => a.name.localeCompare(b.name, 'fr', { numeric: true })
+  const libres = project.sondages.filter((s) => !s.grp)
+  const affectes = project.sondages.filter((s) => s.grp).sort((a, b) => (a.grp ?? '').localeCompare(b.grp ?? '', 'fr', { numeric: true }) || parNom(a, b))
+  const choix = tous ? [...libres, ...affectes] : libres
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
@@ -304,7 +309,14 @@ function GroupsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           <TableBody>
             {groups.map((g) => (
               <TableRow key={g}>
-                <TableCell><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: groupColor(project, g) }} /><TextInput value={g} onCommit={(v) => v && v !== g && actions.renameGroup(g, v)} /></div></TableCell>
+                <TableCell><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: groupColor(project, g) }} /><TextInput value={g} onCommit={(v) => v && v !== g && actions.renameGroup(g, v)} /></div>
+                  <div className="mt-1 flex flex-wrap gap-1 pl-4">
+                    {project.sondages.filter((s) => s.grp === g).sort(parNom).map((s) => (
+                      <span key={s.id} className="inline-flex items-center gap-0.5 rounded border bg-muted/40 py-0.5 pl-1.5 pr-0.5 text-[11px]">{s.name}
+                        <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Retirer ${s.name} de ${g}`} title={`Retirer ${s.name} de l’ouvrage`} onClick={() => { actions.updateSondage(s.id, { grp: undefined }); toast.success(`${s.name} retiré de ${g}`) }}><X className="h-3 w-3" /></button>
+                      </span>
+                    ))}
+                  </div></TableCell>
                 <TableCell className="num text-right">{project.sondages.filter((s) => s.grp === g).length}</TableCell>
                 <TableCell>
                   <Select value={project.gprof[g] ?? project.profiles[0].id} onValueChange={(v) => useProject.getState().edit((d) => { d.gprof[g] = v })}>
@@ -319,12 +331,21 @@ function GroupsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           </TableBody>
         </Table>
         <div className="space-y-2 rounded-lg border p-3">
-          <div className="text-sm font-medium">Affecter des sondages à un groupe</div>
-          <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto scroll-thin">
-            {project.sondages.map((s) => (
-              <label key={s.id} className={cn('flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs', sel.has(s.id) && 'border-primary bg-primary/5')}><Checkbox checked={sel.has(s.id)} onCheckedChange={() => toggle(s.id)} />{s.name}</label>
-            ))}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="text-sm font-medium">Affecter des sondages à un groupe</div>
+            <span className="text-xs text-muted-foreground">{libres.length} restant(s) à affecter</span>
+            {affectes.length > 0 && <button type="button" className="ml-auto text-xs text-primary underline-offset-2 hover:underline" onClick={() => { setTous(!tous); if (tous) setSel((x) => new Set([...x].filter((id) => libres.some((s) => s.id === id)))) }}>{tous ? 'Masquer les sondages déjà affectés' : `Montrer aussi les ${affectes.length} déjà affecté(s), pour les changer de groupe`}</button>}
           </div>
+          {choix.length ? (
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto scroll-thin">
+              {choix.map((s) => (
+                <label key={s.id} className={cn('flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs', sel.has(s.id) && 'border-primary bg-primary/5', s.grp && 'border-dashed')}>
+                  <Checkbox checked={sel.has(s.id)} onCheckedChange={() => toggle(s.id)} />{s.name}
+                  {s.grp && <span className="inline-flex items-center gap-1 text-muted-foreground">· <span className="h-2 w-2 rounded-full" style={{ background: groupColor(project, s.grp) }} />{s.grp}</span>}
+                </label>
+              ))}
+            </div>
+          ) : <p className="text-xs text-muted-foreground">Tous les sondages sont affectés à un groupe.</p>}
           <div className="flex gap-2"><Input className="h-9" list="grp-list" placeholder="Groupe (existant ou nouveau)" value={name} onChange={(e) => setName(e.target.value)} />
             <datalist id="grp-list">{groups.map((g) => <option key={g} value={g} />)}</datalist>
             <Button disabled={!sel.size} onClick={() => { sel.forEach((id) => actions.updateSondage(id, { grp: name.trim() || undefined })); toast.success(`${sel.size} sondage(s) affecté(s)`); setSel(new Set()); setName('') }}>Affecter ({sel.size})</Button></div>
