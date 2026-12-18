@@ -1,5 +1,8 @@
 import * as React from 'react'
-import { Plus, Trash2, Wand2, Waves } from 'lucide-react'
+import { Copy, Plus, Trash2, Wand2, Waves } from 'lucide-react'
+import { toast } from 'sonner'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,11 +14,37 @@ import { EQ_CAPOT, EQ_COL_LABEL, EQ_DEF, EQ_MAT, EQ_TUB, OUTILS, blankEquip, eqC
 import { engine } from '@/core/raw/api'
 import { RotateCcw } from 'lucide-react'
 import { depthMax } from '@/core/calc'
-import { useProject } from '@/store/project'
+import { actions, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 import type { Equip, Sondage } from '@/core/types'
 
 const round = (v: number) => Math.round(v * 20) / 20
+
+/** Applique l'outil de forage et son diamètre du sondage à d'autres sondages (un outil non renseigné efface celui des sondages choisis) */
+function OutilCopy({ sd }: { sd: Sondage }) {
+  const project = useProject((s) => s.project)
+  const [open, setOpen] = React.useState(false)
+  const others = project.sondages.filter((s) => s.id !== sd.id)
+  const [ids, setIds] = React.useState<Set<string>>(new Set())
+  React.useEffect(() => { if (open) setIds(new Set(others.filter((s) => !s.outil).map((s) => s.id))) }, [open]) // pré-coche les sondages sans outil : ceux qui en ont un ne sont pas écrasés sans choix // eslint-disable-line react-hooks/exhaustive-deps
+  const tog = (id: string) => setIds((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const label = sd.outil ? `${OUTILS[sd.outil.k] ?? sd.outil.k}${sd.outil.d ? ` ø ${sd.outil.d}` : ''}` : 'non renseigné'
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={!others.length} onClick={() => setOpen(true)}><Copy /> Appliquer à d’autres sondages</Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Appliquer l’outil de {sd.name}</DialogTitle><DialogDescription>Outil et diamètre : <b>{label}</b>. Ils remplacent ceux des sondages cochés{sd.outil ? '' : ' (ici non renseigné : ils seront effacés)'}. Les sondages sans outil sont déjà cochés ; cochez les autres pour les remplacer.</DialogDescription></DialogHeader>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sondages<button className="font-medium normal-case tracking-normal text-primary hover:underline" onClick={() => setIds(ids.size === others.length ? new Set() : new Set(others.map((s) => s.id)))}>{ids.size === others.length ? 'Aucun' : 'Tous'}</button></div>
+            <div className="max-h-64 overflow-y-auto scroll-thin">{others.map((s) => <label key={s.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={ids.has(s.id)} onCheckedChange={() => tog(s.id)} /><span className="flex-1">{s.name}</span><span className="truncate text-xs text-muted-foreground">{s.outil ? `${OUTILS[s.outil.k] ?? s.outil.k}${s.outil.d ? ` ø ${s.outil.d}` : ''}` : '—'}</span></label>)}</div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Annuler</Button><Button disabled={!ids.size} onClick={() => { const n = actions.copyMeta(sd.id, ['outilk'], [...ids]); toast.success(`Outil appliqué à ${n} sondage(s)`, { description: 'Ctrl+Z pour annuler' }); setOpen(false) }}>Appliquer à {ids.size} sondage(s)</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
 
 /** Équipement de forage d'un sondage : tubage, remplissages, niveaux d'eau, capot, outil — avec aperçu */
 export function EquipCard({ sd }: { sd: Sondage }) {
@@ -83,6 +112,7 @@ export function EquipCard({ sd }: { sd: Sondage }) {
             <Field label="Outil de forage"><Select value={sd.outil?.k ?? '__none'} onValueChange={(v) => setOutil(v === '__none' ? '' : v, sd.outil?.d ?? '')}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">(non renseigné)</SelectItem>{Object.entries(OUTILS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
             <Field label="Diamètre de l’outil"><Input className="h-9" placeholder="ex. 115 mm" value={sd.outil?.d ?? ''} disabled={!sd.outil} onChange={(ev) => setOutil(sd.outil?.k ?? '', ev.target.value)} /></Field>
           </div>
+          <div className="-mt-2 flex justify-end"><OutilCopy sd={sd} /></div>
           <div className="space-y-2"><div className="flex items-center justify-between"><span className="text-sm font-medium">Couleurs</span>
             <Button size="xs" variant="ghost" onClick={() => Object.entries(EQ_DEF).forEach(([k, v]) => setCol(k, v))}><RotateCcw /> Par défaut</Button></div>
             <div className="flex flex-wrap gap-2">{Object.entries(EQ_COL_LABEL).map(([k, l]) => (
