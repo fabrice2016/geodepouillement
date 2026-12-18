@@ -14,6 +14,8 @@ import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 
 const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
+/** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
+const ASS = '#7c3aed'
 const f2 = (v: number) => fmtNum(v, 2)
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
@@ -226,6 +228,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeDasharray="4 3" /></svg>Fond de forme</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
         <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
+        {segAssise.length > 1 && <span className="inline-flex items-center gap-1.5" title="Relie les cotes d’assise (calculées ou forcées) d’un sondage au suivant, en ligne droite. Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise."><svg width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" /></svg>Assise des fondations <span className="text-muted-foreground">(interpolée entre sondages)</span></span>}
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
@@ -306,7 +309,11 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               {(l.purge ?? 0) > 0 && <rect x={xc(k) - CW / 2 - 3} y={Y(l.zFF)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous le fond de forme`}</title></rect>}
             </g>
           ))}
-          {segAssise.length > 1 && <path d={segAssise.join(' ')} fill="none" stroke={FDN} strokeWidth={1.2} strokeDasharray="7 3 2 3" />}
+          {segAssise.length > 1 && <g>
+            <path d={segAssise.join(' ')} fill="none" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" strokeOpacity={0.85} pointerEvents="none" />
+            {/* zone de survol plus large que le trait, pour l'infobulle */}
+            <path d={segAssise.join(' ')} fill="none" stroke="transparent" strokeWidth={10}><title>Assise des fondations, interpolée en ligne droite entre les cotes d’assise des sondages (calculées ou forcées). Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise.</title></path>
+          </g>}
           {L.map((l, k) => {
             if (l.zFF === null || (l.ancNom === null && l.zAssise === null)) return null
             const z = zA(l), forcee = l.assiseForcee || (drag?.id === l.sd.id && drag.bouge), c = forcee ? FORCE : FDN
