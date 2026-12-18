@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { typeSondage } from '../typeSondage'
 /* Moteur de calcul des essais bruts (NF EN ISO 22476-4, 22476-1/-2/-3/-15, NF EN ISO 17892) — repris de l'application d'origine
    (calcul inchangé). Toute dépendance à l'interface a été retirée : le moteur ne lit que l'état fourni. */
 export function createEngine(S) {
@@ -2138,7 +2139,7 @@ function coupeSvg(sd, opt){
     /* en-tête */
     if (G.hdr) {
     const W = PW - 2 * M, lbl = (xx, yy, a) => `<text x="${xx}" y="${yy}" font-size="2.15" letter-spacing=".18" fill="#64748b">${e2(String(a).toUpperCase())}</text>`, val = (xx, yy, a, col, mw) => a ? `<text x="${xx}" y="${yy}" font-size="${Math.max(2.1, Math.min(3.3, (mw || 50) / (String(a).length * .5))).toFixed(2)}" font-weight="600" fill="${col || '#0f172a'}">${e2(a)}</text>` : `<line x1="${xx}" x2="${xx + 22}" y1="${yy + .6}" y2="${yy + .6}" stroke="#cbd5e1" stroke-width=".25"/>`;
-    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#257482" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#257482"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#eaf6f8">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">Forage <tspan fill="#fff">${e2(sd.name)}</tspan></text>`;
+    g += `<rect x="${M}" y="${M}" width="${W}" height="${HH - 3}" rx="2.2" fill="#f8fafc" stroke="#257482" stroke-width=".45"/><path d="M${M} ${M + 8}V${M + 2.2}Q${M} ${M} ${M + 2.2} ${M}H${M + W - 2.2}Q${M + W} ${M} ${M + W} ${M + 2.2}V${M + 8}z" fill="#257482"/><text x="${M + 3}" y="${M + 5.4}" font-size="2.9" font-weight="700" letter-spacing=".35" fill="#eaf6f8">COUPE DE SONDAGE</text><text x="${M + W / 2}" y="${M + 5.7}" font-size="4.2" font-weight="700" text-anchor="middle" fill="#fff">${e2(typeSondage(sd))} <tspan fill="#fff">${e2(sd.name)}</tspan></text>`;
     const lx0 = M + 2.5, mx0 = M + W * 0.30, rx0 = M + W * 0.52, rw = W * 0.47;
     if (logo && G.hLogo) g += `<image href="${logo}" x="${lx0}" y="${M + 9.3}" width="${W * 0.22}" height="8.4" preserveAspectRatio="xMinYMid meet"/>`;
     if (G.hLogo) { const b0 = logo ? 20 : 13; g += lbl(lx0, M + b0, 'Chantier') + val(lx0, M + b0 + 4.4, P.name || '', '', mx0 - lx0 - 3) + lbl(lx0, M + b0 + 9, 'N° de dossier') + val(lx0, M + b0 + 13.4, P.dossier || '', '', mx0 - lx0 - 3); }

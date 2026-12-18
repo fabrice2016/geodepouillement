@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { typeSondageAuto } from '@/core/typeSondage'
 import { ArrowDown, ArrowUp, GripVertical, Download, ImagePlus, Layers, Maximize2, Minus, PanelRightClose, PanelRightOpen, Plus, Printer, RotateCcw, Save, Settings2, Trash2, ChevronDown, ChevronsDownUp, ChevronsUpDown, MousePointerClick, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -207,6 +208,7 @@ export function PrintPage() {
             </div>, true)}
 
             {section('head', `3 · En-tête (${act.name})`, <div className="grid gap-3">
+              {metaIn('type', 'Type de sondage (titre de l’en-tête)', { placeholder: typeSondageAuto(act), title: 'Vide = déduit du symbole sur le plan, du nom, de l’outil ou des essais' })}
               {metaIn('machine', 'Machine')}
               <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Outil de forage</span>
                 <div className="grid grid-cols-3 gap-1.5">{Object.entries(A().FTOOLS as Record<string, { l: string; d: string }>).map(([k, t]) => { const on = act.outil?.k === k; return <button key={k} type="button" aria-pressed={on} title={t.l} onClick={() => useProject.getState().edit((d) => { const s = d.sondages.find((x) => x.id === act.id); if (!s) return; if (on) delete s.outil; else s.outil = { k, d: s.outil?.d ?? '' } })} className={cn('flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] leading-tight transition', on ? 'border-primary bg-primary/10' : 'hover:bg-accent')}><svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: t.d }} /><span className="text-center">{t.l}</span></button> })}</div>
@@ -294,7 +296,7 @@ export function PrintPage() {
 }
 export type { Sondage }
 
-const HEAD_KEYS: [string, string, boolean][] = [['machine', 'Machine', true], ['outilk', 'Type d’outil', true], ['outil', 'Outil (texte)', true], ['diam', 'Diamètre', true], ['debut', 'Date de début', false], ['fin', 'Date de fin', false]]
+const HEAD_KEYS: [string, string, boolean][] = [['type', 'Type de sondage', false], ['machine', 'Machine', true], ['outilk', 'Type d’outil', true], ['outil', 'Outil (texte)', true], ['diam', 'Diamètre', true], ['debut', 'Date de début', false], ['fin', 'Date de fin', false]]
 /** Recopie des renseignements d'en-tête du sondage affiché vers les autres (tous, ou ceux cochés dans la liste) */
 function HeadApply({ act }: { act: Sondage }) {
   const project = useProject((s) => s.project)

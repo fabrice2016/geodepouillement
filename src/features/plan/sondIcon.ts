@@ -9,16 +9,17 @@ const URL_OF = (n: string) => n.startsWith('cust-') ? useUI.getState().symCustom
 /** Type de sondage → icône (table ICO0 de GéoCampagne 5D) */
 const ICO0: Record<string, string> = {
   SP: 'quart-vert', SC: 'rond-jaune', SD: 'rond-bleu', TA: 'rond-rouge', PEL: 'triangle-orange', PDE: 'quart-bleu', PM: 'noeud-rouge',
-  PZ: 'piezo', FM: 'noeud-vert', PL: 'quart-rouge', CPT: 'noeud-bleu', PAN: 'quart-bleu', RF: 'noeud-rouge',
+  PZ: 'piezo', FM: 'noeud-vert', PL: 'quart-rouge', CPT: 'noeud-bleu', PAN: 'quart-bleu', RF: 'noeud-rouge', RFM: 'noeud-vert',
 }
-const ALIAS: Record<string, string> = { RT: 'PEL', FP: 'PEL', TR: 'PEL', PM: 'PM', TAR: 'TA', PD: 'PDE', PZO: 'PZ' } // RT, FP, TR : pelle mécanique (rétro), fouille ou tranchée
+// conventions de nommage : RT = tarière ; EM, PM = fouille à la pelle mécanique ; FP, TR = fouille ou tranchée ; RF / RFm = fouille de reconnaissance de fondations existantes (mécanique / manuelle)
+const ALIAS: Record<string, string> = { RT: 'TA', EM: 'PEL', PM: 'PEL', FP: 'PEL', TR: 'PEL', TAR: 'TA', PD: 'PDE', PZO: 'PZ' }
 /** Préfixe alphabétique du nom, en majuscules (« SP01 » → « SP », « rt 3 » → « RT ») ; '' si le nom ne commence pas par une lettre */
 export const prefixeNom = (name: string) => (/^\s*([A-Za-zÀ-ÿ]+)/.exec(name)?.[1] ?? '').toUpperCase()
-/** Libellé d'un préfixe de nom de sondage (« RT » → « Pelle mécanique / tranchée ») ; null si inconnu */
+/** Libellé d'un préfixe de nom de sondage (« EM » → « Pelle mécanique / tranchée ») ; null si inconnu */
 export const prefixeLabel = (k: string): string | null => TYPE_LABEL[ALIAS[k] ?? k] ?? null
 export const TYPE_LABEL: Record<string, string> = {
   SP: 'Sondage pressiométrique', SC: 'Sondage carotté', SD: 'Sondage destructif', TA: 'Tarière', PEL: 'Pelle mécanique / tranchée', PDE: 'Pénétromètre dynamique',
-  PM: 'Pressiomètre', PZ: 'Piézomètre', FM: 'Fouille manuelle', PL: 'Essai de plaque', CPT: 'Pénétromètre statique', PAN: 'Panneau', RF: 'Refus',
+  PM: 'Pressiomètre', PZ: 'Piézomètre', FM: 'Fouille manuelle', PL: 'Essai de plaque', CPT: 'Pénétromètre statique', PAN: 'Panneau', RF: 'Fouille de reconnaissance de fondations', RFM: 'Fouille manuelle de reconnaissance de fondations',
 }
 
 /** Préfixe alphabétique du nom (« SP01 » → « SP »), ramené à un type connu ; un sondage équipé est un piézomètre */
