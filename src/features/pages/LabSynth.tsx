@@ -48,7 +48,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   const voie = ch.voie as Voie, trs = TRAFICS[voie] ?? [], trafic = trs.includes(ch.trafic) ? ch.trafic : trs[0]
   const chs = React.useMemo(() => {
     const order = project.layers.map((l) => l.name.trim().toLowerCase())
-    return globalSummary(project, list).map((g) => ({ name: g.name, color: g.color, pv: !!pvOpt(g.clsPv).cls, c: chaussee(g.groups, { ...pvOpt(g.clsPv), ...ch.over[g.name], mat: ch.mat as MatCdf, raw: gtrC.get(g.name.trim().toLowerCase()) }) })).filter((g) => g.c)
+    return globalSummary(project, list).map((g) => ({ name: g.name, color: g.color, pv: !!pvOpt(g.clsPv).cls, c: chaussee(g.groups, { ...pvOpt(g.clsPv), ...ch.over[g.name], mat: ch.mat as MatCdf, raw: gtrC.get(g.name.trim().toLowerCase()), vbs: g.vbsPv, pv: ch.over[g.name]?.cls ? [] : g.clsPvs }) })).filter((g) => g.c)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, ch, gtrC])
   const copyCh = async () => {
@@ -134,7 +134,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
                       <tr key={k} className={cn(k % 2 ? 'bg-card' : 'bg-muted/60', k === 0 && 'border-t-2 border-foreground/15')}>
                         {k === 0 && <td rowSpan={rows.length + 1} className="border-r px-3 py-1.5 align-top"><span className="flex items-center gap-2 font-medium"><span className="h-2.5 w-2.5 shrink-0 rounded-sm border" style={{ background: color }} />{name}</span></td>}
                         {k === 0 && <td rowSpan={rows.length} className="px-3 py-1.5 align-top">
-                          <div className="flex flex-wrap items-center gap-1"><select aria-label={`Classe GTR de ${name}`} className="h-7 rounded-md border bg-background px-1.5 text-xs font-medium" value={ch.over[name]?.cls ?? ''} onChange={(e) => setOver(name, { cls: e.target.value || undefined })}><option value="">{c!.auto ? `${c!.cls} (calculée)` : 'Calculée'}</option>{CLASSES.map((k) => <option key={k} value={k}>{k}</option>)}</select>
+                          <div className="flex flex-wrap items-center gap-1"><select aria-label={`Classe GTR de ${name}`} className="h-7 rounded-md border bg-background px-1.5 text-xs font-medium" value={ch.over[name]?.cls ?? ''} onChange={(e) => setOver(name, { cls: e.target.value || undefined })}><option value="">{c!.pv ? `${c!.cls} (lue sur le PV)` : c!.auto ? `${c!.cls} (calculée)` : 'Calculée'}</option>{CLASSES.map((k) => <option key={k} value={k}>{k}</option>)}</select>
                             <select aria-label={`État hydrique de ${name}`} className="h-7 rounded-md border bg-background px-1.5 text-xs" value={ch.over[name]?.etat ?? ''} onChange={(e) => setOver(name, { etat: e.target.value || undefined })}><option value="">État : {ch.over[name]?.etat ? 'auto' : c!.etat ? `${c!.etat} (calculé)` : 'à préciser'}</option>{Object.entries(ETAT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
                           <div className="mt-1 text-xs text-muted-foreground">{GTR_NOM[c!.cls] ?? c!.nom}</div></td>}
                         {r ? (<>
@@ -145,7 +145,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
                         </>) : <td colSpan={4} className="px-3 py-1.5 text-muted-foreground">Hors du champ du guide : étude spécifique.</td>}
                       </tr>
                     ))}
-                    <tr className="bg-card"><td colSpan={5} className="px-3 pb-2.5 pt-1 text-xs text-muted-foreground"><div>{c!.why}.</div><div>{c!.gtxNote}.{c!.miss.length ? ` À préciser : ${c!.miss.join(', ')}.` : ''}</div></td></tr>
+                    <tr className="bg-card"><td colSpan={5} className="px-3 pb-2.5 pt-1 text-xs text-muted-foreground"><div>{c!.why}.{c!.autres.length ? ` Classe retenue : ${c!.cls} (hypothèse défavorable) ; autres PV de la couche : ${c!.autres.join(', ')}.` : ''}</div><div>{c!.gtxNote}.{c!.miss.length ? ` À préciser : ${c!.miss.join(', ')}.` : ''}</div></td></tr>
                   </React.Fragment>
                 )
               })}
