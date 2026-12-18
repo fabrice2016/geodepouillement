@@ -20,7 +20,8 @@ import type { SceneApi } from '@/features/iso/Scene3D'
 import { Vol3DSvg, type Vol3DApi } from '@/features/iso/Vol3DSvg'
 import { useVisible } from '@/lib/useVisible'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
-import { TypeSelect, useFiltreType } from '@/features/coupe/filtres'
+import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
+import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
 import { ChevronsDownUp, ChevronsUpDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
@@ -99,7 +100,9 @@ export function IsoPage() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
         <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger><TabsTrigger value="piezo">Isopièzes</TabsTrigger></TabsList></Tabs>
+        <OuvrageSelect project={project} />
         <TypeSelect types={types} total={tousVisibles.length} typ={typ} onChange={(t) => set({ typ: t, pa: '', pb: '' })} />
+        {view !== 'plan' && view !== 'piezo' && <ProfilBouton />}
         <div className="w-72"><Sel v={opt?.id ?? '__all'} on={(v) => v !== '__all' && set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
         {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => (vol2d ? vol3.current : scene.current)?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">
@@ -109,7 +112,8 @@ export function IsoPage() {
           <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button>
         </div>
       </div>
-      <div className={cn('grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
+      <div className={cn('relative grid min-h-0 flex-1', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
+        {view !== 'plan' && view !== 'piezo' && <ProfilEncart project={project} list={visibles} className="absolute bottom-3 left-3" />}
         <div ref={area} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin" id="print-area">
           {fit && !box && view !== '3d' ? <div className="p-10 text-center text-sm text-muted-foreground" role="status">Mise en page…</div>
             : view === 'piezo' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PiezoView ref={svgRef} project={project} list={list} fitW={fitW} fitH={fitH} mode={cfg.pz} fill={cfg.pzfill} /></FitSvg>

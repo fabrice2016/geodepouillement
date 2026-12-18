@@ -14,6 +14,7 @@ import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploi
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
+import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
 import { abscisse, centre } from '@/core/profil'
 import { posOf } from '@/features/pages/Plan'
 import { download, slug, stamp } from '@/lib/io'
@@ -126,11 +127,13 @@ export function TerrassPage() {
         actions={<>
           <OuvrageSelect project={project} />
           <TypeSelect types={types} total={visibles.length} typ={typ} onChange={(v) => useUI.getState().set({ terrTyp: v })} />
+          <ProfilBouton />
           <Button variant="outline" size="sm" onClick={() => void xlsx()} disabled={!t.plats.length}><FileSpreadsheet /> Excel</Button>
           <Button variant="outline" size="sm" onClick={csv} disabled={!t.plats.length}><Download /> CSV</Button>
           <Button variant="outline" size="sm" onClick={() => imprimerTerrass(project.name)} disabled={!t.plats.length} title="Coupe, tableau des sondages et volumes, en A4 paysage (enregistrer en PDF depuis la boîte d’impression)"><Printer /> Imprimer / PDF</Button>
         </>} />
       <style>{'@media print { @page { size: A4 landscape; margin: 10mm } }'}</style>
+      <ProfilEncart project={project} list={filtree} className="fixed bottom-12 right-4 print:hidden" />
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
