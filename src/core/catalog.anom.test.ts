@@ -43,4 +43,13 @@ describe('forage.anom (fenêtre glissante)', () => {
     expect(diff).toBe(0)
     expect(ones).toBeGreaterThan(10)
   })
+  it('ajout de tige : le pic de reprise d’avance ne déclenche pas l’alerte', () => {
+    const rows: Row[] = Array.from({ length: 300 }, (_, i) => { const z = Math.round((i + 1)) / 100, pic = Math.abs(z - 1.6) <= 0.0101; return { z, VIA: pic ? 120 : 50, CR: pic ? 3 : 10 } as Row })
+    const P = paramsOf('forage').find((p) => p.id === 'anom')!
+    const ctx = () => ({ proj: {} as never, sd: { data: { forage: rows } } as never })
+    const pic = rows.filter((r) => Math.abs((r.z as number) - 1.6) <= 0.0101)
+    expect(pic.map((r) => pv('forage', P, r, ctx()))).toEqual([1, 1, 1]) // sans information de tige : alerte
+    pic.forEach((r) => { (r as Record<string, unknown>).tige = 1 })
+    expect(pic.map((r) => pv('forage', P, r, ctx()))).toEqual([0, 0, 0])
+  })
 })

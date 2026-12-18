@@ -14,7 +14,8 @@ export interface GteFile {
   sondage: string; chantier: string; contrat: string; machine: string
   /** début et fin (AAAA-MM-JJTHH:MM:SS) ; la fin n'a que l'heure dans le fichier : le lendemain si elle précède l'heure de début */
   debut: string; fin: string
-  x: number | null; y: number | null; zt: number | null; zfin: number | null
+  /** X / Y dans le repère du projet ; lat / lon quand le fichier donne une position GPS (« N 49° 23,1234 ») ; position nulle (« E 0° 0,0000 », cote 0) : absente */
+  x: number | null; y: number | null; zt: number | null; zfin: number | null; lat: number | null; lon: number | null
   /** Information0…5 non vides (client, projet…) */
   infos: string[]
   strata: { top: number; base: number; litho: string }[]
@@ -54,6 +55,12 @@ export function parseGte(text: string): GteFile {
   const at = (j: number, h: RegExpExecArray) => { const dt = new Date(Date.UTC(+d![3], +d![2] - 1, +d![1] + j)); return `${dt.toISOString().slice(0, 10)}T${h[1].padStart(2, '0')}:${h[2]}:${h[3] ?? '00'}` }
   const debut = d ? (hd ? at(0, hd) : `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`) : ''
   const fin = d && hf ? at(hd && +hf[1] * 60 + +hf[2] < +hd[1] * 60 + +hd[2] ? 1 : 0, hf) : ''
+  /* position : X / Y du projet, ou GPS en degrés et minutes décimales (« E 0° 0,0000 » : non relevée) */
+  const gps = (t: string) => { const m = /^([NSEWO])?\s*(-?\d+)\s*°\s*([\d.,]+)?/i.exec(t.trim()); if (!m) return undefined; const v = Math.abs(+m[2]) + (num(m[3]) ?? 0) / 60, s = /[SWO]/i.test(m[1] ?? '') || m[2].startsWith('-') ? -1 : 1; return v ? +(s * v).toFixed(7) : null }
+  const gx = gps(val('X')), gy = gps(val('Y'))
+  const x = gx === undefined ? num(val('X')) : null, y = gy === undefined ? num(val('Y')) : null, lon = gx ?? null, lat = gy ?? null
+  const z0 = num(val('Cote_NGF')), sansPos = (x === null || x === 0) && (y === null || y === 0) && lat === null && lon === null
+  const pos = { x: sansPos ? null : x, y: sansPos ? null : y, zt: sansPos && z0 === 0 ? null : z0, lat, lon }
   /* 2. lithologie */
   const strata: GteFile['strata'] = []
   { let top: number | null = null, base: number | null = null
@@ -95,7 +102,7 @@ export function parseGte(text: string): GteFile {
   }
   return {
     sondage: val('Sondage'), chantier: val('Chantier'), contrat: val('Contrat'), machine: val('Machine'), debut, fin,
-    x: num(val('X')), y: num(val('Y')), zt: num(val('Cote_NGF')), zfin: num(val('Profondeur_fin')),
+    ...pos, zfin: num(val('Profondeur_fin')),
     infos: [0, 1, 2, 3, 4, 5].map((i) => val('Information' + i)).filter(Boolean),
     strata, outil, tiges, rows, bilan,
   }

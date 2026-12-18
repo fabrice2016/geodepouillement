@@ -14,4 +14,25 @@ describe('coupes imprimables du moteur', () => {
     expect(r.html.length).toBeGreaterThan(5000)
     expect(A.coupeUnion(C).length).toBeGreaterThan(2)
   })
+  it('pistes de forage : vides francs, terrains décomprimés et ajouts de tiges, avec leur légende', () => {
+    const demo = JSON.parse(readFileSync('public/demo-project.json', 'utf8'))
+    const sd = demo.sondages.find((s: any) => s.name === 'SP02')
+    const dep = demo.depouillement
+    dep.essais = dep.essais.filter((e: any) => !(e.sd === sd.id && e.key === 'forage'))
+    const eng0 = createEngine({ proj: demo, dep })
+    const e = eng0.newEssai('forage', sd.id, 0)
+    // vide franc entre 2,00 et 2,20 m ; pic parasite à l'ajout de tige de 1,60 m (écarté)
+    e.brut = Array.from({ length: 400 }, (_, i) => { const z = +(0.01 * (i + 1)).toFixed(2), v = z >= 2 && z <= 2.2, t = Math.abs(z - 1.6) <= 0.035; return { z, VIA: v || t ? 500 : 60, PO: v || t ? 0.1 : 30, CR: v || t ? 0.1 : 40, PI: 0, PR: 5 } })
+    e.par = { ...e.par, cVIAd: 500, cPOd: 0, cCRd: 0 }; e.statut = 'retenu'; e.tiges = [1.6, 3.2]
+    dep.essais.push(e)
+    const A = createEngine({ proj: demo, dep }).coupeApi
+    const C = { sd: sd.id, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: { [sd.id]: true }, zmin: null, zmax: null }
+    const html = A.coupeBuild(C, false).html as string
+    expect(html).toContain('Vide franc 2,00 → 2,20 m')
+    expect(html).not.toContain('Vide franc 1,5')
+    expect(html).toContain('Ajout de tige à 1,60 m')
+    expect(html).toContain('vide franc (MWD)'); expect(html).toContain('ajout de tige')
+    const off = A.coupeBuild({ ...C, tk: { via: { zones: false }, po: { zones: false }, pi: { zones: false }, cr: { zones: false } } }, false).html as string
+    expect(off).not.toContain('Ajout de tige à 1,60 m')
+  })
 })

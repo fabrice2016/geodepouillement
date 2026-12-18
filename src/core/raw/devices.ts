@@ -224,9 +224,13 @@ export function parseForageGte(text: string, fname: string): ForageFile {
   const g = parseGte(text)
   const fr = (iso: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(iso); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}` : '' }
   const date = fr(g.debut), d = /^(\d\d)\/(\d\d)\/(\d{4})(?: (\d\d):(\d\d))?/.exec(date)
+  const nom = g.sondage || fname.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '').replace(/^A(?=[A-Za-z]{2}\d)/, '')
+  /* étalonnage à vide : nom du sondage suivi de TD / TC (début) ou TF / TCF (fin), ex. SP2TD, SP2TF */
+  const et = /^(.*\d)[\s_-]*(TCD|TCF|TD|TC|TF)$/i.exec(nom.trim()), cal = et ? (/F$/i.test(et[2]) ? 'f' : 'd') : undefined
   return {
-    kind: 'forage', fname, proj: g.contrat, sd: g.sondage || fname.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '').replace(/^A(?=[A-Za-z]{2}\d)/, ''), date, ts: d ? +(d[3] + d[2] + d[1] + (d[4] ?? '00') + (d[5] ?? '00')) : 0,
-    rows: g.rows.map((r) => ({ z: r.z, VIA: r.VIA, PO: r.PO, PI: r.PI, CR: r.CR, PR: r.PR })), main: true,
+    kind: 'forage', fname, proj: g.contrat, sd: et ? et[1].trim() : nom, date, ts: d ? +(d[3] + d[2] + d[1] + (d[4] ?? '00') + (d[5] ?? '00')) : 0,
+    rows: g.rows.map((r) => ({ z: r.z, VIA: r.VIA, PO: r.PO, PI: r.PI, CR: r.CR, PR: r.PR })), main: !cal, ...(cal ? { cal } : {}),
+    lat: g.lat, lon: g.lon, alt: g.lat !== null && g.zt !== null && g.zt !== 0 ? g.zt : null,
     info: { machine: g.machine, debut: g.debut, fin: g.fin, contrat: g.contrat, chantier: g.chantier, longueur: g.zfin },
     outil: g.outil, tiges: g.tiges, bilan: g.bilan,
   }

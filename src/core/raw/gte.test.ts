@@ -92,5 +92,53 @@ describe('export Jean Lutz ComplexExport_GTE (ASP5.txt)', () => {
     expect(engine.mwdAnnot(ess(), rows.map((r) => ({ ...r }))).vides).toHaveLength(1)
     const M = engine.mwdAnnot(ess([1.6]), rows.map((r) => ({ ...r })))
     expect([M.vides.length, M.tiges]).toEqual([0, [1.6]])
+    // mesures du sondage : drapeau « tige » transmis, qui neutralise l'alerte VIA↑ / CR↓
+    const R = engine.rowsGD({ ...ess([1.6]), id: 'f', sd: 'S', statut: 'retenu', z: 0, p0: {}, bornes: {}, calib: {}, com: '' }, 'forage') as Record<string, number>[]
+    expect(R.filter((r) => r.tige === 1).map((r) => r.z)).toEqual([1.55, 1.56, 1.57, 1.58, 1.59, 1.6, 1.61, 1.62, 1.63, 1.64, 1.65])
+  })
+
+  /** étalonnages à vide de SP2 (ASP2TD.txt, ASP2TF.txt) : en-tête court, position non relevée, ajouts de tiges dans l'en-tête */
+  const cal = (nom: string, h: [string, string], rows: string[]) => utf16([
+    'ComplexExport_GTE', '', `File_name=X:\\9_Dessin_Depouillement\\LUTZ\\datagte\\TEA25\\TEA250285 - SAINT ETIENNE DU ROUVRAY\\A${nom}.epf`, 'Export_date=vendredi 18 décembre 2026', 'Autor=DOMJEI\\f.seka', 'Modified_by=DOMJEI\\f.seka', '',
+    '[ENTETE]', 'Chantier=SAINT ETIENNE DU ROUVRAY', 'Contrat=TEA250285', `Sondage=${nom}`, 'Date_debut=19/11/2025', `Heure_debut=${h[0]}`, `Heure_fin=${h[1]}`,
+    'X=E 0° 0,0000', 'Y=N 0° 0,0000', 'Cote_NGF=0', 'Profondeur_debut=0', 'Profondeur_fin=2,46', 'Angle=', 'Machine=EMCI1237',
+    'Information0=', 'Information1=', 'Information2=', 'Information3=', 'Information4=', 'Information5=', '', 'Ajout tiges : \t', '0 m\t', '2,45 m - Longueur = 2,45 m\t', '',
+    '[MESURES]', '', MWD_H, '( m )\t( m/h )\t( bar )\t( bar )\t( tr/min )\t( bar )\t( bar )\t( cm/h )\t( s )\t( cm )\t( bar )\t', ...rows, ''].join('\r\n'))
+  const TD = cal('SP2TD', ['10:38:00', '10:39:00'], [
+    '0,0100\t259,0000\t7,1539\t0,0000\t0,0000\t34,3655\t191,2444\t25944,0000\t1,0327\t1,0000\t1942,0000\t',
+    '0,1000\t819,0000\t54,8566\t0,0000\t0,0000\t33,4499\t14,2406\t65535,0000\t0,0528\t10,0000\t2256,0000\t',
+    '0,1100\t819,0000\t54,8444\t0,0000\t0,0000\t33,4926\t14,3017\t65535,0000\t0,0313\t11,0000\t2256,0000\t',
+    '0,1200\t831,0000\t54,8444\t0,0000\t0,0000\t33,4926\t14,3017\t65535,0000\t0,0420\t12,0000\t2256,0000\t',
+    '2,4600\t377,0000\t55,8333\t0,0000\t0,0000\t33,8772\t11,4938\t37749,0000\t0,0234\t246,0000\t2055,0000\t'])
+  const TF = cal('SP2TF', ['13:04:00', '13:05:00'], [
+    '0,0100\t15,0000\t5,4997\t0,0000\t0,0000\t29,9523\t196,2131\t1469,0000\t1,4919\t1,0000\t1887,0000\t',
+    '0,1000\t798,0000\t50,4007\t0,0000\t0,0000\t29,9218\t12,3301\t65535,0000\t0,0440\t10,0000\t2235,0000\t',
+    '0,1100\t795,0000\t50,4068\t0,0000\t0,0000\t29,9279\t12,3179\t65535,0000\t0,0313\t11,0000\t2235,0000\t',
+    '0,1200\t791,0000\t50,4007\t0,0000\t0,0000\t29,9096\t12,3118\t65535,0000\t0,0479\t12,0000\t2235,0000\t',
+    '2,4600\t415,0000\t51,8413\t0,0000\t0,0000\t30,4101\t8,7470\t41530,0000\t0,0791\t246,0000\t2058,0000\t'])
+  const SP2 = utf16(ASP5.replace('Sondage=SP5', 'Sondage=SP2'))
+
+  it('SP2TD / SP2TF : étalonnages de début et de fin de SP2, position nulle ignorée', async () => {
+    const d = await readDeviceBytes(TD, 'ASP2TD.txt') as ForageFile, f = await readDeviceBytes(TF, 'ASP2TF.txt') as ForageFile
+    expect([d.sd, d.cal, d.main, f.sd, f.cal, f.main]).toEqual(['SP2', 'd', false, 'SP2', 'f', false])
+    expect([d.lat, d.lon, d.alt]).toEqual([null, null, null])
+    expect(parseGte(decodeAuto(TD))).toMatchObject({ x: null, y: null, zt: null, lat: null, lon: null })
+  })
+
+  it('import groupé SP2 + SP2TD + SP2TF : un essai de forage, étalonnages joints (médianes hors 10 premiers cm)', async () => {
+    const items = [await readDeviceBytes(TF, 'ASP2TF.txt'), await readDeviceBytes(SP2, 'ASP2.txt'), await readDeviceBytes(TD, 'ASP2TD.txt')] as ForageFile[]
+    const p: Project = { ...blankProject(), sondages: [{ id: 'S2', name: 'SP2', strata: [], data: {} }] }
+    const prep = prepareDeviceImport(items, [], ctxOf(p))
+    if ('error' in prep) throw new Error(prep.error)
+    const F = defaultDevForm(prep.model)
+    expect([F.ro_f0, F.ro_f1, F.ro_f2, F.sd_f0, F.sd_f1, F.sd_f2]).toEqual(['f', 'ess', 'd', 'SP2', 'SP2', 'SP2'])
+    const res = applyDevPlan(p, prep.model, F)
+    expect(res.sondages.map((s) => s.name)).toEqual(['SP2']) // pas de sondage SP2TD ni SP2TF créé
+    const es = res.essais.filter((x) => x.key === 'forage')
+    expect(es).toHaveLength(1)
+    const e = es[0]
+    expect([e.brut.length, Object.keys(e.etal).sort(), e.etal.d.rows.length, e.etal.f.rows.length]).toEqual([5, ['d', 'f'], 5, 5])
+    expect([e.par.cVIAd, e.par.cPOd, e.par.cCRd, e.par.cVIAf, e.par.cPOf, e.par.cCRf]).toEqual([819, 54.84, 33.49, 791, 50.4, 29.92])
+    expect(res.sondages[0].meta?.chantier).toBe('RUE NATHALIE LE MEL 76800 SAINT ETIENNE DU ROUVRAY') // l'en-tête vient du relevé, pas de l'étalonnage
   })
 })

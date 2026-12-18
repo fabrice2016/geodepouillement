@@ -82,6 +82,7 @@ const anomOf = (rows: Row[]) => {
 }
 const forageAnom: Fn = (r, c) => {
   if (r.vide === 1) return 1
+  if (r.tige === 1) return 0 // ajout de tige à ±5 cm : arrêt puis reprise d'avance, le pic de VIA n'est pas une anomalie du terrain
   if (!ok(r.VIA) || !ok(r.CR) || !ok(r.z)) return null
   const rows = c.sd.data.forage || []
   const v = anomOf(rows).get(r)

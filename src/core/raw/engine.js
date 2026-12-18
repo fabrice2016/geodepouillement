@@ -1130,7 +1130,7 @@ function mwdAnnot(e, rows){
       r.Fo = F / 1000; r.Es = (F / At + 2 * Math.PI * (P.Nrot / 60) * (r.CRn * P.km) / (At * (r.VIA / 3600))) / 1e6; } });
   const pmax = Math.max(0, ...rows.map(r => r.POn).filter(ok)), cmax = Math.max(0, ...rows.map(r => r.CRn).filter(ok)), vides = [];
   /* ajouts de tiges (export Jean Lutz) : arrêt puis reprise de l'avance, pics parasites à ±5 cm, ni vide ni décompression n'y sont signalés */
-  const tiges = (Array.isArray(e.tiges) ? e.tiges : []).filter(ok), nearTige = z => tiges.some(t => Math.abs(z - t) <= 0.05);
+  const tiges = (Array.isArray(e.tiges) ? e.tiges : []).filter(ok), nearTige = z => tiges.some(t => Math.abs(z - t) <= 0.05 + 1e-9);
   const med = a => { const v = a.filter(ok).slice().sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
   const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mC = med(rows.map(r => r.CRn)), mP = med(rows.map(r => r.PI)), mR = med(rows.map(r => r.PR));
   const rmax = Math.max(-Infinity, ...rows.map(r => r.PR).filter(ok)), hasPR = ok(mR) && rmax - mR > 0, hasPI = ok(mP) && mP > 0;
@@ -1209,7 +1209,7 @@ function rowsGD(e, dest){
   if (e.key === 'forage') {
     const all = (compute(e).rows || []).map(r => Object.assign({}, r)); mwdAnnot(e, all);
     return all.map(r => { const o = { z:r.z, VIA:r.VIA, PO:ok(r.POn) ? rd(r.POn, 2) : r.PO, CR:ok(r.CRn) ? rd(r.CRn, 2) : r.CR, PI:r.PI };
-      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); if (ok(r.Ip)) o.Ip = rd(r.Ip, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); return o; });
+      if (ok(r.Ir)) { o.Ir = rd(r.Ir, 3); if (ok(r.Ip)) o.Ip = rd(r.Ip, 3); o.vide = r.vide ? 1 : 0; } if (ok(r.Es)) o.Es = rd(r.Es, 1); if (r.tige) o.tige = 1; return o; });   // tige : à ±5 cm d'un ajout de tige (pic parasite)
   }
   return rows;
 }
@@ -1936,7 +1936,7 @@ function coupeTracks(sd, all, offE){
   const es = S.dep.essais.filter(e => e.sd === sd.id && (all || e.statut === 'retenu') && !(offE && offE[e.id])), T = [];
   const c = ['#1d4ed8', '#dc2626', '#059669', '#9333ea', '#d97706'];
   const via = [], po = [], pi = [], cr = [], em = [], pf = [], pl = [], sh = [], rat = [], obs = [], qc = [], fs = [], N = [], qd = [], vcu = [], vcr = [], w = [], wl = [], wp = [], ann = [], iann = [];
-  let zEnd = null, zStart = null; const cal = {}, etl = {};
+  let zEnd = null, zStart = null; const cal = {}, etl = {}, mz = { vides:[], decomp:[], tiges:[] };   // mz : zones MWD (vides francs, terrains décomprimés) et ajouts de tiges, reportés sur les pistes de forage
   es.forEach(e => {
     const R = compute(e), z = e.z;
     if (e.key === 'pressio') {
@@ -1953,7 +1953,8 @@ function coupeTracks(sd, all, offE){
     else if (e.key === 'forage') R.rows.forEach(r => { if (ok(r.VIA)) via.push({ eid:e.id, z:r.z, v:r.VIA }); if (ok(r.PO)) po.push({ eid:e.id, z:r.z, v:r.PO }); if (ok(r.PI)) pi.push({ eid:e.id, z:r.z, v:r.PI }); if (ok(r.CR)) cr.push({ eid:e.id, z:r.z, v:r.CR });
       if (ok(r.z)) { zEnd = zEnd === null ? r.z : Math.max(zEnd, r.z); zStart = zStart === null ? r.z : Math.min(zStart, r.z); } });
     if (e.key === 'forage') { const zz = R.rows.filter(r => ok(r.z)).map(r => r.z); ['VIA', 'PO', 'PI', 'CR'].forEach(k => { const d = e.par['c' + k + 'd'], f = e.par['c' + k + 'f']; if ((ok(d) || ok(f)) && zz.length) cal[k] = { d:ok(d) ? d : f, f:ok(f) ? f : d, zs:Math.min(...zz), ze:Math.max(...zz) }; }); if (zz.length && e.etal) ['d', 'f'].forEach(ph => { const q = e.etal[ph]; if (!q) return; let ER = etalRows(q); if (!ER.length) return; if (ph === 'f') { const sh = Math.max(...zz) - Math.max(...ER.map(r => r.z)); ER = ER.map(r => Object.assign({}, r, { z:r.z + sh })); } ['VIA', 'PO', 'PI', 'CR'].forEach(k => { const pt = ER.filter(r => ok(r[k])).map(r => ({ z:r.z, v:r[k] })); if (pt.length > 1) (etl[k] = etl[k] || []).push({ ph, pts:pt }); }); }); }
-    else if (e.key === 'w' && ok(R.out.w)) w.push({ eid:e.id, z, v:R.out.w });
+    if (e.key === 'forage' && R.rows.length > 1) { const A = mwdAnnot(e, R.rows.map(r => Object.assign({}, r))); A.vides.forEach(v => mz.vides.push([v[0], v[1]])); (A.decomp || []).forEach(d => mz.decomp.push([d[0], d[1], !!d[2]])); (A.tiges || []).forEach(t => mz.tiges.push(t)); }
+    if (e.key === 'w' && ok(R.out.w)) w.push({ eid:e.id, z, v:R.out.w });
     else if (e.key === 'atterberg') { if (ok(R.out.wL)) wl.push({ eid:e.id, z, v:R.out.wL }); if (ok(R.out.wP)) wp.push({ eid:e.id, z, v:R.out.wP }); if (ok(R.out.IP)) { const cl = IPCL(R.out.IP), gp = R.out.IP < 12 ? 'faible' : R.out.IP < 25 ? 'moyen' : R.out.IP < 40 ? 'élevé' : 'très élevé'; iann.push({ eid:e.id, z, t:`IP ${fx(R.out.IP, 0)} · ${cl[1]} · gonfl. ${gp}` }); } }
     else if (e.key === 'oedo' && ok(R.out.sigp)) ann.push({ eid:e.id, z, t:`Œdomètre : σ'p ${fx(R.out.sigp, 0)} kPa · Cc ${fx(R.out.Cc, 2)}` });
     else if (e.key === 'triax') ann.push({ eid:e.id, z, t:'Triaxial : ' + (ok(R.out.cu) ? `cu ${fx(R.out.cu, 0)} kPa` : `c' ${fx(R.out.c, 0)} kPa · φ' ${fx(R.out.phi, 0)}°`) });
@@ -1966,10 +1967,10 @@ function coupeTracks(sd, all, offE){
   const add1 = (id, grp, kind, title, unit, pts, extra) => { if (pts.length) T.push(Object.assign({ id, grp, kind, title, unit, pts:srt(pts), series:[] }, extra || {})); };
   const addM = (id, grp, title, unit, series) => { const ser = series.filter(s => s.data.length); if (ser.length) T.push({ id, grp, kind:'multi', title, unit, pts:[], series:ser.map(s => Object.assign(s, { data:srt(s.data) })) }); };
   /* groupe 1 : paramètres de forage (une piste par paramètre, aires remplies) */
-  add1('via', 'mwd', 'area', 'VIA', '(m/h)', via, { col:c[0], cal:cal['VIA'], etal:etl['VIA'] });
-  add1('po', 'mwd', 'area', 'PO', '(bar)', po, { col:'#9b2226', cal:cal['PO'], etal:etl['PO'] });
-  add1('pi', 'mwd', 'area', 'PI', '(bar)', pi, { col:c[2], cal:cal['PI'], etal:etl['PI'] });
-  add1('cr', 'mwd', 'area', 'CR', '(bar)', cr, { col:'#ea580c', cal:cal['CR'], etal:etl['CR'] });
+  add1('via', 'mwd', 'area', 'VIA', '(m/h)', via, { col:c[0], cal:cal['VIA'], etal:etl['VIA'], zones:mz });
+  add1('po', 'mwd', 'area', 'PO', '(bar)', po, { col:'#9b2226', cal:cal['PO'], etal:etl['PO'], zones:mz });
+  add1('pi', 'mwd', 'area', 'PI', '(bar)', pi, { col:c[2], cal:cal['PI'], etal:etl['PI'], zones:mz });
+  add1('cr', 'mwd', 'area', 'CR', '(bar)', cr, { col:'#ea580c', cal:cal['CR'], etal:etl['CR'], zones:mz });
   /* groupe 2 : pressiomètre, EM / PF / PL / σhs / EM÷PL / observation */
   add1('em', 'pm', 'ell', 'EM', '(MPa)', em, { col:'#111', d:1 });
   add1('pf', 'pm', 'pts', 'PF', '(MPa)', pf, { col:'#15803d', shape:'circle', d:2 });
@@ -2097,6 +2098,10 @@ function cpLegend(trk, PW, M){
   const ln = (c, d, sw) => (x, y) => `<line x1="${x}" x2="${x + 6}" y1="${y - 1}" y2="${y - 1}" stroke="${c}" stroke-width="${sw}"${d ? ` stroke-dasharray="${d}"` : ''}/>`;
   if (trk.some(t => t.kind === 'area')) { it.push({ w:wT('moyenne'), svg:(x, y) => ln('#333', '2 1.2', .3)(x, y) + tx(x + 7.5, y, 'moyenne') }); it.push({ w:wT('maximum'), svg:(x, y) => ln('#333', '', .3)(x, y) + tx(x + 7.5, y, 'maximum') }); }
   if (trk.some(t => t.etal && t.K.cal !== false)) [['d', 'étalonnage début (enregistrement)'], ['f', 'étalonnage fin (enregistrement)']].forEach(([ph, lb]) => { if (trk.some(t => t.etal && t.etal.some(q => q.ph === ph))) it.push({ w:wT(lb), svg:(x, y) => ln(FETAL[ph].c, '1.6 .9', .4)(x, y) + tx(x + 7.5, y, lb) }); });
+  { const Z = trk.filter(t => t.zones && t.K.zones !== false).map(t => t.zones), sq = (c, op) => (x, y) => `<rect x="${x}" y="${y - 2.2}" width="6" height="2.4" fill="${c}" fill-opacity="${op}" stroke="${c}" stroke-width=".15"/>`;
+    if (Z.some(z => z.vides.length)) it.push({ w:wT('vide franc (MWD)'), svg:(x, y) => sq('#dc2626', .3)(x, y) + tx(x + 7.5, y, 'vide franc (MWD)') });
+    if (Z.some(z => z.decomp.length)) it.push({ w:wT('terrain décomprimé (MWD)'), svg:(x, y) => sq('#d97706', .22)(x, y) + tx(x + 7.5, y, 'terrain décomprimé (MWD)') });
+    if (Z.some(z => z.tiges.length)) it.push({ w:wT('ajout de tige'), svg:(x, y) => ln('#64748b', '1.2 .8', .3)(x, y) + tx(x + 7.5, y, 'ajout de tige') }); }
   if (trk.some(t => t.cal && t.K.cal !== false)) it.push({ w:wT('étalonnage (début → fin)'), svg:(x, y) => ln('#e11d48', '2.4 1.4', .7)(x, y) + tx(x + 7.5, y, 'étalonnage (début → fin)') });
   const sw = (s, x, y) => { const c = s.col, cx = x + 1.5, cy = y - 1; return s.shape === 'circle' ? `<circle cx="${cx}" cy="${cy}" r="1" fill="${c}"/>` : s.shape === 'square' ? `<rect x="${cx - 1}" y="${cy - 1}" width="2" height="2" fill="${c}"/>` : s.shape === 'diamond' ? `<path d="M${cx} ${cy - 1.4}l1.4 1.4l-1.4 1.4l-1.4 -1.4z" fill="${c}"/>` : s.shape === 'cross' ? `<path d="M${cx - 1} ${cy - 1}l2 2M${cx + 1} ${cy - 1}l-2 2" stroke="${c}" stroke-width=".5"/>` : `<line x1="${x}" x2="${x + 3}" y1="${cy}" y2="${cy}" stroke="${c}" stroke-width=".5"/>`; };
   trk.forEach(t => t.series.forEach(s => { const lab = s.n + (s.ty ? ' · ' + s.ty : ''); it.push({ w:wT(lab) - 3, svg:(x, y) => sw(s, x, y) + tx(x + 4, y, lab) }); }));
@@ -2225,6 +2230,12 @@ function coupeSvg(sd, opt){
         b += `<polygon${dj(t.pts[0])}${ok(t.K.op) && t.K.op < 1 ? ` fill-opacity="${clamp(t.K.op, 0.05, 1)}"` : ''} points="${t.x + 1},${pts[0][1].toFixed(2)} ${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')} ${t.x + 1},${pts[pts.length - 1][1].toFixed(2)}" fill="${fm === 'none' ? 'none' : fm === 'grad' ? `url(#ga_${pre}${t.id}_${k})` : t.col}" stroke="none"/><polyline${dj(t.pts[0])} fill="none" stroke="${fm === 'solid' ? '#000' : t.col}" stroke-width="${.3 * (t.K.lw || 1)}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`;
         if (t.K.mean !== false) b += `<line x1="${pxOf(t, mean)}" x2="${pxOf(t, mean)}" y1="${top}" y2="${bot}" stroke="${t.col}" stroke-width=".3" stroke-dasharray="2 1.2"/>`;
         if (t.K.maxLine !== false) b += `<line x1="${pxOf(t, mx)}" x2="${pxOf(t, mx)}" y1="${top}" y2="${bot}" stroke="${t.col}" stroke-width=".3"/>`;
+        if (t.zones && t.K.zones !== false) {   // vides francs (rouge), terrains décomprimés ou bourrage (orange), ajouts de tiges (tireté gris), comme sur le profil MWD d'Essais bruts
+          const band = (a, c, op, tt) => { const ya = Y(Math.max(a[0], z0)), yb = Y(Math.min(a[1], z1)); return a[1] < z0 || a[0] > z1 ? '' : `<rect x="${t.x}" y="${ya.toFixed(2)}" width="${t.w}" height="${Math.max(.6, yb - ya).toFixed(2)}" fill="${c}" fill-opacity="${op}"><title>${tt}</title></rect>`; };
+          t.zones.decomp.forEach(a => { b += band(a, '#d97706', .22, `${a[2] ? 'Bourrage probable' : 'Terrain décomprimé'} ${fx(a[0], 2)} → ${fx(a[1], 2)} m`); });
+          t.zones.vides.forEach(a => { b += band(a, '#dc2626', .3, `Vide franc ${fx(a[0], 2)} → ${fx(a[1], 2)} m`); });
+          t.zones.tiges.forEach(zt => { if (zt >= z0 && zt <= z1) b += `<line x1="${t.x}" x2="${t.x + t.w}" y1="${Y(zt).toFixed(2)}" y2="${Y(zt).toFixed(2)}" stroke="#64748b" stroke-width=".3" stroke-dasharray="1.2 .8"><title>Ajout de tige à ${fx(zt, 2)} m</title></line>`; });
+        }
         if (t.etal && t.K.cal !== false) t.etal.forEach(q => { const pe = q.pts.filter(d => d.z >= z0 && d.z <= z1); if (pe.length > 1) b += `<polyline fill="none" stroke="${FETAL[q.ph].c}" stroke-width=".35" stroke-dasharray="1.6 .9" points="${pe.map(d => pxOf(t, d.v).toFixed(2) + ',' + Y(d.z).toFixed(2)).join(' ')}"/>`; });
         if (t.cal && t.K.cal !== false) { const cv = t.cal, cc = t.K.calCol || '#e11d48', x1 = pxOf(t, cv.d), x2 = pxOf(t, cv.f), y1 = Y(cv.zs), y2 = Y(cv.ze); b += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${cc}" stroke-width=".7" stroke-dasharray="2.4 1.4"/><circle cx="${x1}" cy="${y1}" r="1" fill="${cc}"/><circle cx="${x2}" cy="${y2}" r="1" fill="${cc}"/>`; if (G.calLab) b += `<text x="${x1 + 1.5}" y="${y1 + 3}" font-size="1.9" fill="${cc}">${fx(cv.d, 1)}</text><text x="${x2 + 1.5}" y="${y2 - 1.5}" font-size="1.9" fill="${cc}">${fx(cv.f, 1)}</text>`; }
         const zf = t.pts[t.pts.length - 1].z; if (t.K.badge !== false && zf >= z0 && zf <= z1) { const y = Y(zf); b += `<line x1="${t.x}" x2="${t.x + t.w}" y1="${y}" y2="${y}" stroke="${t.col}" stroke-width=".35"/><rect x="${t.x + t.w / 2 - 5}" y="${Math.min(y, bot - 2.6) - 2.2}" width="10" height="4.4" rx="1.5" fill="#fff" stroke="#333" stroke-width=".4"/><text x="${t.x + t.w / 2}" y="${Math.min(y, bot - 2.6) + .9}" font-size="2.4" text-anchor="middle">${fx(zf, 2)}</text>`; }
@@ -2294,7 +2305,7 @@ const CP_GF_LIT = [['litFig','Afficher les figurés','ck'],['litNames','Afficher
 const CP_TDEF = { area: { fillMode:'solid', cal:false, calCol:'#0b0a0a', op:0.5 } };
 const CP_TF = {
   common: [['title','Titre','text'],['unit','Unité / sous-titre','text'],['col','Couleur','color'],['op','Opacité','range',0.1,1,0.05],['min','Échelle min (vide = auto)','numo'],['max','Échelle max (vide = auto)','numo'],['tick','Pas des graduations (vide = auto)','numo'],['w','Largeur (mm, vide = auto)','numo'],['hatch','Bande hachurée d\'en-tête','ck1']],
-  area: [['fillMode','Style de remplissage','sel',[['grad','Dégradé'],['solid','Uni, courbe noire'],['solidc','Uni, courbe de même couleur'],['none','Sans remplissage']]],['cal','Ligne d\'étalonnage','ck1'],['calCol','Couleur de l\'étalonnage','color','#e11d48'],['mean','Ligne de moyenne','ck1'],['maxLine','Ligne de maximum','ck1'],['badge','Badge de profondeur finale','ck1'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
+  area: [['fillMode','Style de remplissage','sel',[['grad','Dégradé'],['solid','Uni, courbe noire'],['solidc','Uni, courbe de même couleur'],['none','Sans remplissage']]],['cal','Ligne d\'étalonnage','ck1'],['zones','Vides, décompressions et ajouts de tiges','ck1'],['calCol','Couleur de l\'étalonnage','color','#e11d48'],['mean','Ligne de moyenne','ck1'],['maxLine','Ligne de maximum','ck1'],['badge','Badge de profondeur finale','ck1'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
   pts: [['labels','Valeurs affichées','ck1'],['line','Relier les points','ck1'],['size','Taille des marqueurs (×)','range',0.5,2.5,0.1],['valfs','Taille des valeurs (×)','range',0.6,2,0.1],['dec','Décimales','numo'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
   ell: [['labels','Valeurs affichées','ck1'],['line','Relier les points','ck1'],['fillCol','Couleur des ellipses','color','#ffeb3b'],['size','Taille des ellipses (×)','range',0.5,2,0.1],['valfs','Taille des valeurs (×)','range',0.6,2,0.1],['dec','Décimales','numo'],['lw','Épaisseur du trait (×)','range',0.5,3,0.1]],
   text: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], obs: [['valfs','Taille du texte (×)','range',0.6,2,0.1]], multi: [['lw','Épaisseur du trait (×)','range',0.5,3,0.1]], ann: []
