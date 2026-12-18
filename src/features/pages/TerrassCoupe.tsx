@@ -34,18 +34,26 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const ouvrir = (id: string) => { useProject.getState().setActive(id); useUI.getState().setPage('sondages') }
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const CW = 24, ML = 64, MT = 88, n = L.length, MR = L.some((l) => l.plFaible) ? 140 : 92 // marge droite : place pour la dernière étiquette d’assise (avec Pl*)
+  const CW = 24, ML = 64, n = L.length, MR = L.some((l) => l.plFaible) ? 140 : 92 // marge droite : place pour la dernière étiquette d’assise (avec Pl*)
   const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
   // positions : espacement régulier, ou distances réelles le long de la coupe (échelle ajustée à la largeur)
   const a0 = absc ? L.map((l) => absc[l.sd.id]) : []
   const reelOk = !!absc && a0.every((a, i) => a !== undefined && (i === 0 || a >= a0[i - 1] - 1e-6)) && n > 1 && a0[n - 1] - a0[0] > 0.01
   const useReel = reel && reelOk, PAD = 70, D = useReel ? a0[n - 1] - a0[0] : 0
   const sc = useReel ? Math.max(3, ((dispo > 0 ? dispo : 1000) - ML - MR - 2 * PAD) / D) : 0 // px par mètre horizontal
-  // position vraie sur l'axe des distances ; les colonnes trop proches sont écartées au minimum (CW + 10 px) pour rester lisibles
+  // position vraie sur l'axe des distances ; les colonnes trop proches sont écartées au minimum (CW + 20 px, largeur du bloc de fondation) pour rester lisibles
   const XV = useReel ? a0.map((a) => ML + PAD + (a - a0[0]) * sc) : []
-  const XS = useReel ? ecarter(XV, CW + 10) : L.map((_, k) => ML + k * COL + COL / 2)
+  const XS = useReel ? ecarter(XV, CW + 20) : L.map((_, k) => ML + k * COL + COL / 2)
   const W = useReel ? Math.max(ML + 2 * PAD + D * sc, XS[n - 1] + PAD) + MR : ML + n * COL + MR
   const MB = useReel ? 48 : 30
+  // en-têtes complets (nom, TN, déblai/remblai, purge, blindage) répartis sur 3 rangées au plus quand les sondages sont proches ; au-delà, nom seul
+  const LANE = 68, lane: (number | null)[] = []
+  const demi = (l: LigneTerrass) => { // demi-largeur du bloc d'en-tête (estimée d'après ses lignes)
+    const ls = [l.sd.name, `TN ${f2(l.tn as number)}`, (l.deblai ?? 0) > 0 ? `Déblai ${f2(l.deblai as number)} m` : (l.remblai ?? 0) > 0 ? `Remblai ${f2(l.remblai as number)} m` : l.manque ?? 'au niveau', (l.purge ?? 0) > 0 ? `+ purge ${f2(l.purge as number)} m` : '', l.blindage.length ? `⚠ blindage${l.blindage.includes('tranchee') && !l.blindage.includes('fouille') ? ' (tranchée)' : ''}` : '']
+    return Math.max(...ls.map((t) => t.length)) * 6.3 / 2
+  }
+  { const last: { x: number; d: number }[] = []; XS.forEach((x, k) => { const d = demi(L[k]); let i = 0; while (i < 3 && last[i] && x - last[i].x < last[i].d + d + 6) i++; if (i < 3) last[i] = { x, d }; lane[k] = i < 3 ? i : null }) }
+  const MT = 88 + (Math.max(0, ...lane.map((v) => v ?? 0))) * LANE
   const gL = (k: number) => (k === 0 ? XS[0] - (useReel ? PAD : COL / 2) : (XS[k - 1] + XS[k]) / 2)
   const gR = (k: number) => (k === n - 1 ? XS[n - 1] + (useReel ? PAD : COL / 2) : (XS[k] + XS[k + 1]) / 2)
   // en-têtes : version courte (nom seul, en quinconce) quand les sondages sont proches
@@ -140,6 +148,22 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const pasD = useReel ? (() => { const r = D / Math.max(2, (W - ML - MR) / 110), m = Math.pow(10, Math.floor(Math.log10(r))), f = r / m; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * m })() : 0
   const ticksD: number[] = []; if (useReel) for (let d = 0; d <= D + 1e-6; d += pasD) ticksD.push(d)
   const etiq = L.map((l, k) => (l.zFini !== null && (k === 0 || L[k - 1].pl?.id !== l.pl?.id || L[k - 1].zFini === null) ? k : -1)).filter((k) => k >= 0)
+  // étiquettes d'assise : à droite de la fondation, sinon à gauche, sinon sous la cote (2 lignes) ; jamais sur une colonne voisine ni sur l'étiquette d'une plateforme
+  type Box = { x0: number; x1: number; y0: number; y1: number }
+  const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+  const obst: Box[] = etiq.map((k) => { const l = L[k], t = `${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`; return { x0: gL(k) + 3, x1: gL(k) + 3 + t.length * 6.2, y0: Y(l.zFini as number) - 13, y1: Y(l.zFini as number) - 1 } })
+  const posAss: ('d' | 'g' | 'b')[] = L.map((l, k) => {
+    const z = zA(l); if (l.zFF === null || z === null) return 'd'
+    const hF = l.zFF - z, txt = `${f2(z)}${hF !== null ? ` · h ${f2(hF)}` : ''}${l.plFaible && l.plAss !== null ? ` · Pl* ${f2(l.plAss)}` : ''}`, tw = txt.length * 5.4
+    const x0 = xc(k) - CW / 2 - 8, w = CW + 16, yy = Y(z)
+    const cols: Box[] = L.map((_, j) => ({ x0: xc(j) - CW / 2 - 2, x1: xc(j) + CW / 2 + 2, y0: -1e9, y1: 1e9 })).filter((_, j) => j !== k)
+    const opts: [('d' | 'g' | 'b'), Box][] = [['d', { x0: x0 + w + 6, x1: x0 + w + 6 + tw, y0: yy - 8, y1: yy + 5 }], ['g', { x0: x0 - 6 - tw, x1: x0 - 6, y0: yy - 8, y1: yy + 5 }]]
+    const lw = Math.max(f2(z).length, txt.length - f2(z).length - 3) * 5.4
+    const bas: Box = { x0: xc(k) - lw / 2, x1: xc(k) + lw / 2, y0: yy + 4, y1: yy + 27 }
+    const ok = opts.find(([, b]) => b.x0 > ML && b.x1 < W - 2 && ![...obst, ...cols].some((o) => hit(o, b)))
+    const pick = ok ?? ['b', bas] as ['b', Box]
+    obst.push(pick[1]); return pick[0]
+  })
 
   return (
     <Card className="overflow-hidden" data-tcoupe>
@@ -186,7 +210,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               <g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}</g>
               {!entier && (l.tn as number) - depthMax(l.sd) < zBot && <path d={`M${xc(k) - CW / 2 - 3},${Y(zBot) - 3} l${CW / 2 + 3},6 l${CW / 2 + 3},-6`} fill="none" stroke="#475569" strokeWidth={1} />}
               {l.nappeSrc !== 'mesuree' || l.zNappe === null || l.zNappe < zBot ? null : <path d={`M${xc(k) + CW / 2 + 2},${Y(l.zNappe) - 7} l10,0 l-5,7 z`} fill="#2563eb"><title>{`Nappe ${f2(l.zNappe)} NGF`}</title></path>}
-              {ecart(k) < 84 ? <text x={xc(k)} y={ecart(k) < 44 && k % 2 ? 40 : 22} textAnchor="middle" fontSize={11} fontWeight={600} fill="hsl(var(--foreground))" style={{ cursor: 'pointer' }} onClick={() => ouvrir(l.sd.id)}>{l.sd.name}<title>{[`TN ${f2(l.tn as number)}`, l.deblai ? `déblai ${f2(l.deblai)} m` : l.remblai ? `remblai ${f2(l.remblai)} m` : '', l.purge ? `purge ${f2(l.purge)} m` : '', l.blindage.length ? 'blindage' : '', l.manque ?? ''].filter(Boolean).join(' · ') + ' · clic : ouvrir le sondage'}</title></text> : <>
+              {lane[k] === null ? <text x={xc(k)} y={ecart(k) < 44 && k % 2 ? 40 : 22} textAnchor="middle" fontSize={11} fontWeight={600} fill="hsl(var(--foreground))" style={{ cursor: 'pointer' }} onClick={() => ouvrir(l.sd.id)}>{l.sd.name}<title>{[`TN ${f2(l.tn as number)}`, l.deblai ? `déblai ${f2(l.deblai)} m` : l.remblai ? `remblai ${f2(l.remblai)} m` : '', l.purge ? `purge ${f2(l.purge)} m` : '', l.blindage.length ? 'blindage' : '', l.manque ?? ''].filter(Boolean).join(' · ') + ' · clic : ouvrir le sondage'}</title></text> : <g transform={`translate(0,${(lane[k] ?? 0) * LANE})`}>
               <text x={xc(k)} y={22} textAnchor="middle" fontSize={12} fontWeight={600} fill="hsl(var(--foreground))" textDecoration="underline" style={{ cursor: 'pointer' }} onClick={() => ouvrir(l.sd.id)}>{l.sd.name}<title>Ouvrir le sondage</title></text>
               <text x={xc(k)} y={35} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">TN {f2(l.tn as number)}</text>
               {l.deblai !== null && (l.deblai > 0
@@ -196,7 +220,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               {(l.purge ?? 0) > 0 && <text x={xc(k)} y={62} textAnchor="middle" fontSize={9.5} fill={DEB}>+ purge {f2(l.purge as number)} m</text>}
               {l.blindage.length > 0 && <text x={xc(k)} y={76} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={DEB}>{`⚠ blindage${l.blindage.includes('tranchee') && !l.blindage.includes('fouille') ? ' (tranchée)' : ''}`}<title>{l.blindage.map((b) => (b === 'fouille' ? `fouille de ${f2(l.fouille as number)} m` : `tranchée de fondation de ${f2(l.hFond as number)} m`)).join(' et ') + ' : au-delà du seuil, talus, blindage ou étaiement à prévoir'}</title></text>}
               {l.manque && l.zFF === null && <text x={xc(k)} y={50} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{l.manque}</text>}
-              </>}
+              </g>}
             </g>
           ))}
           <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} />
@@ -213,8 +237,9 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
                 <line x1={xG} x2={nPts[0][0]} y1={Y(nPts[0][1])} y2={Y(nPts[0][1])} stroke={NAP} strokeWidth={1.2} strokeDasharray="5 4" />
                 <line x1={nPts[nPts.length - 1][0]} x2={xD} y1={Y(nPts[nPts.length - 1][1])} y2={Y(nPts[nPts.length - 1][1])} stroke={NAP} strokeWidth={1.2} strokeDasharray="5 4" />
               </>}
-            {nPts.length > 0 && <text x={xD - 4} y={Y(nProj ?? nPts[nPts.length - 1][1]) - 4} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(nProj ?? nPts[nPts.length - 1][1])}`}</text>}
+            {nPts.length > 0 && (nProj ?? nPts[nPts.length - 1][1]) >= zBot && <text x={xD - 4} y={Y(nProj ?? nPts[nPts.length - 1][1]) - 4} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(nProj ?? nPts[nPts.length - 1][1])}`}</text>}
           </g>
+          {(() => { const zn = nProj ?? (nPts.length ? Math.max(...nPts.map((q) => q[1])) : null); return zn !== null && zn < zBot && <text x={xD - 4} y={Y(zBot) - 5} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(zn)} NGF ↓ (sous la coupe)`}</text> })()}
           {L.map((l, k) => l.zFini !== null && l.zFF !== null && (
             <g key={'n' + l.sd.id}>
               <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
@@ -240,8 +265,10 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               <g key={'f' + l.sd.id}>
                 {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill="#94a3b8" fillOpacity={0.5} stroke={c} strokeWidth={1}><title>{`Fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
                 {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
-                {z !== null
-                  ? <text x={x0 + w + 6} y={Y(z) + 3.5} fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}{hF !== null && <tspan fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{` · h ${f2(hF)}`}</tspan>}{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>
+                {z !== null && posAss[k] === 'b'
+                  ? <text x={xc(k)} y={Y(z) + 14} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}<tspan x={xc(k)} dy={11} fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{hF !== null ? `h ${f2(hF)}` : ''}</tspan>{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>
+                  : z !== null
+                  ? <text x={posAss[k] === 'g' ? x0 - 6 : x0 + w + 6} y={Y(z) + 3.5} textAnchor={posAss[k] === 'g' ? 'end' : 'start'} fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}{hF !== null && <tspan fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{` · h ${f2(hF)}`}</tspan>}{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>
                   : <g style={{ cursor: 'help' }}>{/* assise non définie : bloc en tirets et pictogramme, le motif au survol */}
                     <rect x={x0} y={Y(l.zFF)} width={w} height={Math.max(14, 0.4 * pxm)} fill="#fff7ed" fillOpacity={0.7} stroke={DEB} strokeWidth={1.2} strokeDasharray="4 3" />
                     <path d={`M${xc(k)},${Y(l.zFF) + Math.max(14, 0.4 * pxm) / 2 - 6} l6.5,11 h-13 z`} fill={DEB} />
