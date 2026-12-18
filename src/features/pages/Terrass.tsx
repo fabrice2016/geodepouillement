@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Download, FileSpreadsheet, Mountain, Plus, Trash2, Wand2, X } from 'lucide-react'
+import { Download, FileSpreadsheet, Mountain, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
+import { imprimerTerrass } from './terrassPrint'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -7,12 +8,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, NumInput, PageHeader, Swatch } from '@/components/common'
-import { groupsOf } from '@/core/calc'
+import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
-import { BLIND, H_MAX, TALUS, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
+import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
+import { abscisse, centre } from '@/core/profil'
+import { posOf } from '@/features/pages/Plan'
 import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
 import { cn, fmtNum } from '@/lib/utils'
@@ -57,6 +60,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Profondeur de fouille /TN (m)', (l) => l.fouille ?? ''],
   ['Emprise du talus (m)', (l) => l.emprise ?? ''],
   ['Travaux sous la nappe (m)', (l) => l.sousNappe ?? ''],
+  ['Pl* min. sous l’assise (MPa)', (l) => l.plAss ?? ''],
   ['Blindage', (l) => l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée de fondation')).join(', ')],
   ['Remarque', (l) => [l.manque, l.noteAssise].filter(Boolean).join(' · ')],
 ]
@@ -65,7 +69,16 @@ export function TerrassPage() {
   const { project, list: visibles } = useVisible()
   const typVoulu = useUI((s) => s.terrTyp)
   const { types, typ, filtree } = useFiltreType(visibles, typVoulu)
-  const { ordered: list } = useOrdreProfil(project, filtree)
+  const { ordered: list, on: profOn, az } = useOrdreProfil(project, filtree)
+  // distance de chaque sondage le long de la coupe (m) : abscisse sur le profil tracé, sinon cumul des distances entre sondages ; null si des coordonnées manquent
+  const absc = React.useMemo(() => {
+    const pts = list.map((s) => ({ id: s.id, ...posOf(project, s) }))
+    if (pts.length < 2 || pts.some((q) => q.auto)) return null
+    const r: Record<string, number> = {}
+    if (profOn) { const c = centre(pts); pts.forEach((q) => { r[q.id] = abscisse(q, c, az) }) }
+    else { let d = 0; pts.forEach((q, i) => { if (i) d += Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y); r[q.id] = d }) }
+    return r
+  }, [project, list, profOn, az])
   const t = terrassOf(project)
   const groupes = groupsOf(project)
   const sansOuvrage = project.sondages.some((s) => !s.grp)
@@ -73,6 +86,8 @@ export function TerrassPage() {
   const lignes = React.useMemo(() => list.map((s) => ligneTerrass(project, s)), [project, list])
   const toutes = React.useMemo(() => project.sondages.map((s) => ligneTerrass(project, s)), [project])
   const purge = new Set(purgeIds(project))
+  const gtrCls = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), g.clsPv])), [project, list])
+  const reu = reemploiIds(project)
   const couches = project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id)))
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const hMax = t.hMax ?? H_MAX
@@ -113,7 +128,9 @@ export function TerrassPage() {
           <TypeSelect types={types} total={visibles.length} typ={typ} onChange={(v) => useUI.getState().set({ terrTyp: v })} />
           <Button variant="outline" size="sm" onClick={() => void xlsx()} disabled={!t.plats.length}><FileSpreadsheet /> Excel</Button>
           <Button variant="outline" size="sm" onClick={csv} disabled={!t.plats.length}><Download /> CSV</Button>
+          <Button variant="outline" size="sm" onClick={() => imprimerTerrass(project.name)} disabled={!t.plats.length} title="Coupe, tableau des sondages et volumes, en A4 paysage (enregistrer en PDF depuis la boîte d’impression)"><Printer /> Imprimer / PDF</Button>
         </>} />
+      <style>{'@media print { @page { size: A4 landscape; margin: 10mm } }'}</style>
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
@@ -124,7 +141,7 @@ export function TerrassPage() {
         {!t.plats.length ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Aucune plateforme. Ajoutez-en une par ouvrage (RDC, sous-sol…) : chaque sondage prend la première plateforme de son ouvrage, sauf exception choisie dans le tableau ci-dessous.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" data-tprint="Plateformes projetées">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Fond de forme', 'Surface (m²)', 'Couche d’ancrage', 'Ancrage (m)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
@@ -188,6 +205,8 @@ export function TerrassPage() {
           <NumInput className="h-8 w-16 border-input" value={t.talus ?? TALUS} decimals={2} min={0.1} ariaLabel="Pente des talus (horizontal pour 1 vertical)" title="Horizontal pour 1 m de hauteur : 1,5 = talus à 3/2, 1 = 45°" onCommit={(z) => editT((x) => { if (z === null || z === TALUS) delete x.talus; else x.talus = z })} /><span>H pour 1 V</span>
           <span className="ml-3 text-muted-foreground">alerte blindage au-delà de</span>
           <NumInput className="h-8 w-16 border-input" value={t.blind ?? BLIND} decimals={2} min={0} ariaLabel="Seuil d’alerte de blindage (m)" title="Profondeur de fouille ou de tranchée de fondation au-delà de laquelle on signale : talus, blindage ou étaiement à prévoir" onCommit={(z) => editT((x) => { if (z === null || z === BLIND) delete x.blind; else x.blind = z })} /><span>m</span>
+          <span className="ml-3 text-muted-foreground">alerte si Pl* sous l’assise &lt;</span>
+          <NumInput className="h-8 w-16 border-input" value={t.plMin ?? PL_MIN} decimals={2} min={0} ariaLabel="Seuil d’alerte sur le Pl* (MPa)" title={`Plus petit Pl* mesuré entre l’assise et ${fmtNum(ZONE_PL, 2)} m dessous (essais pressiométriques du sondage)`} onCommit={(z) => editT((x) => { if (z === null || z === PL_MIN) delete x.plMin; else x.plMin = z })} /><span>MPa</span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 text-xs">
           <span className="text-muted-foreground">Couches à purger sous le fond de forme :</span>
@@ -206,10 +225,10 @@ export function TerrassPage() {
             <h2 className="mr-auto text-sm font-semibold">Au droit des sondages</h2>
             <span className="text-xs text-muted-foreground">Déblai et remblai jusqu’au fond de forme · profondeurs comptées depuis le TN</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" data-tprint="Au droit des sondages">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe', 'Couche d’ancrage', 'Toit (m/TN)', 'Assise (NGF)', 'Prof. assise /TN', 'Fondation /FF', 'Assise / nappe', 'Fouille /TN', 'Talus (m)', 'Sous nappe', 'Blindage'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe', 'Couche d’ancrage', 'Toit (m/TN)', 'Assise (NGF)', 'Prof. assise /TN', 'Fondation /FF', 'Assise / nappe', 'Fouille /TN', 'Talus (m)', 'Sous nappe', 'Pl* sous assise', 'Blindage'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {lignes.map((l) => {
@@ -227,13 +246,13 @@ export function TerrassPage() {
                           </SelectContent>
                         </Select>
                       </td>
-                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={21} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={22} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
                         <td className="num px-3 py-1.5">{f2(l.tn)}</td>
                         <td className="num px-3 py-1.5">{f2(l.zFini)}</td>
                         <td className="num px-3 py-1.5">{f2(l.profFini)}</td>
                         <td className="num px-3 py-1.5">{f2(l.zFF)}</td>
                         <td className="num px-3 py-1.5">{f2(l.profFF)}</td>
-                        {l.manque ? <td colSpan={16} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                        {l.manque ? <td colSpan={17} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
                           <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>
                           <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>
                           <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>
@@ -255,6 +274,7 @@ export function TerrassPage() {
                           <td className="num px-3 py-1.5">{(l.fouille ?? 0) > 0 ? f2(l.fouille) : '—'}</td>
                           <td className="num px-3 py-1.5" title={(l.emprise ?? 0) > 0 ? 'Emprise horizontale du talus depuis le pied de fouille' : undefined}>{(l.emprise ?? 0) > 0 ? f2(l.emprise) : '—'}</td>
                           <td className={cn('num px-3 py-1.5', (l.sousNappe ?? 0) > 0 && 'font-semibold text-[#1d4ed8] dark:text-blue-400')} title={(l.sousNappe ?? 0) > 0 ? `Travaux ${f2(l.sousNappe)} m sous la nappe${l.nappeSrc === 'projet' ? ' de projet' : ''} : rabattement ou épuisement à prévoir` : undefined}>{l.sousNappe === null ? '—' : l.sousNappe > 0 ? f2(l.sousNappe) : 'hors d’eau'}</td>
+                          <td className={cn('num px-3 py-1.5', l.plFaible && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.plAss !== null ? `${l.plN} mesure(s) entre l’assise et ${fmtNum(ZONE_PL, 2)} m dessous${l.plFaible ? ' : sol de faible résistance sous l’assise' : ''}` : l.zAssise !== null ? 'Pas d’essai pressiométrique sous l’assise dans ce sondage' : undefined}>{f2(l.plAss)}</td>
                           <td className="whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-[#c2410c] dark:text-orange-400">{l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée')).join(' · ') || <span className="font-normal text-muted-foreground">—</span>}</td>
                         </>}
                       </>}
@@ -266,7 +286,63 @@ export function TerrassPage() {
           </div>
         </Card>
 
-        <TerrassCoupe project={project} lignes={lignes} hMax={hMax} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 text-xs">
+            <h2 className="mr-auto text-sm font-semibold">Volumes par nature de sol et bilan</h2>
+            <span className="text-muted-foreground">foisonnement</span>
+            <NumInput className="h-8 w-16 border-input" value={t.foison ?? FOISON} decimals={2} min={1} ariaLabel="Coefficient de foisonnement" title="Volume transporté = volume en place × coefficient (1,25 par défaut)" onCommit={(z) => editT((x) => { if (z === null || z === FOISON) delete x.foison; else x.foison = z })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs">
+            <span className="text-muted-foreground">Réutilisables en remblai :</span>
+            {couches.map((l) => (
+              <label key={l.id} className="flex cursor-pointer items-center gap-1.5">
+                <Checkbox checked={reu.has(l.id)} onCheckedChange={(b) => editT((x) => { const s = reemploiIds(project); if (b) s.add(l.id); else s.delete(l.id); x.reemploi = [...s] })} />
+                <Swatch color={l.color} />{l.name}{gtrCls.get(l.name.trim().toLowerCase()) && <span className="text-muted-foreground">({gtrCls.get(l.name.trim().toLowerCase())})</span>}
+              </label>
+            ))}
+            {t.reemploi && <Button variant="ghost" size="sm" className="h-7" onClick={() => editT((x) => { delete x.reemploi })}>Par défaut</Button>}
+          </div>
+          <div className="overflow-x-auto" data-tprint="Volumes par nature de sol et bilan">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>{['Plateforme', 'Couche', 'GTR (PV)', 'Réemploi', 'Déblai moyen (m)', 'Volume en place (m³)', 'Purge moyenne (m)', 'Volume purgé (m³)'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {t.plats.map((pl) => {
+                  const b = bilanPlateforme(project, lignes, pl)
+                  if (!b.n) return <tr key={pl.id} className="border-t"><td className="px-3 py-1.5 font-medium">{pl.nom}</td><td colSpan={7} className="px-3 py-1.5 text-xs text-muted-foreground">aucun sondage calculé sur cette plateforme</td></tr>
+                  return (
+                    <React.Fragment key={pl.id}>
+                      {b.couches.map((c, i) => { const L0 = project.layers.find((q) => q.id === c.layerId)
+                        return <tr key={c.layerId} className={cn(i === 0 && 'border-t')}>
+                          <td className="px-3 py-1.5 font-medium">{i === 0 ? <>{pl.nom}<span className="ml-1 text-xs font-normal text-muted-foreground">{b.n} sondage(s){ok(pl.surf) ? ` · ${f2(pl.surf, 0)} m²` : ''}</span></> : ''}</td>
+                          <td className="px-3 py-1.5 text-xs"><span className="inline-flex items-center gap-1.5"><Swatch color={L0?.color ?? '#999'} />{L0?.name ?? '?'}</span></td>
+                          <td className="px-3 py-1.5 text-xs">{gtrCls.get((L0?.name ?? '').trim().toLowerCase()) ?? '—'}</td>
+                          <td className={cn('px-3 py-1.5 text-xs', c.reemploi ? 'text-[#15803d] dark:text-green-400' : 'text-[#c2410c] dark:text-orange-400')}>{c.reemploi ? 'réutilisable' : 'à évacuer'}</td>
+                          <td className="num px-3 py-1.5">{c.h > 0 ? f2(c.h) : '—'}</td>
+                          <td className="num px-3 py-1.5">{c.vol !== null && c.h > 0 ? f2(c.vol, 0) : '—'}</td>
+                          <td className="num px-3 py-1.5">{c.hp > 0 ? f2(c.hp) : '—'}</td>
+                          <td className="num px-3 py-1.5">{c.volP !== null && c.hp > 0 ? f2(c.volP, 0) : '—'}</td>
+                        </tr> })}
+                      <tr className="bg-muted/30 text-xs">
+                        <td className="px-3 py-1.5" />
+                        <td colSpan={7} className="px-3 py-1.5">{b.reutil === null ? <span className="text-muted-foreground">Saisissez la surface de la plateforme pour obtenir les volumes et le bilan.</span> : <span className="flex flex-wrap gap-x-5 gap-y-1">
+                          <span>Réutilisable : <b className="num">{f2(b.reutil, 0)} m³</b></span>
+                          <span>Besoin en remblai (remblai + comblement des purges) : <b className="num">{f2(b.besoin, 0)} m³</b></span>
+                          <span className={cn((b.solde as number) < 0 ? 'text-[#c2410c] dark:text-orange-400' : 'text-[#15803d] dark:text-green-400')}>{(b.solde as number) >= 0 ? 'Excédent' : 'Déficit (apport)'} : <b className="num">{f2(Math.abs(b.solde as number), 0)} m³</b></span>
+                          <span>À évacuer : <b className="num">{f2(b.evac, 0)} m³</b> en place</span>
+                          <span>Transport (foisonné) : <b className="num">{f2(b.transport, 0)} m³</b></span>
+                        </span>}</td>
+                      </tr>
+                    </React.Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">Épaisseurs moyennes aux sondages de chaque plateforme × surface saisie : ordre de grandeur, à affiner avec un modèle de terrain. Les couches à purger sont évacuées ; transport = (à évacuer + excédent réutilisable) × foisonnement. Classe GTR : la plus fréquente sur les PV de granulométrie de la couche.</p>
+        </Card>
+        <TerrassCoupe project={project} lignes={lignes} hMax={hMax} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
       </>}
     </div>
   )

@@ -32,3 +32,17 @@ export function ordreProfil(pts: PtPlan[], az: number): string[] {
   pos.sort((a, b) => a.s - b.s || a.i - b.i)
   return [...pos.map((p) => p.id), ...pts.filter((p) => p.auto).map((p) => p.id)]
 }
+
+/** Positions les plus proches des vraies (moindres carrés) avec un écart minimal g entre voisines : régression isotone (PAVA) sur x[k] − k·g */
+export function ecarter(x: number[], g: number): number[] {
+  const blocs: { s: number; n: number }[] = []
+  x.forEach((v, k) => {
+    blocs.push({ s: v - k * g, n: 1 })
+    while (blocs.length > 1 && blocs[blocs.length - 2].s / blocs[blocs.length - 2].n > blocs[blocs.length - 1].s / blocs[blocs.length - 1].n) {
+      const b = blocs.pop()!, a = blocs[blocs.length - 1]; a.s += b.s; a.n += b.n
+    }
+  })
+  const out: number[] = []
+  blocs.forEach((b) => { for (let i = 0; i < b.n; i++) out.push(b.s / b.n + out.length * g) })
+  return out
+}

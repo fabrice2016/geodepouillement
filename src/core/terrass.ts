@@ -1,3 +1,4 @@
+import { paramsOf, pv } from './catalog'
 import { ok } from './geocore'
 import type { Plateforme, Project, Sondage, Terrass } from './types'
 
@@ -53,6 +54,10 @@ export interface LigneTerrass {
   sousNappe: number | null
   /** alertes de blindage : fouille générale ou tranchée de fondation plus profonde que le seuil */
   blindage: ('fouille' | 'tranchee')[]
+  /** pressiomètre : Pl* minimal (MPa) mesuré de l'assise à 1,50 m dessous, nombre de mesures, alerte sous le seuil */
+  plAss: number | null
+  plN: number
+  plFaible: boolean
   /** cote d'assise forcée par glissement sur la coupe */
   assiseForcee: boolean
   /** remarque sur l'assise (couche non reconnue, ancrage hors couche…) */
@@ -66,6 +71,16 @@ export const H_MAX = 1.5
 /** Pente de talus par défaut (H/V : 3/2) et seuil de profondeur au-delà duquel on alerte sur le blindage (m) */
 export const TALUS = 1.5
 export const BLIND = 1.3
+/** Seuil d'alerte par défaut sur le Pl* sous l'assise (MPa) et hauteur de la zone examinée sous l'assise (m) */
+export const PL_MIN = 0.5
+export const ZONE_PL = 1.5
+
+/** Pl* (MPa) mesurés dans un sondage entre deux profondeurs */
+function plDans(p: Project, sd: Sondage, d0: number, d1: number): number[] {
+  const P = paramsOf('pressio').find((q) => q.id === 'Pls')
+  if (!P) return []
+  return (sd.data.pressio ?? []).filter((r) => r.z >= d0 - 1e-9 && r.z <= d1 + 1e-9).map((r) => pv('pressio', P, r, { proj: p, sd })).filter((v): v is number => ok(v))
+}
 
 /** Couche et hauteur d'ancrage retenues pour une plateforme (valeurs propres, sinon globales) */
 export function ancrageDe(t: Terrass, pl: Plateforme | null): { layerId: string; h: number } | null {
@@ -83,7 +98,7 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const t = terrassOf(p)
   const zMes = tn !== null && ok(sd.nappe) ? r3(tn - (sd.nappe as number)) : null
   const zNappe = ok(t.nappeProj) ? (t.nappeProj as number) : zMes
-  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe, nappeSrc: ok(t.nappeProj) ? 'projet' : zMes !== null ? 'mesuree' : null, fouille: null, emprise: null, sousNappe: null, blindage: [], margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
+  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe, nappeSrc: ok(t.nappeProj) ? 'projet' : zMes !== null ? 'mesuree' : null, fouille: null, emprise: null, sousNappe: null, blindage: [], plAss: null, plN: 0, plFaible: false, margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
   if (!pl) return { ...vide, manque: 'aucune plateforme' }
   if (!ok(pl.zFini)) return { ...vide, manque: 'cote finie à saisir' }
   const zFini = pl.zFini as number, zFF = r3(zFini - (ok(pl.ep) ? pl.ep : 0))
@@ -129,9 +144,12 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const blindage: LigneTerrass['blindage'] = []
   if (fouille > seuil + 1e-9) blindage.push('fouille')
   if (ok(fond.hFond) && (fond.hFond as number) > seuil + 1e-9) blindage.push('tranchee')
+  const pls = ok(fond.profAssise) ? plDans(p, sd, fond.profAssise as number, (fond.profAssise as number) + ZONE_PL) : []
+  const plAss = pls.length ? r3(Math.min(...pls)) : null
   const bas = Math.min(zFouille, ok(fond.zAssise) ? (fond.zAssise as number) : Infinity)
   return {
     ...vide, ...fond, zFini, zFF,
+    plAss, plN: pls.length, plFaible: plAss !== null && plAss < (ok(t.plMin) ? (t.plMin as number) : PL_MIN),
     fouille, emprise: r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage,
     sousNappe: zNappe !== null ? r3(Math.max(0, zNappe - bas)) : null,
     profFini: r3(tn - zFini), profFF: dh,
@@ -149,4 +167,51 @@ export function volumes(lignes: LigneTerrass[], pl: Plateforme) {
   const hD = l.reduce((s, x) => s + (x.deblai as number), 0) / l.length, hR = l.reduce((s, x) => s + (x.remblai as number), 0) / l.length
   const S = ok(pl.surf) ? (pl.surf as number) : null
   return { n: l.length, hD, hR, vD: S !== null ? S * hD : null, vR: S !== null ? S * hR : null }
+}
+
+/** Coefficient de foisonnement par défaut (transport des déblais) */
+export const FOISON = 1.25
+
+/** Couches réutilisables en remblai : choix de l'utilisateur, sinon toutes celles qui ne sont pas à purger */
+export function reemploiIds(p: Project): Set<string> {
+  const t = terrassOf(p)
+  if (t.reemploi) return new Set(t.reemploi)
+  const pur = new Set(purgeIds(p))
+  return new Set(p.layers.map((l) => l.id).filter((id) => !pur.has(id)))
+}
+
+export interface VolCouche { layerId: string; /** épaisseur moyenne déblayée (m, moyenne sur les sondages de la plateforme) */ h: number; /** épaisseur moyenne purgée sous le fond de forme (m) */ hp: number; vol: number | null; volP: number | null; reemploi: boolean }
+export interface BilanPlat {
+  couches: VolCouche[]
+  /** volumes en place (m³) : déblai réutilisable, déblai et purge à évacuer, besoin en remblai (remblai + comblement des purges) */
+  reutil: number | null; evac: number | null; besoin: number | null
+  /** excédent (> 0) ou déficit (< 0) de matériaux réutilisables, en place ; volume à transporter foisonné */
+  solde: number | null; transport: number | null
+  n: number
+}
+
+/** Volumes de déblai par nature de sol et bilan déblais / remblais d'une plateforme (épaisseurs moyennes aux sondages × surface) */
+export function bilanPlateforme(p: Project, lignes: LigneTerrass[], pl: Plateforme): BilanPlat {
+  const l = lignes.filter((x) => x.pl?.id === pl.id && x.deblai !== null)
+  const S = ok(pl.surf) ? (pl.surf as number) : null, reu = reemploiIds(p), t = terrassOf(p), f = ok(t.foison) ? (t.foison as number) : FOISON
+  const acc = new Map<string, { h: number; hp: number }>()
+  l.forEach((x) => {
+    const st = [...x.sd.strata].filter((q) => q.base > q.top)
+    const d = x.deblai as number, dp = d + (x.purge ?? 0) // déblai jusqu'au fond de forme, purge en dessous
+    st.forEach((q) => {
+      const a = acc.get(q.layerId) ?? { h: 0, hp: 0 }
+      a.h += Math.max(0, Math.min(q.base, d) - q.top)
+      a.hp += Math.max(0, Math.min(q.base, dp) - Math.max(q.top, d))
+      acc.set(q.layerId, a)
+    })
+  })
+  const n = l.length || 1
+  const couches: VolCouche[] = [...acc.entries()].map(([layerId, a]) => ({ layerId, h: r3(a.h / n), hp: r3(a.hp / n), vol: S !== null ? r3((a.h / n) * S) : null, volP: S !== null ? r3((a.hp / n) * S) : null, reemploi: reu.has(layerId) })).filter((c) => c.h > 0 || c.hp > 0)
+  const ord = p.layers.map((q) => q.id); couches.sort((a, b) => ord.indexOf(a.layerId) - ord.indexOf(b.layerId))
+  if (S === null || !l.length) return { couches, reutil: null, evac: null, besoin: null, solde: null, transport: null, n: l.length }
+  const reutil = couches.filter((c) => c.reemploi).reduce((s, c) => s + (c.vol as number), 0)
+  const evac = couches.reduce((s, c) => s + (c.reemploi ? 0 : (c.vol as number)) + (c.volP as number), 0)
+  const hR = l.reduce((s, x) => s + (x.remblai as number) + (x.purge ?? 0), 0) / l.length
+  const besoin = hR * S, solde = reutil - besoin
+  return { couches, reutil: r3(reutil), evac: r3(evac), besoin: r3(besoin), solde: r3(solde), transport: r3((evac + Math.max(0, solde)) * f), n: l.length }
 }

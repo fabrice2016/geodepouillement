@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankProject, normalizeProject, toLegacyJson } from './normalize'
-import { ligneTerrass, plateformeDe, volumes } from './terrass'
+import { bilanPlateforme, ligneTerrass, plateformeDe, volumes } from './terrass'
 import type { Project, Sondage } from './types'
 
 const sd = (id: string, grp: string, zt: number | undefined, nappe?: number): Sondage => ({
@@ -107,5 +107,19 @@ describe('terrassements', () => {
     expect(ligneTerrass(p, p.sondages[0]).zNappe).toBe(21) // la nappe de projet remplace la nappe mesurée
     const q = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
     expect([q?.terrass?.nappeProj, q?.terrass?.talus, q?.terrass?.blind]).toEqual([21, 1, 3])
+  })
+  it('volumes par nature de sol et bilan', () => {
+    const p = projet() // S1 (TN 24,10) sur la plateforme RDC (FF 23,10, 100 m²) : 1,00 m de déblai = 0,40 couverture + 0,60 alluvions
+    const L = p.sondages.map((s) => ligneTerrass(p, s))
+    const b = bilanPlateforme(p, L, p.terrass!.plats[0])
+    expect(b.n).toBe(1)
+    const tv = b.couches.find((c) => c.layerId === 'tv')!, al = b.couches.find((c) => c.layerId === 'al')!
+    expect(tv.h).toBeCloseTo(0.4); expect(tv.reemploi).toBe(false) // couverture : à purger, donc non réutilisable par défaut
+    expect(al.vol).toBeCloseTo(60)
+    expect(b.reutil).toBeCloseTo(60); expect(b.evac).toBeCloseTo(40); expect(b.besoin).toBeCloseTo(0)
+    expect(b.transport).toBeCloseTo((40 + 60) * 1.25)
+    p.terrass!.reemploi = ['tv', 'al']; p.terrass!.foison = 1.1
+    const b2 = bilanPlateforme(p, L, p.terrass!.plats[0])
+    expect(b2.reutil).toBeCloseTo(100); expect(b2.transport).toBeCloseTo(110)
   })
 })
