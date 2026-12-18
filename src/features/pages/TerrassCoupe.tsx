@@ -16,11 +16,20 @@ const f2 = (v: number) => fmtNum(v, 2)
 export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Project; lignes: LigneTerrass[]; hMax: number; onAssise: (sdId: string, z: number | null) => void }) {
   const ref = React.useRef<SVGSVGElement>(null)
   const [entier, setEntier] = React.useState(false)
+  // largeur disponible : les colonnes s'élargissent pour occuper toute la carte
+  const boite = React.useRef<HTMLDivElement>(null)
+  const [dispo, setDispo] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const el = boite.current; if (!el) return
+    const ro = new ResizeObserver(([e]) => setDispo(Math.floor(e.contentRect.width)))
+    ro.observe(el); return () => ro.disconnect()
+  }, [lignes.some((l) => l.tn !== null)])
   const [drag, setDrag] = React.useState<{ id: string; z: number; y0: number; bouge: boolean } | null>(null)
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const COL = 120, CW = 24, ML = 64, MR = 24, MT = 74, MB = 30
-  const n = L.length, W = ML + n * COL + MR
+  const CW = 24, ML = 64, MR = 24, MT = 74, MB = 30, n = L.length
+  const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
+  const W = ML + n * COL + MR
   const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
   const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
@@ -75,7 +84,7 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
       </div>
-      <div className="overflow-x-auto bg-card scroll-thin">
+      <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Coupe des terrassements" className="max-w-none">
           <defs>
             {([['d', DEB], ['r', REM]] as const).map(([k, c]) => (

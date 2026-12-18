@@ -97,10 +97,10 @@ export function TerrassPage() {
     toast.success('Classeur Excel exporté')
   }
 
-  if (!project.sondages.length) return <div className="mx-auto max-w-6xl p-4 md:p-6"><EmptyState icon={<Mountain />} title="Aucun sondage" description="Saisissez d’abord les sondages et leur cote de terrain naturel (NGF)." /></div>
+  if (!project.sondages.length) return <div className="p-3"><EmptyState icon={<Mountain />} title="Aucun sondage" description="Saisissez d’abord les sondages et leur cote de terrain naturel (NGF)." /></div>
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+    <div className="space-y-4 p-3">
       <PageHeader title="Terrassements" sub="rattrapage des niveaux projetés"
         description="Pour chaque ouvrage, saisissez les plateformes projetées (RDC, sous-sol…) : cote du niveau fini et épaisseur de structure (dallage + couche de forme). Le tableau donne, au droit de chaque sondage, la hauteur de déblai ou de remblai jusqu’au fond de forme, la couche rencontrée, la purge éventuelle et la marge sur la nappe. Les volumes sont indicatifs (surface × hauteur moyenne aux sondages)."
         actions={<>
