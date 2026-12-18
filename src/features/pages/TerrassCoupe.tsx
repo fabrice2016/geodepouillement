@@ -40,9 +40,13 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const garde = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } }
   const setPhOn = (v: boolean) => { setPhOn0(v); garde('gd.terrass.phasage', v ? '1' : '0') }
   const setPh = (v: number) => { setPh0(v); garde('gd.terrass.phase', String(v)) }
+  const [vides, setVides0] = React.useState(() => localStorage.getItem('gd.terrass.vides') !== '0') // volumes retirés (hachures de déblai) montrés pendant le phasage
+  const setVides = (v: boolean) => { setVides0(v); garde('gd.terrass.vides', v ? '1' : '0') }
   const phase = phOn ? ph : 0
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
   const vis = (p: number) => phase === 0 || phase >= p
+  /** volumes retirés masqués : en phasage, on ne garde que le vide (sans hachure de déblai) */
+  const sansVides = phase >= 2 && !vides
   // largeur disponible : les colonnes s'élargissent pour occuper toute la carte
   const boite = React.useRef<HTMLDivElement>(null)
   const [dispo, setDispo] = React.useState(0)
@@ -184,7 +188,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
       if (tn - f >= 0.05) { // déblai
         const hh = tn - f, xb = xe + side * hh * pen * hx
         talus.push({ ph: 2, n: <g key={`td${k}${side}`}>
-          <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-d)" opacity={0.6} />
+          {!sansVides && <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-d)" opacity={0.6} />}
           <line x1={xe} y1={Y(f)} x2={xb} y2={Y(tn)} stroke={DEB} strokeWidth={1.6} />
           <title>{`${l.sd.name} : talus de déblai ${penteTxt} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
         </g> })
@@ -293,6 +297,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph >= PHASES.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
           <span className="font-semibold">{`Phase ${ph}/${PHASES.length} · ${PHASES[ph - 1].n}`}</span>
           <span className="text-muted-foreground">{PHASES[ph - 1].d}</span>
+          {ph >= 2 && <label className="ml-auto flex cursor-pointer items-center gap-1.5" title="Hachure orange des terres déblayées (et des fouilles ouvertes) : décochée, il ne reste que le vide, le fond de forme et le terrain naturel initial en tireté"><Switch checked={vides} onCheckedChange={setVides} />Volumes déblayés</label>}
         </> : <span className="text-muted-foreground">vue complète (toutes les phases)</span>}
       </div>
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
@@ -315,7 +320,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           <text x={ML - 8} y={MT - 10} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">NGF</text>
           {ticks.map((z) => <g key={z}><line x1={ML - 4} x2={W - MR} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ML - 8} y={Y(z) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(z, 0)}</text></g>)}
           <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)" pointerEvents="none">{correlNodes}</g></g>
-          {zones.filter((z) => vis(z.ph)).map((z) => z.n)}
+          {zones.filter((z) => vis(z.ph) && !(sansVides && z.ph === 2)).map((z) => z.n)}
           {useReel && <g>
             <line x1={XV[0]} x2={XV[n - 1]} y1={Y(zBot) + 10} y2={Y(zBot) + 10} stroke="hsl(var(--border))" />
             {ticksD.map((d) => <g key={'d' + d}><line x1={XV[0] + d * sc} x2={XV[0] + d * sc} y1={Y(zBot) + 7} y2={Y(zBot) + 13} stroke="hsl(var(--muted-foreground))" /><text x={XV[0] + d * sc} y={Y(zBot) + 25} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(d, pasD < 1 ? 1 : 0)}</text></g>)}
@@ -402,7 +407,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             const x0 = xc(k) - CW / 2 - 8, w = CW + 16
             return (
               <g key={'f' + l.sd.id}>
-                {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill={vis(6) ? '#94a3b8' : 'url(#tr-d)'} fillOpacity={vis(6) ? 0.5 : 1} stroke={vis(6) ? c : DEB} strokeWidth={1} strokeDasharray={vis(6) ? undefined : '4 2'}><title>{vis(6) ? `Fondation ${f2(hF)} m sous le fond de forme` : `Fouille de fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
+                {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill={vis(6) ? '#94a3b8' : sansVides ? 'none' : 'url(#tr-d)'} fillOpacity={vis(6) ? 0.5 : 1} stroke={vis(6) ? c : DEB} strokeWidth={1} strokeDasharray={vis(6) ? undefined : '4 2'}><title>{vis(6) ? `Fondation ${f2(hF)} m sous le fond de forme` : `Fouille de fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
                 {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
                 {z !== null && posAss[k] === 'b'
                   ? <text x={xc(k)} y={Y(z) + 14} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}<tspan x={xc(k)} dy={11} fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{hF !== null ? `h ${f2(hF)}` : ''}</tspan>{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>
