@@ -9,7 +9,11 @@ export interface CoupeRow { sondage: string; top: number; base: number; litho: s
   /** outil de forage du sondage (clé d'OUTILS, diamètre en mm) ; `txt` : libellé d'origine quand l'outil n'est pas reconnu */
   outil?: { k: string; d: string; txt?: string }
   /** figuré d'origine (nom du motif Jean Lutz, ex. « Sables graveleux ») et sa couleur (#rrggbb) */
-  fig?: string; rgb?: string }
+  fig?: string; rgb?: string
+  /** date du relevé de la nappe (AAAA-MM-JJ) ; `sec` : le fichier indique l'absence d'eau (« Néant », « Sec ») */
+  nappeDate?: string; sec?: boolean
+  /** tous les niveaux d'eau du fichier (m/TN), pour l'aperçu : le niveau retenu est dans `nappe` */
+  eaux?: { z: number; date?: string; txt: string }[] }
 
 /** Outil de forage reconnu dans un libellé libre (« Tarière ∅ 63 mm ») : clé d'OUTILS ou '' ; diamètre en mm (nombre seul) */
 export function outilOf(txt: string): { k: string; d: string } {
@@ -164,7 +168,7 @@ export function parseCoupeGte(text: string): CoupeRow[] {
 /**
  * Export XML « .epf.xml » de Jean Lutz : l'élément « Lithologie » liste les strates (Text, DepthInit, DepthEnd en mm). Le fichier ne donne ni nom de sondage ni coordonnées :
  * le nom vient du fichier (« ASP1.epf.xml » → SP1 : le « A » de tête du préfixe Lutz est retiré). Sont aussi lus le figuré de chaque strate (nom du motif
- * et couleur) et l'outil de forage (élément « Outil »).
+ * et couleur), l'outil de forage (élément « Outil ») et le niveau d'eau (élément « NiveauEau »).
  */
 export function parseCoupeXml(text: string, fileName: string): CoupeRow[] {
   const sondage = fileName.replace(/^.*[\\/]/, '').replace(/(\.epf)?\.xml$/i, '').trim().replace(/^A(?=[A-Za-z]{2}\d)/, '')
@@ -177,12 +181,21 @@ export function parseCoupeXml(text: string, fileName: string): CoupeRow[] {
   const ob = /<Element\s+name="Outil"[^>]*>([\s\S]*?)<\/Element>/.exec(text)?.[1]
   const outils = items(ob ?? '').map((g) => ({ txt: un(g('Text') ?? ''), h: (Number(g('DepthEnd')) || 0) - (Number(g('DepthInit')) || 0) })).filter((o) => o.txt).sort((a, b) => b.h - a.h)
   const outil = outils[0] ? { ...outilOf(outils[0].txt), txt: outils[0].txt } : undefined
+  // niveaux d'eau (élément « NiveauEau ») : Depth en mm, Date du dessin, Text libre (« Remontée d'eau stabilisée », « -5.60m/TN le 09/02/2026 », « Néant »)
+  const iso = (t?: string) => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t ?? ''); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : undefined }
+  const nb = /<Element\s+name="NiveauEau"[^>]*>([\s\S]*?)<\/Element>/.exec(text)?.[1]
+  const eaux = items(nb ?? '').map((g) => { const txt = un(g('Text') ?? ''); return { z: Number(g('Depth')) / 1000, date: iso(txt) ?? iso(g('Date')), txt } }).filter((e) => Number.isFinite(e.z))
+  const sec = eaux.length > 0 && eaux.every((e) => /n[ée]ant|\bsec\b|pas d.eau|absence|aucune? (eau|venue|arriv)/i.test(e.txt))
+  const mouill = sec ? [] : eaux.filter((e) => !/n[ée]ant|\bsec\b|pas d.eau|absence/i.test(e.txt) && (e.z > 0 || e.txt))
+  // niveau retenu : le niveau stabilisé s'il est indiqué, sinon le premier qui n'est pas une simple arrivée d'eau
+  const nap = mouill.find((e) => /stabilis/i.test(e.txt)) ?? mouill.find((e) => !/arriv|venue/i.test(e.txt)) ?? mouill[0]
+  const eau: Partial<CoupeRow> = { ...(eaux.length ? { eaux } : {}), ...(nap ? { nappe: nap.z, ...(nap.date ? { nappeDate: nap.date } : {}) } : {}), ...(sec ? { sec } : {}) }
   const out: CoupeRow[] = []
   for (const g of items(blk)) {
     const top = Number(g('DepthInit')) / 1000, base = Number(g('DepthEnd')) / 1000
     if (!Number.isFinite(top) || !Number.isFinite(base) || !(base > top)) continue
     const fb = g('Figures'), fig = un(/<name\b[^>]*>([\s\S]*?)<\/name>/.exec(fb ?? '')?.[1] ?? ''), rgb = hex(/<color>([\s\S]*?)<\/color>/.exec(fb ?? '')?.[1])
-    out.push({ sondage, top, base, litho: un(g('Text') ?? '') || 'Non défini', ...(outil ? { outil } : {}), ...(fig ? { fig } : {}), ...(fb && rgb ? { rgb } : {}) })
+    out.push({ sondage, top, base, litho: un(g('Text') ?? '') || 'Non défini', ...(outil ? { outil } : {}), ...(fig ? { fig } : {}), ...(fb && rgb ? { rgb } : {}), ...eau })
   }
   return out
 }

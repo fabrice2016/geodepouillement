@@ -116,3 +116,23 @@ describe('coupes XML Jean Lutz : outil de forage et figurés', () => {
     expect(outilOf('Taillant 76,5 mm')).toEqual({ k: '', d: '76,5' })
   })
 })
+
+describe('coupes XML Jean Lutz : niveau d’eau', () => {
+  const lith = '<Element name="Lithologie"><Item index="1"><Text>Limon</Text><DepthInit>0</DepthInit><DepthEnd>8000</DepthEnd></Item></Element>'
+  const eau = (...it: [number, string, string][]) => `<root>${lith}<Element name="NiveauEau"><idnature>4</idnature><idsubnature>0</idsubnature>${it.map(([z, d, t], i) => `<Item index="${i + 1}"><Depth>${z}</Depth><Date>${d} 00:00:00</Date>${t ? `<Text>${t}</Text>` : '<Text />'}<WriteDepth>True</WriteDepth><MarqueColor><red>0</red><green>0</green><blue>255</blue></MarqueColor></Item>`).join('')}</Element></root>`
+  it('retient le niveau stabilisé plutôt que l’arrivée d’eau', () => {
+    const r = parseCoupeXml(eau([1650, '13/04/2023', 'Remontée d&apos;eau stabilisée'], [2050, '13/04/2023', 'Arrivée d&apos;eau']), 'AEP1.epf.xml')[0]
+    expect([r.nappe, r.nappeDate, r.sec, r.eaux?.length]).toEqual([1.65, '2023-04-13', undefined, 2])
+  })
+  it('prend la date écrite dans le texte, sinon celle du dessin', () => {
+    expect(parseCoupeXml(eau([5600, '20/02/2026', '-5.60m/TN le 09/02/2026']), 'SP4.epf.xml')[0]).toMatchObject({ nappe: 5.6, nappeDate: '2026-02-09' })
+    expect(parseCoupeXml(eau([5800, '01/06/2026', '']), 'SP2.epf.xml')[0]).toMatchObject({ nappe: 5.8, nappeDate: '2026-06-01' })
+  })
+  it('« Néant » ou « Sec » : pas de nappe, absence signalée', () => {
+    for (const t of ['Néant, en fin de sondage', 'NEANT', 'Sec le 20/02/2015']) {
+      const r = parseCoupeXml(eau([3000, '19/02/2015', t]), 'PD1.epf.xml')[0]
+      expect([r.nappe, r.sec]).toEqual([undefined, true])
+    }
+    expect(parseCoupeXml(`<root>${lith}<Element name="NiveauEau"><Font><name>Arial</name></Font></Element></root>`, 'SP1.epf.xml')[0]).not.toHaveProperty('eaux')
+  })
+})

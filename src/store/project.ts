@@ -152,9 +152,9 @@ export const actions = {
     })
   },
   /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
-  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string }[], opt: { create: boolean; key: (s: string) => string }) {
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string; nappeDate?: string; sec?: boolean }[], opt: { create: boolean; key: (s: string) => string }) {
     /** `figs` : figuré d'origine de chaque lithologie touchée (id → nom du motif), pour les coupes imprimables ; `outils` : sondages dont l'outil est repris */
-    const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, figs: {} as Record<string, string> }
+    const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, nappes: 0, figs: {} as Record<string, string> }
     // couleur d'origine d'une nouvelle lithologie, sauf trop sombre (noir / brun foncé : c'est la couleur du trait du motif, illisible en fond)
     const clair = (h?: string) => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h ?? ''); if (!m) return undefined; const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b >= 90 ? h!.toLowerCase() : undefined }
     useProject.getState().edit((d) => {
@@ -176,7 +176,9 @@ export const actions = {
         s.strata = rs.sort((a, b) => a.top - b.top).map((r) => { const layerId = layerOf(r.litho, r.rgb); if (r.fig) res.figs[layerId] = r.fig; return { id: uid('T'), layerId, top: r.top, base: r.base, ...(r.strat?.trim() ? { strat: r.strat.trim() } : {}) } })
         const o = rs.find((r) => r.outil)?.outil
         if (o) { if (o.k) s.outil = { k: o.k, d: o.d }; else if (o.txt) s.meta = { ...(s.meta ?? {}), outil: o.txt, ...(o.d ? { diam: o.d } : {}) }; res.outils++ }
-        const n = rs.find((r) => r.nappe != null)?.nappe; if (n != null) s.nappe = n
+        const rn = rs.find((r) => r.nappe != null), n = rn?.nappe
+        if (n != null) { s.nappe = n; if (rn!.nappeDate) s.nappeDate = rn!.nappeDate; res.nappes++ }
+        else if (rs.some((r) => r.sec)) { delete s.nappe; delete s.nappeDate } // le fichier indique l'absence d'eau
         res.sondages++; res.strates += rs.length
       }
     })

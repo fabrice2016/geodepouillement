@@ -23,6 +23,17 @@ describe('import de coupes .epf.xml : outil et figurés', () => {
     expect(r.outils).toBe(2)
     expect(r.figs).toEqual({ [L('Remblais sableux brun').id]: 'Remblais', [L('Sable graveleux orangé').id]: 'Sables graveleux' })
   })
+  it('reprend la nappe et sa date ; « Néant » efface la nappe existante', () => {
+    useProject.setState({ project: { ...blankProject(), sondages: [{ id: 'A', name: 'SP1', strata: [], data: {}, nappe: 2, nappeDate: '2020-01-01' }, { id: 'B', name: 'SP2', strata: [], data: {}, nappe: 3 }] } } as never)
+    const r = actions.applyCoupes([
+      { sondage: 'SP1', top: 0, base: 5, litho: 'Limon', sec: true },
+      { sondage: 'SP2', top: 0, base: 5, litho: 'Limon', nappe: 1.65, nappeDate: '2023-04-13' },
+    ], { create: false, key: nameKey })
+    const [a, b] = useProject.getState().project.sondages
+    expect([a.nappe, a.nappeDate]).toEqual([undefined, undefined])
+    expect([b.nappe, b.nappeDate]).toEqual([1.65, '2023-04-13'])
+    expect(r.nappes).toBe(1)
+  })
   it('rapproche les noms de motifs Jean Lutz des figurés des coupes', () => {
     const f = engine.coupeApi.cpAutoFig
     expect([f('Remblais'), f('Sables graveleux'), f('Sable'), f('Argile'), f('Craie')]).toEqual(['remblai', 'sabgrav', 'sable', 'argile', 'craie'])
