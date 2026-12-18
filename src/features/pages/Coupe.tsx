@@ -167,7 +167,7 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
       {multi && (
         <Tip label={ui.coupeProfil?.on ? 'Désactiver le profil : retour à l’ordre initial des sondages' : 'Ranger les sondages le long d’un profil tracé sur le plan d’implantation'}>
           <Button variant={ui.coupeProfil?.on ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={!!ui.coupeProfil?.on}
-            onClick={() => ui.set({ coupeProfil: { az: ui.coupeProfil?.az ?? null, on: !ui.coupeProfil?.on, encart: true } })}><Compass /> Profil sur le plan</Button>
+            onClick={() => ui.set({ coupeProfil: { ...ui.coupeProfil, az: ui.coupeProfil?.az ?? null, on: !ui.coupeProfil?.on, encart: true } })}><Compass /> Profil sur le plan</Button>
         </Tip>
       )}
       {multi && ui.coupeProfil?.on && ui.coupeProfil.encart === false && (

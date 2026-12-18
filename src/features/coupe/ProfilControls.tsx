@@ -14,7 +14,7 @@ export function ProfilBouton() {
   return <>
     <Tip label={prof.on ? 'Désactiver le profil : retour à l’ordre initial des sondages' : 'Ranger les sondages le long d’un profil tracé sur le plan d’implantation'}>
       <Button variant={prof.on ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={!!prof.on}
-        onClick={() => set({ coupeProfil: { az: prof.az ?? null, on: !prof.on, encart: true } })}><Compass /> Profil sur le plan</Button>
+        onClick={() => set({ coupeProfil: { ...prof, az: prof.az ?? null, on: !prof.on, encart: true } })}><Compass /> Profil sur le plan</Button>
     </Tip>
     {prof.on && prof.encart === false && (
       <Tip label="Rouvrir l’encart du plan (l’ordre du profil est conservé)">

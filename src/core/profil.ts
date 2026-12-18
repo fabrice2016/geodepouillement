@@ -25,6 +25,18 @@ export function centre(pts: PtPlan[]) {
   return Q.length ? { x: Q.reduce((a, p) => a + p.x, 0) / Q.length, y: Q.reduce((a, p) => a + p.y, 0) / Q.length } : { x: 0, y: 0 }
 }
 
+/** Pivot du profil : milieu de l'emprise des points positionnés (c'est autour de lui que tourne le profil et que se mesurent les longueurs A et B) */
+export function pivot(pts: PtPlan[]) {
+  const P = pts.filter((p) => !p.auto); if (!P.length) return centre(pts)
+  const xs = P.map((p) => p.x), ys = P.map((p) => p.y)
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+}
+
+/** Longueur du profil de part et d'autre du pivot (m) : a côté A, b côté B ; null = jusqu'au sondage extrême */
+export interface LimProfil { a: number | null; b: number | null }
+/** Le point d'abscisse s (depuis le pivot) est-il entre A et B ? */
+export const dansProfil = (s: number, lim: LimProfil | null | undefined) => !lim || ((lim.a === null || s >= -lim.a - 1e-6) && (lim.b === null || s <= lim.b + 1e-6))
+
 /** Ordre des sondages le long du profil (du début A vers la fin B) ; ceux sans coordonnées restent à la fin, dans leur ordre actuel */
 export function ordreProfil(pts: PtPlan[], az: number): string[] {
   const c = centre(pts)
