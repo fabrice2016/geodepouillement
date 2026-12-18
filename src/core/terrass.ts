@@ -36,8 +36,30 @@ export interface LigneTerrass {
   /** nappe : cote NGF et marge fond de forme − nappe (m, > 0 = fond de forme au-dessus de l'eau) */
   zNappe: number | null
   margeNappe: number | null
+  /** fondation : couche d'ancrage retenue, toit de la couche (m/TN), cote et profondeur d'assise, hauteur sous le fond de forme, marge sur la nappe */
+  ancNom: string | null
+  ancH: number | null
+  toitAnc: number | null
+  zAssise: number | null
+  profAssise: number | null
+  hFond: number | null
+  margeNappeAssise: number | null
+  /** cote d'assise forcée par glissement sur la coupe */
+  assiseForcee: boolean
+  /** remarque sur l'assise (couche non reconnue, ancrage hors couche…) */
+  noteAssise?: string
   /** raison quand le calcul est impossible */
   manque?: string
+}
+
+/** Seuil d'alerte par défaut sur la hauteur de fondation sous le fond de forme (m) */
+export const H_MAX = 1.5
+
+/** Couche et hauteur d'ancrage retenues pour une plateforme (valeurs propres, sinon globales) */
+export function ancrageDe(t: Terrass, pl: Plateforme | null): { layerId: string; h: number } | null {
+  const layerId = pl?.ancLayer || t.anc?.layerId
+  if (!layerId) return null
+  return { layerId, h: ok(pl?.ancH) ? (pl!.ancH as number) : t.anc?.h ?? 0.3 }
 }
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000
@@ -46,7 +68,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000
 export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const pl = plateformeDe(p, sd)
   const tn = ok(sd.zt) ? (sd.zt as number) : null
-  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe: tn !== null && ok(sd.nappe) ? r3(tn - (sd.nappe as number)) : null, margeNappe: null }
+  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe: tn !== null && ok(sd.nappe) ? r3(tn - (sd.nappe as number)) : null, margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
   if (!pl) return { ...vide, manque: 'aucune plateforme' }
   if (!ok(pl.zFini)) return { ...vide, manque: 'cote finie à saisir' }
   const zFini = pl.zFini as number, zFF = r3(zFini - (ok(pl.ep) ? pl.ep : 0))
@@ -64,8 +86,30 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
     while (i < st.length && pids.has(st[i].layerId) && st[i].top <= fin + 1e-6) { fin = st[i].base; i++ }
     purge = r3(fin - Math.max(0, dh))
   }
+  // fondation : toit de la couche d'ancrage (ou fond de forme s'il est déjà dans la couche) + ancrage ; cote forcée prioritaire
+  const t = terrassOf(p), anc = ancrageDe(t, pl)
+  const fond: Partial<LigneTerrass> = {}
+  if (anc) {
+    const L = p.layers.find((l) => l.id === anc.layerId)
+    fond.ancNom = L?.name ?? null; fond.ancH = anc.h
+    const dFF = Math.max(0, dh)
+    const sa = st.find((x) => x.layerId === anc.layerId && x.base > dFF + 1e-6)
+    let dAss: number | null = null
+    if (sa) {
+      const start = Math.max(sa.top, dFF)
+      fond.toitAnc = r3(sa.top); dAss = r3(start + anc.h)
+      if (dAss > sa.base + 1e-6) fond.noteAssise = sa.base >= Math.max(...st.map((x) => x.base)) - 1e-6 ? 'ancrage sous le fond du sondage' : 'ancrage au-delà de la couche'
+    } else fond.noteAssise = st.some((x) => x.layerId === anc.layerId) ? 'couche enlevée par le déblai' : 'couche non reconnue'
+    if (dAss !== null) { fond.zAssise = r3(tn - dAss); fond.profAssise = dAss }
+  }
+  const forcee = t.assise?.[sd.id]
+  if (ok(forcee)) { fond.zAssise = forcee as number; fond.profAssise = r3(tn - (forcee as number)); fond.assiseForcee = true; fond.noteAssise = undefined }
+  if (ok(fond.zAssise)) {
+    fond.hFond = r3(zFF - (fond.zAssise as number))
+    if (vide.zNappe !== null) fond.margeNappeAssise = r3((fond.zAssise as number) - vide.zNappe)
+  }
   return {
-    ...vide, zFini, zFF,
+    ...vide, ...fond, zFini, zFF,
     profFini: r3(tn - zFini), profFF: dh,
     deblai: Math.max(0, dh), remblai: r3(Math.max(0, -dh)),
     couche: lay?.name ?? (st.length && d >= st[st.length - 1].base ? 'sous le fond du sondage' : null), coucheId: lay?.id ?? null,

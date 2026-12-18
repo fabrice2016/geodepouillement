@@ -9,19 +9,20 @@ import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
 import { fmtNum } from '@/lib/utils'
 
-const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827'
+const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
 const f2 = (v: number) => fmtNum(v, 2)
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
-export function TerrassCoupe({ project, lignes }: { project: Project; lignes: LigneTerrass[] }) {
+export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Project; lignes: LigneTerrass[]; hMax: number; onAssise: (sdId: string, z: number | null) => void }) {
   const ref = React.useRef<SVGSVGElement>(null)
   const [entier, setEntier] = React.useState(false)
+  const [drag, setDrag] = React.useState<{ id: string; z: number; y0: number; bouge: boolean } | null>(null)
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
   const COL = 120, CW = 24, ML = 64, MR = 24, MT = 74, MB = 30
   const n = L.length, W = ML + n * COL + MR
   const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
-  const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0)])
+  const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
   const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
   const zTop = Math.ceil(Math.max(...zs) + 0.3), zBot = Math.floor(Math.min(...bas) - 0.2)
@@ -52,6 +53,12 @@ export function TerrassCoupe({ project, lignes }: { project: Project; lignes: Li
   for (let z = zBot; z <= zTop; z += pas) ticks.push(z)
   const used = [...new Set(L.flatMap((l) => l.sd.strata.map((s) => s.layerId)))].map((id) => project.layers.find((q) => q.id === id)).filter(Boolean)
   // une étiquette par suite de sondages sur la même plateforme
+  // fondations : assise affichée (en cours de glissement, sinon calculée ou forcée)
+  const zA = (l: LigneTerrass) => (drag?.id === l.sd.id && drag.bouge ? drag.z : l.zAssise)
+  const zDe = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return zTop - ((e.clientY - r.top) * (H / r.height) - MT) / pxm }
+  const borne = (l: LigneTerrass, z: number) => Math.round(Math.max(zBot, Math.min(Math.min(l.zFF ?? Infinity, l.tn as number), z)) * 20) / 20
+  const segAssise: string[] = []
+  L.forEach((l, k) => { const z = zA(l); if (z === null) return; const prev = k > 0 ? zA(L[k - 1]) : null; segAssise.push(`${prev !== null ? 'L' : 'M'}${xc(k)},${Y(z)}`) })
   const etiq = L.map((l, k) => (l.zFini !== null && (k === 0 || L[k - 1].pl?.id !== l.pl?.id || L[k - 1].zFini === null) ? k : -1)).filter((k) => k >= 0)
 
   return (
@@ -63,6 +70,7 @@ export function TerrassCoupe({ project, lignes }: { project: Project; lignes: Li
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeWidth={2.2} /></svg>Niveau fini</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeDasharray="4 3" /></svg>Fond de forme</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
+        <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
@@ -103,6 +111,30 @@ export function TerrassCoupe({ project, lignes }: { project: Project; lignes: Li
               {(l.purge ?? 0) > 0 && <rect x={xc(k) - CW / 2 - 3} y={Y(l.zFF)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous le fond de forme`}</title></rect>}
             </g>
           ))}
+          {segAssise.length > 1 && <path d={segAssise.join(' ')} fill="none" stroke={FDN} strokeWidth={1.2} strokeDasharray="7 3 2 3" />}
+          {L.map((l, k) => {
+            if (l.zFF === null || (l.ancNom === null && l.zAssise === null)) return null
+            const z = zA(l), forcee = l.assiseForcee || (drag?.id === l.sd.id && drag.bouge), c = forcee ? FORCE : FDN
+            const zh = z ?? l.zFF, hF = z !== null ? l.zFF - z : null, trop = hF !== null && hF > hMax
+            const x0 = xc(k) - CW / 2 - 8, w = CW + 16
+            return (
+              <g key={'f' + l.sd.id}>
+                {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill="#94a3b8" fillOpacity={0.5} stroke={c} strokeWidth={1}><title>{`Fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
+                {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
+                {z !== null
+                  ? <text x={x0 + w + 6} y={Y(z) + 3.5} fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}{hF !== null && <tspan fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{` · h ${f2(hF)}`}</tspan>}</text>
+                  : <text x={x0 + w + 6} y={Y(l.zFF) + 12} fontSize={9} fill={DEB} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{l.noteAssise ?? 'assise ?'}</text>}
+                <rect x={x0 - 6} y={Y(zh) - 6} width={w + 12} height={12} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: l.sd.id, z: zh, y0: e.clientY, bouge: false }) }}
+                  onPointerMove={(e) => { if (drag?.id === l.sd.id && (drag.bouge || Math.abs(e.clientY - drag.y0) > 3)) setDrag({ ...drag, z: borne(l, zDe(e)), bouge: true }) }}
+                  onPointerUp={() => { if (drag?.id === l.sd.id && drag.bouge) onAssise(l.sd.id, drag.z); setDrag(null) }}
+                  onPointerCancel={() => setDrag(null)}
+                  onDoubleClick={() => { setDrag(null); onAssise(l.sd.id, null) }}>
+                  <title>{`${l.sd.name} : glisser pour ajuster la cote d’assise${l.assiseForcee ? ' · double-clic pour revenir au calcul' : ''}`}</title>
+                </rect>
+              </g>
+            )
+          })}
           {etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={xc(k) - COL / 2 + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`}</text> })}
         </svg>
       </div>

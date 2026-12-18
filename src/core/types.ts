@@ -56,9 +56,9 @@ export interface PlanImgPt { px: number; py: number; x: number; y: number }
 export interface PlanImg { name: string; src: string; w: number; h: number; a: PlanImgPt; b: PlanImgPt; pts?: PlanImgPt[] }
 
 /** Plateforme projetée d'un ouvrage : niveau fini (NGF) et épaisseur de structure sous ce niveau (dallage + couche de forme) */
-export interface Plateforme { id: string; nom: string; /** ouvrage (groupe des sondages) ; '' = sondages sans ouvrage */ grp: string; zFini: number | null; /** m */ ep: number; /** surface (m²) pour les volumes indicatifs */ surf?: number }
+export interface Plateforme { id: string; nom: string; /** ouvrage (groupe des sondages) ; '' = sondages sans ouvrage */ grp: string; zFini: number | null; /** m */ ep: number; /** surface (m²) pour les volumes indicatifs */ surf?: number; /** ancrage propre à la plateforme (sinon valeurs globales) */ ancLayer?: string; ancH?: number }
 /** Terrassements de rattrapage : plateformes, exceptions par sondage (id de plateforme, '' = aucune), couches à purger sous le fond de forme */
-export interface Terrass { plats: Plateforme[]; forc: Record<string, string>; purge?: string[] }
+export interface Terrass { plats: Plateforme[]; forc: Record<string, string>; purge?: string[]; /** ancrage global des fondations : couche et hauteur dans la couche (m) */ anc?: { layerId: string; h: number }; /** cotes d'assise forcées par sondage (NGF) */ assise?: Record<string, number>; /** hauteur de fondation sous le fond de forme au-delà de laquelle on alerte (m) */ hMax?: number }
 
 export interface Project {
   name: string

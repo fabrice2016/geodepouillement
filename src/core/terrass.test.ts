@@ -50,6 +50,32 @@ describe('terrassements', () => {
     expect(ligneTerrass(p, p.sondages[2]).manque).toBe('aucune plateforme')
     expect(ligneTerrass(p, p.sondages[3]).manque).toBe('cote du TN inconnue')
   })
+  it('assise : toit de la couche d’ancrage + ancrage, ou depuis le fond de forme déjà dans la couche', () => {
+    const p = projet()
+    p.terrass!.anc = { layerId: 'cr', h: 0.3 }
+    let l = ligneTerrass(p, p.sondages[0]) // FF à 1,00 m ; toit craie à 3,00 m
+    expect(l.toitAnc).toBe(3)
+    expect(l.profAssise).toBeCloseTo(3.3)
+    expect(l.zAssise).toBeCloseTo(20.8)
+    expect(l.hFond).toBeCloseTo(2.3)
+    expect(l.margeNappeAssise).toBeCloseTo(1.7)
+    p.terrass!.plats[0].ancLayer = 'al'; p.terrass!.plats[0].ancH = 0.5
+    l = ligneTerrass(p, p.sondages[0]) // FF déjà dans les alluvions : ancrage compté depuis le FF
+    expect(l.profAssise).toBeCloseTo(1.5)
+    expect(l.ancNom).toBe('Alluvions anciennes')
+  })
+  it('assise forcée et couche non reconnue', () => {
+    const p = projet()
+    p.terrass!.anc = { layerId: 'zz', h: 0.3 }
+    expect(ligneTerrass(p, p.sondages[0]).noteAssise).toBe('couche non reconnue')
+    expect(ligneTerrass(p, p.sondages[0]).zAssise).toBeNull()
+    p.terrass!.assise = { S1: 22.5 }
+    const l = ligneTerrass(p, p.sondages[0])
+    expect(l.assiseForcee).toBe(true)
+    expect(l.profAssise).toBeCloseTo(1.6)
+    expect(l.hFond).toBeCloseTo(0.6)
+    expect(l.noteAssise).toBeUndefined()
+  })
   it('volumes indicatifs et relecture du fichier', () => {
     const p = projet(), lignes = p.sondages.map((s) => ligneTerrass(p, s))
     const v = volumes(lignes, p.terrass!.plats[0])
@@ -58,5 +84,10 @@ describe('terrassements', () => {
     const q = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
     expect(q?.terrass?.plats).toHaveLength(2)
     expect(q?.terrass?.forc.S2).toBe('p2')
+    p.terrass!.anc = { layerId: 'cr', h: 0.4 }; p.terrass!.assise = { S1: 21 }; p.terrass!.plats[0].ancLayer = 'al'
+    const r = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
+    expect(r?.terrass?.anc).toEqual({ layerId: 'cr', h: 0.4 })
+    expect(r?.terrass?.assise?.S1).toBe(21)
+    expect(r?.terrass?.plats[0].ancLayer).toBe('al')
   })
 })

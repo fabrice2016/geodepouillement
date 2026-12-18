@@ -127,11 +127,17 @@ function normTerrass(t: unknown): Project['terrass'] | undefined {
   const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
   const plats = (Array.isArray(o.plats) ? o.plats : []).filter((q) => q && typeof q === 'object' && typeof (q as { id?: unknown }).id === 'string').map((q) => {
     const r = q as Record<string, unknown>, surf = num(r.surf)
-    return { id: String(r.id), nom: String(r.nom ?? ''), grp: String(r.grp ?? ''), zFini: num(r.zFini), ep: num(r.ep) ?? 0, ...(surf !== null ? { surf } : {}) }
+    const ancH = num(r.ancH)
+    return { id: String(r.id), nom: String(r.nom ?? ''), grp: String(r.grp ?? ''), zFini: num(r.zFini), ep: num(r.ep) ?? 0, ...(surf !== null ? { surf } : {}), ...(typeof r.ancLayer === 'string' && r.ancLayer ? { ancLayer: r.ancLayer } : {}), ...(ancH !== null ? { ancH } : {}) }
   })
   if (!plats.length) return undefined
   const forc: Record<string, string> = {}
   if (o.forc && typeof o.forc === 'object') Object.entries(o.forc as Record<string, unknown>).forEach(([k, v]) => { if (typeof v === 'string') forc[k] = v })
   const purge = Array.isArray(o.purge) ? o.purge.filter((x): x is string => typeof x === 'string') : undefined
-  return { plats, forc, ...(purge ? { purge } : {}) }
+  const a = o as { anc?: { layerId?: unknown; h?: unknown }; assise?: unknown; hMax?: unknown }
+  const anc = a.anc && typeof a.anc.layerId === 'string' && a.anc.layerId ? { layerId: a.anc.layerId, h: num(a.anc.h) ?? 0.3 } : undefined
+  const assise: Record<string, number> = {}
+  if (a.assise && typeof a.assise === 'object') Object.entries(a.assise as Record<string, unknown>).forEach(([k, v]) => { const z = num(v); if (z !== null) assise[k] = z })
+  const hMax = num(a.hMax)
+  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}) }
 }
