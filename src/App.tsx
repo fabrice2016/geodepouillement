@@ -14,7 +14,8 @@ import { CommandPalette } from '@/features/shell/CommandPalette'
 import { useProject } from '@/store/project'
 import { applyDensity, applyTheme, useUI } from '@/store/ui'
 import { Overview } from '@/features/pages/Overview'
-import { ImportHost } from '@/features/raw/ImportHost'
+import { useImportPreview } from '@/lib/importFiles'
+const ImportHost = React.lazy(() => import('@/features/raw/ImportHost'))
 import { PageBoundary } from '@/components/PageBoundary'
 
 /** Pages chargées à la demande : le bundle d'entrée ne contient que la coquille et l'aperçu */
@@ -36,6 +37,7 @@ const BrutsPage = React.lazy(() => import('@/features/raw/BrutsPage').then((m) =
 export default function App() {
   const { page, theme, setCmd, cmdOpen, density, helpOpen, setHelp: setHelpOpen } = useUI(useShallow((s) => ({ page: s.page, theme: s.theme, setCmd: s.setCmd, cmdOpen: s.cmdOpen, density: s.density, helpOpen: s.helpOpen, setHelp: s.setHelp })))
   const projectName = useProject((s) => s.project.name)
+  const importing = useImportPreview((s) => !!s.pending)
   React.useEffect(() => applyDensity(density), [density])
   // ouvert dans AppGeo : la synthèse géotechnique alimente son dossier de calcul (module chargé à part, après l'affichage)
   React.useEffect(() => { if (window.parent === window) return; const t = setTimeout(() => { void import('@/features/appgeo/publier').then((m) => m.demarrer()) }, 1500); return () => clearTimeout(t) }, [])
@@ -87,7 +89,7 @@ export default function App() {
           <StatusBar />
         </div>
       </div>
-      <ImportHost />
+      {importing && <React.Suspense fallback={null}><ImportHost /></React.Suspense>}
       <CommandPalette />
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ConfirmHost />

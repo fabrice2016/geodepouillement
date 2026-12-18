@@ -1,33 +1,25 @@
-import * as React from 'react'
-import { ChevronDown, Copy, Droplets, FileUp, FlaskConical, Loader2, Mountain, Table2, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Droplets, FileUp, FlaskConical, Mountain, Table2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { EmptyState, NumInput, PageHeader } from '@/components/common'
+import { EmptyState, PageHeader } from '@/components/common'
 import { CRIT, XA_COL, XA_LABEL, XA_TXT, classify, type Milieu } from '@/core/agress'
-import { matchSondage, parseAls, type AlsSample } from '@/core/alsParse'
 import { ok } from '@/core/geocore'
 import type { Project, Row, Sondage } from '@/core/types'
-import { pdfLines } from '@/lib/pdfText'
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { LabSynth } from './LabSynth'
-import { agressQueue, importRawFiles } from '@/lib/actions'
+import { XaBadge } from '@/features/raw/ChemSection'
+export { XaBadge }
+import { useImportAll } from '@/features/shell/ImportAllButton'
 import { TEST } from '@/core/catalog'
-import { cn, fmtNum } from '@/lib/utils'
+import { fmtNum } from '@/lib/utils'
 
 const KEY: Record<Milieu, string> = { sol: 'agsol', eau: 'ageau' }
 const fx = (v: number | null | undefined, d = 0) => (ok(v) ? fmtNum(v as number, d) : '—')
 
-export function XaBadge({ k, small }: { k: number | null | undefined; small?: boolean }) {
-  if (k === null || k === undefined) return <span className="text-muted-foreground">—</span>
-  return <span className={cn('inline-block whitespace-nowrap rounded px-1.5 font-semibold text-[#1f2937]', small ? 'py-0 text-[11px]' : 'py-0.5 text-xs')} style={{ background: XA_COL[k] }}>{XA_LABEL[k]}</span>
-}
 
 const layerAt = (p: Project, sd: Sondage, z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const t = st.find((q) => z >= q.top - 1e-9 && z < q.base) ?? st.filter((q) => z >= q.top).pop(); return p.layers.find((l) => l.id === t?.layerId) }
 
@@ -47,56 +39,12 @@ export const agressPhrase = (m: Milieu, cls: number) => cls === 0 ? (m === 'sol'
 
 export function AgressPage() {
   const { project, list } = useVisible()
-  const [imp, setImp] = React.useState<{ ref?: string; projet?: string; file: string; rows: (AlsSample & { on: boolean; sdId?: string })[] } | null>(null)
-  const [busy, setBusy] = React.useState(false)
-  const fileRef = React.useRef<HTMLInputElement>(null)
-  // rapports transmis par « Importer relevés / PV PDF » ou le menu Fichier
-  React.useEffect(() => {
-    const take = () => { if (agressQueue.length) read(agressQueue.splice(0)) }
-    take(); window.addEventListener('gd-agress', take); return () => window.removeEventListener('gd-agress', take)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const imp = useImportAll() // PV et rapports d'analyses (PDF) : aperçu « Laboratoire » de l'import unique
   const nSol = list.reduce((n, s) => n + (s.data.agsol?.length ?? 0), 0), nEau = list.reduce((n, s) => n + (s.data.ageau?.length ?? 0), 0)
   // autres essais de laboratoire (identification, mécanique) : la page entière est vide quand il n'y a ni ces essais ni d'analyse d'agressivité
   const nLab = list.reduce((n, s) => n + Object.entries(s.data).filter(([k]) => TEST[k]?.tab === 'labo' && k !== 'agsol' && k !== 'ageau').reduce((m, [, r]) => m + (r?.length ?? 0), 0), 0)
   const vide = !nLab && !nSol && !nEau
 
-  const read = async (files: File[]) => {
-    setBusy(true)
-    try {
-      const all: NonNullable<typeof imp>['rows'] = []
-      let ref: string | undefined, projet: string | undefined
-      for (const f of files) {
-        const rep = parseAls(await pdfLines(await f.arrayBuffer()))
-        ref = ref ?? rep.ref; projet = projet ?? rep.projet
-        rep.samples.forEach((s) => { const sdId = matchSondage(s.sd, project.sondages), sd = project.sondages.find((q) => q.id === sdId)
-          // eau sans profondeur dans la désignation : profondeur de la nappe du sondage (piézomètre)
-          const z0 = s.z0 ?? (s.type === 'eau' && sd && ok(sd.nappe) ? (sd.nappe as number) : undefined)
-          all.push({ ...s, z0, on: Object.keys(s.vals).some((k) => k !== 'MS'), sdId }) })
-      }
-      if (!all.length) { toast.error('Aucun échantillon reconnu', { description: 'Le rapport ne présente pas de tableau « N° d’échantillon / Désignation » lisible.' }); return }
-      setImp({ ref, projet, file: files.map((f) => f.name).join(', '), rows: all })
-    } catch (e) { console.error(e); toast.error('Lecture du PDF impossible', { description: String((e as Error).message ?? e) }) }
-    finally { setBusy(false) }
-  }
-  const doImport = () => {
-    if (!imp) return
-    const take = imp.rows.filter((r) => r.on && r.sdId)
-    useProject.getState().edit((d) => {
-      take.forEach((s) => {
-        const sd = d.sondages.find((q) => q.id === s.sdId); if (!sd) return
-        const key = KEY[s.type], row: Row = { z: s.z0 ?? 0 } as Row
-        if (ok(s.z1)) row.zb = s.z1 as number
-        Object.entries(s.vals).forEach(([k, v]) => { row[k] = v.v; if (v.lt) row['lt_' + k] = 1 })
-        if (s.xaLab !== null) row.xaLab = s.xaLab
-        const rows = (sd.data[key] ||= [])
-        const same = rows.findIndex((q) => Math.abs(q.z - row.z) < 0.005 && (q.zb ?? null) === (row.zb ?? null))
-        if (same >= 0) rows[same] = row; else rows.push(row)
-        rows.sort((a, b) => a.z - b.z)
-      })
-    })
-    toast.success(`${take.length} échantillon(s) importé(s)`, { description: 'Les essais du même sondage à la même profondeur ont été remplacés. Ctrl+Z pour annuler.' })
-    setImp(null)
-  }
 
   return (
     <div className="space-y-5 p-3">
@@ -104,14 +52,14 @@ export function AgressPage() {
         actions={<>
           {(nSol > 0 || nEau > 0) && <Button variant="outline" onClick={() => copyReport(project, list)}><Copy /> Copier pour Word</Button>}
           <Button variant="outline" onClick={() => { useUI.getState().set({ mesuresTest: 'agsol' }); useUI.getState().setPage('mesures') }}><Table2 /> Saisie manuelle</Button>
-          <Button variant={nSol || nEau ? 'default' : 'outline'} onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
+          <Button variant={nSol || nEau ? 'default' : 'outline'} onClick={imp.open}><FileUp /> Importer des rapports PDF</Button>
         </>} />
-      <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) void importRawFiles(f); e.target.value = '' }} />
+      {imp.input}
 
       {vide ? (
         <EmptyState icon={<FlaskConical />} title="Aucun essai de laboratoire" description="Importez vos PV et rapports de laboratoire (PDF) : identification (teneur en eau, granulométrie, Atterberg, VBS), mécanique (œdomètre, cisaillement) et analyses chimiques d’agressivité. Les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »).">
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => fileRef.current?.click()} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <FileUp />} Importer des rapports PDF</Button>
+            <Button onClick={imp.open}><FileUp /> Importer des rapports PDF</Button>
             <Button variant="outline" onClick={() => useUI.getState().setPage('mesures')}><Table2 /> Saisie manuelle</Button>
           </div>
         </EmptyState>
@@ -119,7 +67,7 @@ export function AgressPage() {
       <LabSynth project={project} list={list} />
       {!nSol && !nEau ? (
         <EmptyState icon={<Droplets />} title="Aucune analyse chimique" description="Agressivité des sols et des eaux vis-à-vis du béton (NF EN 206) : importez le rapport d’analyses (PDF) ; les échantillons sont rattachés aux sondages d’après leur désignation (par ex. « SC4_1.30-1.45 »), et la classe d’exposition est calculée.">
-          <Button onClick={() => fileRef.current?.click()}><FileUp /> Importer des rapports PDF</Button>
+          <Button onClick={imp.open}><FileUp /> Importer des rapports PDF</Button>
         </EmptyState>
       ) : (<>
         <ResultTable m="sol" project={project} list={list} />
@@ -128,39 +76,6 @@ export function AgressPage() {
       </>)}
       </>)}
       <Thresholds />
-
-      <Dialog open={!!imp} onOpenChange={(o) => !o && setImp(null)}>
-        <DialogContent className="max-w-5xl">
-          <DialogHeader><DialogTitle>Import du rapport {imp?.ref ?? ''}</DialogTitle><DialogDescription>{imp?.projet ? `${imp.projet} · ` : ''}{imp?.file}. Vérifiez le sondage et les profondeurs de chaque échantillon avant d’importer.</DialogDescription></DialogHeader>
-          <div className="max-h-[60vh] overflow-auto rounded-lg border scroll-thin">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted text-xs"><tr>{['', 'Échantillon', 'Milieu', 'Sondage', 'Toit (m)', 'Base (m)', 'Valeurs lues', 'Classe calculée', 'Classe labo'].map((h) => <th key={h} className="px-2 py-2 text-left font-medium">{h}</th>)}</tr></thead>
-              <tbody>
-                {imp?.rows.map((r, i) => {
-                  const upd = (p: Partial<(typeof imp.rows)[number]>) => setImp({ ...imp, rows: imp.rows.map((q, j) => (j === i ? { ...q, ...p } : q)) })
-                  const row = { z: r.z0 ?? 0, ...Object.fromEntries(Object.entries(r.vals).flatMap(([k, v]) => [[k, v.v], ...(v.lt ? [['lt_' + k, 1]] : [])])) } as Row
-                  const q = classify(r.type, row)
-                  return (
-                    <tr key={i} className={cn('border-t', !r.on && 'opacity-50')}>
-                      <td className="px-2"><Checkbox checked={r.on} onCheckedChange={(c) => upd({ on: !!c })} /></td>
-                      <td className="px-2 py-1.5"><div className="font-medium">{r.desig || '—'}</div><div className="text-[11px] text-muted-foreground">{r.id}{r.date ? ` · prélevé le ${r.date}` : ''}</div></td>
-                      <td className="px-2"><Select value={r.type} onValueChange={(v) => upd({ type: v as Milieu })}><SelectTrigger className="h-8 w-20"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sol">Sol</SelectItem><SelectItem value="eau">Eau</SelectItem></SelectContent></Select></td>
-                      <td className="px-2"><Select value={r.sdId ?? ''} onValueChange={(v) => upd({ sdId: v })}><SelectTrigger className={cn('h-8 w-28', !r.sdId && 'border-warning text-warning')}><SelectValue placeholder="à choisir" /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></td>
-                      <td className="px-2"><NumInput className="h-8 w-16 border-input" value={r.z0 ?? null} decimals={2} onCommit={(v) => upd({ z0: v ?? undefined })} /></td>
-                      <td className="px-2"><NumInput className="h-8 w-16 border-input" value={r.z1 ?? null} decimals={2} onCommit={(v) => upd({ z1: v ?? undefined })} /></td>
-                      <td className="px-2 text-xs">{Object.entries(r.vals).map(([k, v]) => <span key={k} className="mr-2 whitespace-nowrap"><span className="text-muted-foreground">{k}</span> {v.lt ? '<' : ''}{fmtNum(v.v, 2)}</span>)}</td>
-                      <td className="px-2"><XaBadge k={q.n ? q.cls : null} /></td>
-                      <td className="px-2 text-xs">{r.xaLabTxt ?? '—'}{r.xaLab !== null && q.n && r.xaLab !== q.cls ? <div className="text-warning">écart avec le calcul</div> : null}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-xs text-muted-foreground">Les valeurs « &lt; LQ » sont enregistrées à la limite de quantification avec un indicateur ; elles sont considérées comme inférieures à cette limite pour le classement.</p>
-          <DialogFooter><Button variant="outline" onClick={() => setImp(null)}>Annuler</Button><Button onClick={doImport} disabled={!imp?.rows.some((r) => r.on && r.sdId)}>Importer {imp?.rows.filter((r) => r.on && r.sdId).length ?? 0} échantillon(s)</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

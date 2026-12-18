@@ -5,7 +5,6 @@ import { exportJson, readText } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { countRows } from '@/core/calc'
-import { importFiles } from './importFiles'
 
 const hasWork = () => {
   const p = useProject.getState().project
@@ -73,24 +72,10 @@ export function saveProject() {
   toast.success('Projet exporté (.json)')
 }
 
-/** Fichiers d'agressivité en attente pour la page « Essais au laboratoire » (rapports d'analyses chimiques) */
-export const agressQueue: File[] = []
-/**
- * Importe des relevés d'appareil (.txt, .lim, .bor, .csv) ou des PDF : les rapports d'analyses chimiques (agressivité vis-à-vis
- * du béton) vont à la page dédiée ; les autres (relevés d'appareils, PV de laboratoire) passent par un aperçu d'import à valider.
- */
+/** Import de fichiers (relevés d'appareil, exports Jean Lutz, coupes, PV et analyses de laboratoire) : voir l'import unique (`importAll`) */
 export async function importRawFiles(files: File[]) {
   if (!files.length) return
-  const pdf = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'), chem: File[] = []
-  if (pdf.length) {
-    const [{ pdfLines }, { parseAls }] = await Promise.all([import('./pdfText'), import('@/core/alsParse')])
-    for (const f of pdf) {
-      try { const r = parseAls(await pdfLines(await f.arrayBuffer())); if (r.samples.some((s) => ['SO4', 'BG', 'pH', 'CO2', 'NH4', 'Mg'].some((k) => k in s.vals))) chem.push(f) } catch { /* lu comme PV de laboratoire */ }
-    }
-  }
-  if (chem.length) { agressQueue.push(...chem); useUI.getState().setPage('agress'); window.dispatchEvent(new Event('gd-agress')) }
-  files = files.filter((f) => !chem.includes(f))
-  if (!files.length) return
-  await importFiles(files)
+  const { importAll } = await import('./importAll')
+  await importAll(files)
 }
 

@@ -27,6 +27,8 @@ interface ProjectStore {
   exportedRev: number
   /** Modifie le projet (historique annuler/rétablir inclus) */
   edit: (fn: (d: Draft<Project>) => void, opts?: { merge?: string }) => void
+  /** Plusieurs modifications (edit) regroupées en un seul pas d'historique : un seul Ctrl+Z les annule toutes (ex. un import coupes + essais) */
+  group: (fn: () => void) => void
   /** Remplace tout le projet (chargement, import) */
   load: (p: Project, opts?: { keepHistory?: boolean }) => void
   undo: () => void
@@ -89,6 +91,10 @@ export const useProject = create<ProjectStore>((set, get) => ({
     set({ project: next, past, future: [], rev: get().rev + 1 })
     clearTimeout(timer)
     timer = setTimeout(() => persist(get, set), 300)
+  },
+  group: (fn) => {
+    const before = get().project, past0 = get().past
+    try { fn() } finally { if (get().project !== before) set({ past: [...past0, before].slice(-60), future: [] }) }
   },
   load: (p, opts) => {
     if (!opts?.keepHistory) void addSnap(get().project, 'Avant remplacement')

@@ -5,15 +5,73 @@ import { buildDevPlan, calJoursSet, ctxOf, dateFr, dateMs, defaultDevForm, summa
 import { fx } from '@/core/raw/devices'
 import { buildLabPlan, defaultLabForm, summarizeLabPlan, type LabModel } from '@/core/raw/labPv'
 import { ok } from '@/core/geocore'
-import { useImportPreview } from '@/lib/importFiles'
+import { useImportPreview, type LaboChoice, type TerrainChoice } from '@/lib/importFiles'
+import { chemToTake, type ChemModel } from '@/lib/chemImport'
+import { CoupesSection, useCoupes } from '@/features/pages/CoupesImport'
+import { ChemSection } from './ChemSection'
 import { useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 
-/** Aperçu d'import (relevés d'appareils, PV de laboratoire) : tableau des essais proposés, réglages par fichier, contrôles ; rien n'est créé avant validation */
-export function ImportHost() {
+/** Aperçus de l'import unique, rien n'est créé avant validation :
+ *  - « Terrain » : coupes (strates) et essais tirés des relevés d'appareil, validés ensemble ;
+ *  - « Laboratoire » : PV de laboratoire et analyses chimiques (agressivité), validés ensemble.
+ *  Chaque aperçu validé s'annule d'un seul Ctrl+Z. */
+export default function ImportHost() {
   const pending = useImportPreview((s) => s.pending)
   if (!pending) return null
-  return pending.kind === 'dev' ? <DevDialog key="dev" model={pending.model} resolve={pending.resolve} /> : <LabDialog key="lab" model={pending.model} resolve={pending.resolve} />
+  return pending.kind === 'terrain' ? <TerrainDialog key="t" coupes={pending.coupes} dev={pending.dev} resolve={pending.resolve} /> : <LaboDialog key="l" lab={pending.lab} chem={pending.chem} resolve={pending.resolve} />
+}
+const Section = ({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) => (
+  <section className="space-y-2"><h3 className="flex flex-wrap items-baseline gap-x-2 border-b pb-1 text-sm font-semibold">{title}{sub ? <span className="text-xs font-normal text-muted-foreground">{sub}</span> : null}</h3>{children}</section>
+)
+
+/* ---------- aperçu « Terrain » : coupes + essais ---------- */
+function TerrainDialog({ coupes, dev, resolve }: { coupes: File[] | null; dev: DevModel | null; resolve: (r: TerrainChoice | null) => void }) {
+  const project = useProject((s) => s.project)
+  const ctx = React.useMemo(() => ctxOf(project), [project])
+  const c = useCoupes(coupes)
+  const [F, setF] = React.useState(() => (dev ? defaultDevForm(dev) : {}))
+  const set = (k: string, v: any) => setF((f) => ({ ...f, [k]: v }))
+  const plan = React.useMemo(() => (dev ? buildDevPlan(dev, F, ctx) : []), [dev, F, ctx])
+  const sum = React.useMemo(() => (dev ? summarizePlan(plan, ctx) : null), [dev, plan, ctx])
+  const showC = !!(coupes?.length || c.rows || c.busy)
+  // un seul réglage « créer les sondages absents » pour les coupes et les essais
+  React.useEffect(() => { if (dev && showC) setF((f) => ({ ...f, cr: c.create })) }, [c.create, showC, dev])
+  const nC = c.rows ? c.nApply : 0, nE = sum?.canImport ? sum.n : 0
+  const label = [nC ? `${nC} coupe(s)` : '', nE ? `${nE} essai(s)` : sum?.nCalE ? 'les calibrages' : ''].filter(Boolean).join(' et ')
+  const submit = () => { if (dev && +F.cj > 0) calJoursSet(+F.cj); resolve({ coupes: nC ? { rows: c.rows!, create: c.create } : null, dev: dev && sum?.canImport ? F : null }) }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) resolve(null) }}>
+      <DialogContent className="max-h-[94vh] max-w-[min(1100px,96vw)] overflow-y-auto">
+        <DialogHeader><DialogTitle>Importer des sondages et essais</DialogTitle><DialogDescription>Vérifiez l’aperçu des coupes et des essais, puis validez : tout est importé d’un bloc (un seul Ctrl+Z pour annuler). Une capture d’un tableau de couches peut être collée ici (Ctrl+V).</DialogDescription></DialogHeader>
+        {showC && <Section title="Coupes (strates)" sub="couches, outil, position, niveaux d’eau, échantillons, taux de carottage"><CoupesSection c={c} /></Section>}
+        {dev && sum && <Section title="Essais" sub="relevés d’appareil : pressiomètre, paramètres de forage et étalonnages, pénétromètre…"><DevSection M={dev} F={F} set={set} plan={plan} sum={sum} ctx={ctx} crShared={showC} /></Section>}
+        <DialogFooter><Button variant="outline" onClick={() => resolve(null)}>Annuler</Button><Button disabled={!label} onClick={submit}>{label ? `Importer ${label}` : 'Rien à importer'}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* ---------- aperçu « Laboratoire » : PV + analyses chimiques ---------- */
+function LaboDialog({ lab, chem, resolve }: { lab: LabModel | null; chem: ChemModel | null; resolve: (r: LaboChoice | null) => void }) {
+  const project = useProject((s) => s.project)
+  const [F, setF] = React.useState(() => (lab ? defaultLabForm(lab) : {}))
+  const set = (k: string, v: any) => setF((f) => ({ ...f, [k]: v }))
+  const plan = React.useMemo(() => (lab ? buildLabPlan(lab, F, project) : []), [lab, F, project])
+  const sum = lab ? summarizeLabPlan(plan) : null
+  const [cm, setCm] = React.useState(chem)
+  const nL = sum?.n ?? 0, nC = cm ? chemToTake(cm.rows).length : 0
+  const label = [nL ? `${nL} essai(s) de laboratoire` : '', nC ? `${nC} analyse(s) chimique(s)` : ''].filter(Boolean).join(' et ')
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) resolve(null) }}>
+      <DialogContent className="max-h-[94vh] max-w-[min(1180px,96vw)] overflow-y-auto">
+        <DialogHeader><DialogTitle>Importer des rapports de laboratoire (PDF)</DialogTitle><DialogDescription>PV d’essais (valeurs recalculées par l’application et comparées au PV) et analyses chimiques d’agressivité (classe XA selon la NF EN 206). Tout est importé d’un bloc (un seul Ctrl+Z pour annuler).</DialogDescription></DialogHeader>
+        {lab && sum && <Section title="PV de laboratoire" sub="identification, mécanique"><LabSection M={lab} F={F} set={set} plan={plan} sum={sum} /></Section>}
+        {cm && <Section title="Analyses chimiques" sub="agressivité des sols et des eaux vis-à-vis du béton"><ChemSection m={cm} sondages={project.sondages} onRows={(rows) => setCm({ ...cm, rows })} /></Section>}
+        <DialogFooter><Button variant="outline" onClick={() => resolve(null)}>Annuler</Button><Button disabled={!label} onClick={() => resolve({ lab: lab && nL ? F : null, chem: cm && nC ? cm.rows : null })}>{label ? `Importer ${label}` : 'Rien à importer'}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 const TAG: Record<string, string> = { new: 'Nouveau', rep: 'Remplacé', ign: 'Ignoré' }
@@ -31,13 +89,7 @@ const GroupHead = ({ cols, children }: { cols: number; children: React.ReactNode
 const Th = ({ children }: { children: React.ReactNode }) => <th className="whitespace-nowrap px-2 py-1.5 text-left text-xs font-medium text-muted-foreground">{children}</th>
 
 /* ---------- relevés d'appareils ---------- */
-function DevDialog({ model: M, resolve }: { model: DevModel; resolve: (f: Record<string, any> | null) => void }) {
-  const project = useProject((s) => s.project)
-  const ctx = React.useMemo(() => ctxOf(project), [project])
-  const [F, setF] = React.useState(() => defaultDevForm(M))
-  const set = (k: string, v: any) => setF((f) => ({ ...f, [k]: v }))
-  const plan = React.useMemo(() => buildDevPlan(M, F, ctx), [M, F, ctx])
-  const sum = React.useMemo(() => summarizePlan(plan, ctx), [plan, ctx])
+function DevSection({ M, F, set, plan, sum, ctx, crShared }: { M: DevModel; F: Record<string, any>; set: (k: string, v: any) => void; plan: any[]; sum: ReturnType<typeof summarizePlan>; ctx: ReturnType<typeof ctxOf>; crShared?: boolean }) {
   const by = new Map(plan.map((en) => [en.id, en]))
   const sondeOf = (v: string) => ctx.sondes.find((s) => s.id === v)
   const sondeTag = (v: string) => {
@@ -71,11 +123,8 @@ function DevDialog({ model: M, resolve }: { model: DevModel; resolve: (f: Record
       </tr>
     )
   }
-  const submit = () => { if (+F.cj > 0) calJoursSet(+F.cj); resolve(F) }
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) resolve(null) }}>
-      <DialogContent className="max-w-[min(1100px,96vw)]">
-        <DialogHeader><DialogTitle>Importer des fichiers d’appareil</DialogTitle><DialogDescription>Vérifiez l’aperçu, puis validez la création des essais.</DialogDescription></DialogHeader>
+    <>
         <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
           <Chip cls={TAG_CLS.new}>{sum.nNew} nouveau(x)</Chip><Chip cls={TAG_CLS.rep}>{sum.nRep} remplacé(s)</Chip><Chip cls={TAG_CLS.ign}>{sum.nIgn} ignoré(s)</Chip>
           {sum.keep ? <Chip cls="bg-sky-500/15">bornes manuelles conservées : {sum.keep}</Chip> : null}
@@ -83,7 +132,7 @@ function DevDialog({ model: M, resolve }: { model: DevModel; resolve: (f: Record
           {sum.err ? <span className="text-xs text-destructive">{sum.err} erreur(s)</span> : null}{sum.warn ? <span className="text-xs text-amber-700 dark:text-amber-300">{sum.warn} avertissement(s)</span> : null}
         </div>
         {M.warn.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{M.warn.map((w, i) => <div key={i}>{w}</div>)}</div>}
-        <div className="max-h-[52vh] overflow-auto rounded-md border">
+        <div className="max-h-[40vh] overflow-auto rounded-md border">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-background"><tr><Th>Statut</Th><Th>Sondage</Th><Th>Prof. (m)</Th><Th>Date</Th><Th>Paliers</Th><Th>Sonde utilisée</Th><Th>Bornes</Th><Th>Contrôles</Th></tr></thead>
             <tbody>
@@ -148,35 +197,26 @@ function DevDialog({ model: M, resolve }: { model: DevModel; resolve: (f: Record
           </table>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={!!F.cr} onChange={(e) => set('cr', e.target.checked)} /> Créer les sondages inconnus</label>
+          {!crShared && <label className="flex items-center gap-2"><input type="checkbox" checked={!!F.cr} onChange={(e) => set('cr', e.target.checked)} /> Créer les sondages inconnus</label>}
           <label className="flex items-center gap-2">Alerte si le calibrage précède l’essai de plus de <input type="number" min={1} step={1} className={cn(fieldCls, 'w-16')} value={F.cj} onChange={(e) => set('cj', e.target.value)} /> jours</label>
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => resolve(null)}>Annuler</Button><Button disabled={!sum.canImport} onClick={submit}>{sum.label}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </>
   )
 }
 
 /* ---------- PV de laboratoire ---------- */
 const OUT: Record<string, (o: any) => string> = { granulo: (o) => `< 80 µm ${fx(o.p80, 1)} % · D50 ${fx(o.d50, 3)} mm`, atterberg: (o) => `wL ${fx(o.wL, 1)} · wP ${fx(o.wP, 1)} · IP ${fx(o.IP, 1)}`, w: (o) => `w ${fx(o.w, 1)} %`, boite: (o) => `c' ${fx(o.c, 1)} kPa · φ' ${fx(o.phi, 1)}°` }
-function LabDialog({ model: M, resolve }: { model: LabModel; resolve: (f: Record<string, any> | null) => void }) {
-  const project = useProject((s) => s.project)
-  const [F, setF] = React.useState(() => defaultLabForm(M))
-  const set = (k: string, v: any) => setF((f) => ({ ...f, [k]: v }))
-  const plan = React.useMemo(() => buildLabPlan(M, F, project), [M, F, project])
-  const sum = summarizeLabPlan(plan)
+function LabSection({ M, F, set, plan, sum }: { M: LabModel; F: Record<string, any>; set: (k: string, v: any) => void; plan: any[]; sum: ReturnType<typeof summarizeLabPlan> }) {
   const by = new Map(plan.map((en) => [en.id, en]))
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) resolve(null) }}>
-      <DialogContent className="max-w-[min(1180px,96vw)]">
-        <DialogHeader><DialogTitle>Importer des PV de laboratoire (PDF)</DialogTitle><DialogDescription>Les valeurs lues sont recalculées par l’application et comparées à celles du PV.</DialogDescription></DialogHeader>
+    <>
         <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
           <Chip cls={TAG_CLS.new}>{sum.nNew} nouveau(x)</Chip><Chip cls={TAG_CLS.rep}>{sum.nRep} remplacé(s)</Chip><Chip cls={TAG_CLS.ign}>{sum.nIgn} ignoré(s)</Chip>
           {sum.err ? <span className="text-xs text-destructive">{sum.err} erreur(s)</span> : null}{sum.warn ? <span className="text-xs text-amber-700 dark:text-amber-300">{sum.warn} avertissement(s)</span> : null}
         </div>
         {M.bad.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Non reconnu : {M.bad.join(', ')}</div>}
         {M.unk.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Pages non reconnues, ignorées : {M.unk.join(' · ')}</div>}
-        <div className="max-h-[52vh] overflow-auto rounded-md border">
+        <div className="max-h-[40vh] overflow-auto rounded-md border">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-background"><tr><Th>Statut</Th><Th>Essai</Th><Th>Sondage</Th><Th>Prof. (m)</Th><Th>Lu dans le PV</Th><Th>Recalcul de l’application</Th><Th>Contrôles</Th></tr></thead>
             <tbody>
@@ -216,8 +256,6 @@ function LabDialog({ model: M, resolve }: { model: LabModel; resolve: (f: Record
           </table>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!F.cr} onChange={(e) => set('cr', e.target.checked)} /> Créer les sondages inconnus</label>
-        <DialogFooter><Button variant="outline" onClick={() => resolve(null)}>Annuler</Button><Button disabled={!sum.n} onClick={() => resolve(F)}>{sum.label}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </>
   )
 }

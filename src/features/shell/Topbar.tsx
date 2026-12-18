@@ -7,11 +7,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tip } from '@/components/ui/tooltip'
 import { groupsOf } from '@/core/calc'
 import { exportSynthCsv, exportXlsx } from '@/lib/io'
-import { importRawFiles, loadDemo, newProject, openProjectFile, saveProject } from '@/lib/actions'
+import { loadDemo, newProject, openProjectFile, saveProject } from '@/lib/actions'
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { HistoryDialog } from './HistoryDialog'
+import { IMPORT_FORMATS, IMPORT_LABEL, useImportAll } from './ImportAllButton'
 import { PAGE_GROUP, PAGE_TITLE } from './nav'
 import { toast } from 'sonner'
 
@@ -29,7 +30,7 @@ export function Topbar() {
   const redo = useProject((s) => s.redo)
   const [hist, setHist] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
-  const rawRef = React.useRef<HTMLInputElement>(null)
+  const imp = useImportAll()
   React.useEffect(() => {
     const t = setInterval(() => { const q = useProject.getState(); if (q.rev > q.exportedRev + 20) toast.warning('Modifications non exportées', { description: 'Pensez à enregistrer le projet (.json) : le navigateur ne garde qu’une copie locale.', id: 'export-reminder', action: { label: 'Exporter', onClick: () => void saveProject() } }) }, 15 * 60 * 1000)
     return () => clearInterval(t)
@@ -83,8 +84,8 @@ export function Topbar() {
             <DropdownMenuItem onClick={loadDemo}><FlaskConical /> Charger la démonstration</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setHist(true)}><History /> Historique des versions…</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Importer des relevés</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => rawRef.current?.click()}><FileUp /> Relevés d’appareil, PV PDF… <span className="ml-auto text-xs text-muted-foreground">.pdf .lim .csv .zip</span></DropdownMenuItem>
+            <DropdownMenuLabel>Importer</DropdownMenuLabel>
+            <DropdownMenuItem onClick={imp.open}><FileUp /> {IMPORT_LABEL}… <span className="ml-auto pl-3 text-xs text-muted-foreground">{IMPORT_FORMATS}</span></DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Exporter</DropdownMenuLabel>
             <DropdownMenuItem onClick={saveProject}><Download /> Projet complet (.json) <span className="ml-auto text-xs text-muted-foreground">Ctrl S</span></DropdownMenuItem>
@@ -93,7 +94,7 @@ export function Topbar() {
           </DropdownMenuContent>
         </DropdownMenu>
         <HistoryDialog open={hist} onOpenChange={setHist} />
-        <input ref={rawRef} type="file" multiple accept=".pdf,.txt,.lim,.bor,.csv,.tsv,.zip,.lsv,text/plain,application/pdf,application/zip" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); if (f.length) importRawFiles(f); e.target.value = '' }} />
+        {imp.input}
         <input ref={fileRef} id="open-project-input" type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) openProjectFile(f); e.target.value = '' }} />
 
         <Tip label="Raccourcis et gestes (?)"><Button variant="ghost" size="icon" aria-label="Raccourcis et aide" onClick={() => useUI.getState().setHelp(true)}><CircleHelp /></Button></Tip>
