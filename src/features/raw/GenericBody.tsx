@@ -57,7 +57,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
       {/* Onglet principal : indicateurs et courbes, sur toute la largeur */}
       <TabsContent value="resultats" className="mt-0 space-y-3">
         <div className="flex flex-wrap items-stretch divide-x rounded-xl border bg-card">
-          {kpis.map((k) => <div key={k.l} className={cn('min-w-[7rem] flex-1 px-3 py-2', k.na && 'opacity-60')}><div className="truncate text-[11px] text-muted-foreground" title={k.adj ? 'Valeur retenue à la place du calcul' : undefined}>{k.l}{k.adj ? <span className="ml-1 text-primary">· retenue</span> : null}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}
+          {kpis.map((k) => <div key={k.l} className={cn('min-w-[7rem] flex-1 px-3 py-2', k.na && 'opacity-60')}><div className="truncate text-[11px] text-muted-foreground">{k.l}{k.adj ? <span className="ml-1 text-primary" title="Valeur retenue à la place du calcul">· retenue</span> : null}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {R.flags.length > 0

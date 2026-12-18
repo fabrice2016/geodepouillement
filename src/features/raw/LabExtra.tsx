@@ -47,6 +47,9 @@ export function CbrViz({ e, R }: { e: Essai; R: RawResult }) {
   const ipi = type === 'IPI', soak = type === 'CBRs'
   const D = (R.det ?? {}) as { i25?: number; i50?: number; f25?: number; f50?: number }
   const v = (ipi ? R.out?.IPI : R.out?.CBR) ?? null
+  // indice du PV retenu à la place du calcul : I(2,5) et I(5) du PV aussi, le calcul sur la courbe en rappel
+  const pvL = (e as any).pvLu as { i25?: number; i50?: number } | undefined, pvI = !!R.adj && ok(e.ovr?.[ipi ? 'IPI' : 'CBR']) && ok(pvL?.i25) && ok(pvL?.i50)
+  const i25 = pvI ? pvL!.i25 : D.i25, i50 = pvI ? pvL!.i50 : D.i50
   const W = 760, H = 300
   // schéma : moule, sol, disques de surcharge, poinçon, comparateur ; eau si immersion
   const mx = 40, my = 70, mw = 170, mh = 170
@@ -72,9 +75,9 @@ export function CbrViz({ e, R }: { e: Essai; R: RawResult }) {
       {/* résultats */}
       <g transform="translate(300 60)">
         <text fontWeight={700} fontSize={13}>{ipi ? 'IPI' : 'CBR'} = {fx(v)} %</text>
-        <text y={22} style={{ fill: MUT }}>I(2,5 mm) = {fx(D.i25)} % · I(5 mm) = {fx(D.i50)} %</text>
+        <text y={22} style={{ fill: MUT }}>I(2,5 mm) = {fx(i25)} % · I(5 mm) = {fx(i50)} %{pvI ? ` (PV ; calcul sur la courbe : ${fx(D.i25)} · ${fx(D.i50)} %)` : ''}</text>
         <text y={40} style={{ fill: MUT }}>F(2,5) = {fx(D.f25, 2)} kN · F(5) = {fx(D.f50, 2)} kN</text>
-        <text y={58} style={{ fill: MUT }}>{ok(D.i25) && ok(D.i50) ? (D.i50! > D.i25! ? 'valeur retenue à 5 mm (I5 > I2,5)' : 'valeur retenue à 2,5 mm') : ''}</text>
+        <text y={58} style={{ fill: MUT }}>{ok(i25) && ok(i50) ? (i50! > i25! ? 'valeur retenue à 5 mm (I5 > I2,5)' : 'valeur retenue à 2,5 mm') + (pvI ? ', lue sur le PV' : '') : ''}</text>
         {soak && ok(e.par?.gonf) && <text y={76} style={{ fill: MUT }}>gonflement linéaire = {fx(e.par.gonf)} %</text>}
       </g>
       <ClassBar x={300} y={230} w={430} v={v} max={60} cls={cls} unit="%" label={ipi ? 'Traficabilité / portance immédiate (indicatif)' : 'Portance du sol (indicatif)'} />
