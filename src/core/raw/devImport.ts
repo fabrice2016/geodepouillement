@@ -5,6 +5,7 @@
 import { ok, uid } from '../geocore'
 import type { Project, Sondage } from '../types'
 import { CAT, engine, newSonde, withWorkingDep, type Essai } from './api'
+import { outilOf, type GteBilan } from './gte'
 import { fx, lonLatToCrs, parseReleves, type DeviceItem, type ForageFile, type LimFile, type PressioFile } from './devices'
 
 /* ---------- utilitaires de dates et de comparaison ---------- */
@@ -229,6 +230,12 @@ export function buildDevPlan(M: DevModel, F: DevForm, ctx: ImportCtx): any[] {
       if (!nm) { en.status = 'ign'; en.note = 'sondage sans nom' }
       else if (!sd && !cr) { en.status = 'ign'; en.note = 'sondage inconnu (création décochée)' }
       else { const e: any = findEssai(ctx, sd, 'forage', 0); if (ro === 'ess') { if (e) { en.status = 'rep'; en.same = JSON.stringify(e.brut) === JSON.stringify(g.q.rows); en.note = en.same ? 'mesures identiques' : 'mesures mises à jour' } } else if (e && e.etal && e.etal[ro]) { en.status = 'rep'; en.note = 'étalonnage remplacé' } }
+      if (ro === 'ess') { // export Jean Lutz : ce qui sera repris en plus des mesures
+        if (g.q.bilan?.length) en.cks.push({ l: 'info', t: `Bilan pressiométrique : ${g.q.bilan.length} essai(s) de ${fx(g.q.bilan[0].z, 2)} à ${fx(g.q.bilan[g.q.bilan.length - 1].z, 2)} m, repris dans Essais bruts comme essais retenus (valeurs conservées).` })
+        if (g.q.tiges?.length) en.cks.push({ l: 'info', t: `${g.q.tiges.length} ajout(s) de tiges (${g.q.tiges.map((z: number) => fx(z, 2)).join(' · ')} m) : pas de vide ni de décompression signalé à ±5 cm.` })
+        if (g.q.outil) en.cks.push({ l: 'info', t: `Outil : ${g.q.outil}.` })
+        if (!g.q.rows.length) en.cks.push({ l: 'info', t: 'Pas de paramètres de forage dans le fichier.' })
+      }
       en.label = ro === 'ess' ? 'Forage · paramètres' : ro === 'd' ? 'Étalonnage de début de forage' : 'Étalonnage de fin de forage'
       out.push(en)
     }
@@ -256,7 +263,7 @@ export function summarizePlan(plan: any[], ctx: ImportCtx) {
 
 /* ---------- application du plan ---------- */
 export interface DevRep { new: number; rep: number; ign: number; keep: number; reset: number; sondes: number; forage: number; cal: number; etal: number; meta: number; pos: number; loc: number; alt: number; sd: string[] }
-export interface DevResult { rep: DevRep; first: Essai | null; calSondeId: string | null; sondages: Sondage[]; essais: Essai[]; sondes: any[]; message: string }
+export interface DevResult { rep: DevRep; bilans: { sondage: string; rows: GteBilan[]; fname: string }[]; first: Essai | null; calSondeId: string | null; sondages: Sondage[]; essais: Essai[]; sondes: any[]; message: string }
 
 /** Rejoue le plan sur des copies de travail du projet (le projet n'est pas modifié) ; l'appelant enregistre le résultat d'un bloc */
 export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResult {
@@ -264,6 +271,7 @@ export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResu
   const ctx: ImportCtx = { crs: base.crs, sondages: project.sondages.map((s) => ({ ...s, meta: s.meta ? { ...s.meta } : s.meta })), essais: JSON.parse(JSON.stringify(base.essais)), sondes: JSON.parse(JSON.stringify(base.sondes)) }
   const plan = buildDevPlan(M, F, base)
   const { G, lims, calS, gl, bs, xt } = M
+  const bilans: DevResult['bilans'] = []
   const made = new Map<string, any>(), rep: DevRep = { new: 0, rep: 0, ign: 0, keep: 0, reset: 0, sondes: 0, forage: 0, cal: 0, etal: 0, meta: 0, pos: 0, loc: 0, alt: 0, sd: [] }
   const touch = (e: any) => { e.maj = new Date().toISOString() }
   let first: Essai | null = null
@@ -346,7 +354,11 @@ export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResu
       if (!sd) { rep.ign++; return }
       const q: ForageFile = G.find((g) => g.t === 'f' && 'f' + g.k + '.0' === en.id)!.q
       if (en.ro === 'ess') {
+        if (q.bilan?.length) bilans.push({ sondage: sd.name, rows: q.bilan, fname: q.fname })
+        if (q.outil && !sd.outil) { const o = outilOf(q.outil); if (o.k) sd.outil = { k: o.k, d: o.d }; else { sd.meta = sd.meta || {}; if (!sd.meta.outil) sd.meta.outil = q.outil; if (o.d && !sd.meta.diam) sd.meta.diam = o.d } }
+        if (!q.rows.length) { forageInfo(sd, q, true); return } // export sans enregistrement : en-tête et bilan seulement
         const { e, isNew } = getE(sd, 'forage', 0)
+        if (q.tiges) e.tiges = q.tiges.slice()
         if (isNew || !en.same) { e.brut = q.rows.slice() as any; e.com = `Import ${q.fname}${q.date ? ' · ' + q.date : ''}` }
         touch(e); rep[isNew ? 'new' : 'rep']++; rep.forage++
         forageInfo(sd, q, true)
@@ -365,6 +377,6 @@ export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResu
     const calSondeId: string | null = rep.cal && !first ? (made.get(F.so_l0) || {}).id || null : null
     const nE = rep.new + rep.rep
     const message = `${nE} essai(s) importé(s) (${rep.new} nouveau(x), ${rep.rep} remplacé(s)${rep.keep ? ', bornes manuelles conservées sur ' + rep.keep : ''}${rep.reset ? ', remises en automatique sur ' + rep.reset : ''})${rep.ign ? ', ' + rep.ign + ' ignoré(s)' : ''}${rep.cal ? ', ' + rep.cal + ' calibrage(s) ' + (lims[0] ? xt(lims[0].fname) : '.lim') : ''}${rep.etal ? ', ' + rep.etal + ' étalonnage(s) de forage' : ''}${rep.meta ? ', machine et dates reprises pour ' + rep.meta + ' sondage(s)' : ''}${rep.pos ? ', position GPS reprise pour ' + rep.pos + ' sondage(s)' : ''}${rep.loc ? ', position GPS non reprise (repère du projet local : choisir Lambert-93 dans Sondages)' : ''}${rep.alt ? ', altitude reprise pour ' + rep.alt + ' sondage(s)' : ''}${rep.sondes ? ', ' + rep.sondes + ' sonde(s) créée(s)' : ''}${rep.sd.length ? ', sondage(s) créé(s) : ' + rep.sd.join(', ') : ''}.`
-    return { rep, first, calSondeId, sondages: ctx.sondages, essais: ctx.essais, sondes: ctx.sondes, message }
+    return { rep, bilans, first, calSondeId, sondages: ctx.sondages, essais: ctx.essais, sondes: ctx.sondes, message }
   })
 }

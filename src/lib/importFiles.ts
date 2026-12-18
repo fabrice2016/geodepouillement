@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { expandArchives, readDeviceBytes, type DeviceItem, type RawFile } from '@/core/raw/devices'
 import { applyDevPlan, ctxOf, prepareDeviceImport, calJoursSet, type DevForm, type DevModel } from '@/core/raw/devImport'
 import { applyLabPlan, parseLabPV, prepareLabImport, type LabForm, type LabModel, type PvDoc } from '@/core/raw/labPv'
-import { syncMeasures, ensureDep } from '@/store/raw'
+import { syncMeasures, ensureDep, rawActions } from '@/store/raw'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import type { Essai } from '@/core/raw/api'
@@ -29,6 +29,7 @@ function commit(sondages: Sondage[], essais: Essai[], sondes: any[], merge: stri
       const cur = byId.get(s.id)
       if (!cur) { d.sondages.push(s as any); continue }
       for (const k of ['lat', 'lon', 'x', 'y', 'zt'] as const) if (s[k] !== undefined && cur[k] !== s[k]) (cur as any)[k] = s[k]
+      if (s.outil && JSON.stringify(s.outil) !== JSON.stringify(cur.outil)) cur.outil = { ...s.outil }
       if (s.meta && JSON.stringify(s.meta) !== JSON.stringify(cur.meta)) cur.meta = { ...s.meta }
     }
     const dep = ensureDep(d)
@@ -53,8 +54,11 @@ async function importDevices(items: DeviceItem[], bad: string[]) {
   if (+F.cj > 0) calJoursSet(+F.cj)
   const res = applyDevPlan(useProject.getState().project, prep.model, F)
   commit(res.sondages, res.essais, res.sondes, 'import-appareils')
+  // bilan pressiométrique d'un export Jean Lutz : essais retenus dans Essais bruts (valeurs conservées)
+  let nb = 0
+  for (const b of res.bilans) { const r = rawActions.importBilan(b.rows.map((row) => ({ sondage: b.sondage, row: { ...row } })), { replace: false, create: true }, b.fname); nb += r.created + r.updated }
   showFirst(res.first, res.calSondeId)
-  toast.success(res.message)
+  toast.success(res.message + (nb ? ` · bilan pressiométrique : ${nb} essai(s) retenu(s)` : ''))
 }
 
 async function importLab(files: RawFile[]) {

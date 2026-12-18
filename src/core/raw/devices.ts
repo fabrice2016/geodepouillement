@@ -6,6 +6,7 @@
  * Aucune dépendance au DOM : tout fonctionne sur des octets (testable sous Node).
  */
 import { ok } from '../geocore'
+import { decodeAuto, isGte, parseGte, type GteBilan } from './gte'
 
 export const num = (s: unknown): number | null => {
   if (s == null) return null
@@ -139,7 +140,9 @@ export function parsePressioTxt(text: string, fname: string): PressioFile {
 /* ---------- enregistreur de paramètres de forage ---------- */
 export interface ForageRow { z: number; VIA: number | null; PI: number | null; PO: number | null; CR: number | null; PR?: number | null }
 export interface ForageInfo { machine: string; debut: string; fin: string; contrat: string; chantier: string; longueur: number | null }
-export interface ForageFile { kind: 'forage'; fname: string; proj: string; sd: string; date: string; ts: number; rows: ForageRow[]; info?: ForageInfo; lat?: number | null; lon?: number | null; alt?: number | null; cal?: string; main?: boolean; csv?: boolean; parts?: string[] }
+export interface ForageFile { kind: 'forage'; fname: string; proj: string; sd: string; date: string; ts: number; rows: ForageRow[]; info?: ForageInfo;
+  /** export Jean Lutz ComplexExport_GTE : texte de l'outil, ajouts de tiges (m), bilan pressiométrique (MPa) */
+  outil?: string; tiges?: number[]; bilan?: GteBilan[]; lat?: number | null; lon?: number | null; alt?: number | null; cal?: string; main?: boolean; csv?: boolean; parts?: string[] }
 export function parseForageTxt(text: string, fname: string): ForageFile {
   const L = text.split(/\r?\n/), res: ForageFile = { kind: 'forage', fname, proj: (L[0] || '').trim(), sd: (L[1] || '').trim(), date: '', ts: 0, rows: [] }
   /* étalonnage à vide : le nom du sondage est suivi de « TC AT » (début) ou « TC ST » (fin), avec ou sans espace ; le sondage est le nom qui précède */
@@ -216,6 +219,19 @@ const xmlTag = (xml: string, tag: string) => { const m = new RegExp('<' + tag + 
 const xmlHas = (xml: string, tag: string) => new RegExp('<' + tag + '[\\s>/]').test(xml)
 
 /** Lit un fichier d'appareil : renvoie null si le format n'est pas reconnu */
+/** Export Jean Lutz « ComplexExport_GTE » : paramètres de forage (colonnes lues par leur nom), en-tête, outil, ajouts de tiges et bilan pressiométrique */
+export function parseForageGte(text: string, fname: string): ForageFile {
+  const g = parseGte(text)
+  const fr = (iso: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(iso); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}` : '' }
+  const date = fr(g.debut), d = /^(\d\d)\/(\d\d)\/(\d{4})(?: (\d\d):(\d\d))?/.exec(date)
+  return {
+    kind: 'forage', fname, proj: g.contrat, sd: g.sondage || fname.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '').replace(/^A(?=[A-Za-z]{2}\d)/, ''), date, ts: d ? +(d[3] + d[2] + d[1] + (d[4] ?? '00') + (d[5] ?? '00')) : 0,
+    rows: g.rows.map((r) => ({ z: r.z, VIA: r.VIA, PO: r.PO, PI: r.PI, CR: r.CR, PR: r.PR })), main: true,
+    info: { machine: g.machine, debut: g.debut, fin: g.fin, contrat: g.contrat, chantier: g.chantier, longueur: g.zfin },
+    outil: g.outil, tiges: g.tiges, bilan: g.bilan,
+  }
+}
+
 export async function readDeviceBytes(u8: Uint8Array, fname: string): Promise<DeviceItem | null> {
   if (u8[0] === 0x50 && u8[1] === 0x4b) { // .lim / .bor : zip (description.xml + data.nc)
     const z = await unzipLim(u8)
@@ -231,7 +247,8 @@ export async function readDeviceBytes(u8: Uint8Array, fname: string): Promise<De
       fiche: { lc: nz('central_cell_length'), dc: nz('central_cell_diameter'), dci: nz('central_cell_diameter_inside_slotted_tube'), di: nz('calibration_cylinder_diameter'), pmBar: nz('membrane_pressure_loss') }, rows,
     }
   }
-  const text = new TextDecoder('utf-8').decode(u8)
+  const text = decodeAuto(u8)
+  if (isGte(text)) return parseForageGte(text, fname)
   if (/^S\t/m.test(text) && /^E\t/m.test(text) && /^P\t/m.test(text)) return parsePressioTxt(text, fname)
   if (/Profondeur\s+Vitesse/i.test(text)) return parseForageTxt(text, fname)
   if (/Profondeur \(m\);\s*Vitesse/i.test(text.slice(0, 600))) return parseForageCsv(text, fname)

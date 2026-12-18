@@ -153,7 +153,7 @@ export const actions = {
     })
   },
   /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
-  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string; nappeDate?: string; sec?: boolean; autres?: { z: number; date?: string }[] }[], opt: { create: boolean; key: (s: string) => string }) {
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string; nappeDate?: string; sec?: boolean; autres?: { z: number; date?: string }[]; meta?: Record<string, string> }[], opt: { create: boolean; key: (s: string) => string }) {
     /** `figs` : figuré d'origine de chaque lithologie touchée (id → nom du motif), pour les coupes imprimables ; `outils` : sondages dont l'outil est repris */
     const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, nappes: 0, eaux: 0, figs: {} as Record<string, string> }
     // couleur d'origine d'une nouvelle lithologie, sauf trop sombre (noir / brun foncé : c'est la couleur du trait du motif, illisible en fond)
@@ -175,6 +175,8 @@ export const actions = {
         if (rs[0].y != null) s.y = rs[0].y
         if (rs[0].zt != null) s.zt = rs[0].zt
         s.strata = rs.sort((a, b) => a.top - b.top).map((r) => { const layerId = layerOf(r.litho, r.rgb); if (r.fig) res.figs[layerId] = r.fig; return { id: uid('T'), layerId, top: r.top, base: r.base, ...(r.strat?.trim() ? { strat: r.strat.trim() } : {}) } })
+        const mt = rs.find((r) => r.meta)?.meta // en-tête des coupes imprimables : champs vides seulement
+        if (mt) for (const [k, v] of Object.entries(mt)) if (v && !s.meta?.[k]) s.meta = { ...(s.meta ?? {}), [k]: v }
         const o = rs.find((r) => r.outil)?.outil
         if (o) { if (o.k) s.outil = { k: o.k, d: o.d }; else if (o.txt) s.meta = { ...(s.meta ?? {}), outil: o.txt, ...(o.d ? { diam: o.d } : {}) }; res.outils++ }
         const rn = rs.find((r) => r.nappe != null), n = rn?.nappe

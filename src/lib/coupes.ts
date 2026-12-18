@@ -1,4 +1,6 @@
 import { csvRows, num } from './niveau'
+import { outilOf, parseGte } from '@/core/raw/gte'
+export { outilOf }
 
 /** Une strate lue dans un fichier : sondage, toit, mur (m/TN) et nom de la lithologie */
 export interface CoupeRow { sondage: string; top: number; base: number; litho: string; nappe?: number | null; x?: number; y?: number; zt?: number; doute?: boolean
@@ -15,16 +17,10 @@ export interface CoupeRow { sondage: string; top: number; base: number; litho: s
   /** tous les niveaux d'eau du fichier (m/TN), pour l'aperçu : le niveau retenu est dans `nappe` */
   eaux?: { z: number; date?: string; txt: string }[]
   /** autres niveaux d'eau relevés (hors niveau retenu), pour l'équipement du forage */
-  autres?: { z: number; date?: string }[] }
+  autres?: { z: number; date?: string }[]
+  /** renseignements de l'en-tête des coupes imprimables (machine, debut, fin, chantier, contrat), repris s'ils sont vides */
+  meta?: Record<string, string> }
 
-/** Outil de forage reconnu dans un libellé libre (« Tarière ∅ 63 mm ») : clé d'OUTILS ou '' ; diamètre en mm (nombre seul) */
-export function outilOf(txt: string): { k: string; d: string } {
-  const t = txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  const k = /tari/.test(t) ? 'tariere' : /tricone/.test(t) ? 'tricone' : /carot/.test(t) ? 'carottier' : /fond de trou|\bmft\b|marteau/.test(t) ? 'mft'
-    : /trepan|lame|pdc/.test(t) ? 'lames' : /battage|pointe/.test(t) ? 'battage' : /pelle|tranch/.test(t) ? 'pelle' : /manuel|pioche|beche/.test(t) ? 'manuel' : ''
-  const d = /(\d+(?:[.,]\d+)?)\s*mm\b/.exec(t)?.[1] ?? /[∅øØ]\s*(\d+(?:[.,]\d+)?)/.exec(txt)?.[1] ?? ''
-  return { k, d: d.replace('.', ',') }
-}
 
 /** Reconnaît les colonnes (en-tête libre) : sondage, de/début/toit, à/fin/mur, lithologie/description ; sinon 1er texte, 2 nombres, 2ᵉ texte */
 export function parseCoupes(rows: unknown[][]): CoupeRow[] {
@@ -142,29 +138,16 @@ export function decodeText(buf: ArrayBuffer): string {
 }
 
 /**
- * Export texte « ComplexExport_GTE » de Jean Lutz (un forage par fichier) : [ENTETE] (Sondage, X, Y, Cote_NGF) puis [LITHOLOGIE]
- * avec des triplets Prof1 / Prof2 / Texte="…". Les autres sections (outil, mesures) sont ignorées.
+ * Export texte « ComplexExport_GTE » de Jean Lutz (un forage par fichier) : sondage, X, Y, cote NGF, strates, outil de forage et en-tête
+ * (machine, dates, chantier, contrat). Les paramètres de forage et le bilan pressiométrique se reprennent par l'import d'Essais bruts.
  */
 export function parseCoupeGte(text: string): CoupeRow[] {
-  const nm = (t: string | undefined) => { const n = Number((t ?? '').replace(/[^\d,.\-]/g, '').replace(',', '.')); return t && t.trim() && Number.isFinite(n) ? n : null }
-  const sec = (name: string) => { const m = new RegExp('^\\[' + name + '\\][^\\n]*\\n([\\s\\S]*?)(?=^\\[[A-Z_]+\\]|$(?![\\s\\S]))', 'm').exec(text); return m ? m[1] : '' }
-  const head = sec('ENTETE'), val = (k: string) => new RegExp('^' + k + '=(.*)$', 'm').exec(head)?.[1].trim()
-  const sondage = val('Sondage')
-  if (!sondage) return []
-  const x = nm(val('X')), y = nm(val('Y')), z = nm(val('Cote_NGF'))
-  const out: CoupeRow[] = []
-  let top: number | null = null, base: number | null = null
-  for (const line of sec('LITHOLOGIE').split(/\r?\n/)) {
-    const m = /^(Prof1|Prof2|Texte)=(.*)$/.exec(line.trim())
-    if (!m) continue
-    if (m[1] === 'Prof1') top = nm(m[2])
-    else if (m[1] === 'Prof2') base = nm(m[2])
-    else if (top !== null && base !== null && base > top) {
-      out.push({ sondage, top, base, litho: m[2].trim().replace(/^"|"$/g, '').trim() || 'Non défini', ...(x !== null ? { x } : {}), ...(y !== null ? { y } : {}), ...(z !== null ? { zt: z } : {}) })
-      top = base = null
-    }
-  }
-  return out
+  const g = parseGte(text)
+  if (!g.sondage) return []
+  const meta = Object.fromEntries(([['machine', g.machine], ['debut', g.debut], ['fin', g.fin], ['chantier', g.chantier], ['contrat', g.contrat]] as const).filter(([, v]) => v))
+  const outil = g.outil ? { ...outilOf(g.outil), txt: g.outil } : undefined
+  return g.strata.map((t) => ({ sondage: g.sondage, ...t, ...(g.x !== null ? { x: g.x } : {}), ...(g.y !== null ? { y: g.y } : {}), ...(g.zt !== null ? { zt: g.zt } : {}),
+    ...(outil ? { outil } : {}), ...(Object.keys(meta).length ? { meta } : {}) }))
 }
 
 /**
@@ -218,7 +201,7 @@ export async function readCoupes(file: File): Promise<CoupeRow[]> {
   }
   const text = decodeText(await file.arrayBuffer())
   if (/\.xml$/i.test(file.name) || /^\s*<\?xml/.test(text)) return parseCoupeXml(text, file.name)
-  if (/^\[LITHOLOGIE\]/m.test(text)) return parseCoupeGte(text)
+  if (/^\[LITHOLOGIE\]/m.test(text) || /^\uFEFF?\s*ComplexExport_GTE/.test(text)) return parseCoupeGte(text)
   return parseCoupes(csvRows(text))
 }
 

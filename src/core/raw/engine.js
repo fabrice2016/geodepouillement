@@ -1129,6 +1129,8 @@ function mwdAnnot(e, rows){
       const At = Math.PI * Math.pow(P.Dt / 1000, 2) / 4, F = r.POn * P.Sv * 10;
       r.Fo = F / 1000; r.Es = (F / At + 2 * Math.PI * (P.Nrot / 60) * (r.CRn * P.km) / (At * (r.VIA / 3600))) / 1e6; } });
   const pmax = Math.max(0, ...rows.map(r => r.POn).filter(ok)), cmax = Math.max(0, ...rows.map(r => r.CRn).filter(ok)), vides = [];
+  /* ajouts de tiges (export Jean Lutz) : arrêt puis reprise de l'avance, pics parasites à ±5 cm, ni vide ni décompression n'y sont signalés */
+  const tiges = (Array.isArray(e.tiges) ? e.tiges : []).filter(ok), nearTige = z => tiges.some(t => Math.abs(z - t) <= 0.05);
   const med = a => { const v = a.filter(ok).slice().sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
   const mV = med(rows.map(r => r.VIA)), mO = med(rows.map(r => r.POn)), mC = med(rows.map(r => r.CRn)), mP = med(rows.map(r => r.PI)), mR = med(rows.map(r => r.PR));
   const rmax = Math.max(-Infinity, ...rows.map(r => r.PR).filter(ok)), hasPR = ok(mR) && rmax - mR > 0, hasPI = ok(mP) && mP > 0;
@@ -1141,8 +1143,8 @@ function mwdAnnot(e, rows){
     r.prH = hasPR && ok(r.PR) ? r.PR >= mR + 0.5 * (rmax - mR) : null;
     const libre = ok(r.Ir) && ok(C.VIAmax) && r.VIA >= MWD_VIDE.via * C.VIAmax;
     const bride = !libre && r.prH === true && ok(r.POn) && ok(r.CRn) && ok(mV) && mV > 0 && ok(r.VIA) && r.VIA >= 1.5 * mV;   // retenue active : VIA bridée, mais PO et CR s'effondrent et PR monte
-    r.vide = (libre || bride) && poC && crC; r.bride = r.vide && bride;
-    r.proche = !r.vide && ok(r.Ip) && r.Ip >= MWD_VIDE.proche; });
+    r.tige = nearTige(r.z); r.vide = (libre || bride) && poC && crC && !r.tige; r.bride = r.vide && bride;
+    r.proche = !r.vide && !r.tige && ok(r.Ip) && r.Ip >= MWD_VIDE.proche; });
   const seg = (pred, min, info) => { const out = []; let a = null, last = null; rows.forEach((r, i) => { const p = pred(r); if (p && a === null) a = r.z; if (p) last = r.z; if ((!p || i === rows.length - 1) && a !== null) { if (last - a >= min) out.push([a, last, info(a, last)]); a = null; } }); return out; };
   const inZ = (a, b) => rows.filter(r => r.z >= a && r.z <= b), pc = (L, k) => { const v = L.filter(r => r[k] !== null && r[k] !== undefined); return v.length ? v.filter(r => r[k]).length / v.length >= 0.5 : null; };
   seg(r => r.vide, 0.05, (a, b) => { const L = inZ(a, b); return { pi:pc(L, 'piC'), pr:pc(L, 'prH'), bride:L.some(r => r.bride) }; }).forEach(q => vides.push(q));
@@ -1151,11 +1153,11 @@ function mwdAnnot(e, rows){
   const decomp = [];
   if (ok(mV) && mV > 0) {
     const baisse = r => { const a = ok(r.POn) && ok(mO) && mO > 0 ? r.POn <= 0.85 * mO : null, b = ok(r.CRn) && ok(mC) && mC > 0 ? r.CRn <= 0.85 * mC : null; return a === null && b === null ? true : !!(a || b); };
-    const f = r => !r.vide && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO) && baisse(r);
+    const f = r => !r.vide && !r.tige && ok(r.VIA) && r.VIA >= 1.5 * mV && (!ok(r.POn) || !ok(mO) || mO <= 0 || r.POn >= 0.4 * mO) && baisse(r);
     seg(f, 0.15, (a, b) => { const zr = inZ(a, b).filter(r => ok(r.PI)), pm = zr.length ? mean(zr.map(r => r.PI)) : null; return { bourrage:ok(pm) && hasPI && pm > 1.1 * mP, pertes:ok(pm) && hasPI && pm <= MWD_VIDE.pi * mP }; }).forEach(q => decomp.push([q[0], q[1], q[2].bourrage, q[2].pertes]));
   }
   const nv = rows.filter(r => ok(r.VIA)).length, over = nv && ok(C.VIAmax) ? rows.filter(r => ok(r.VIA) && r.VIA > 1.05 * C.VIAmax).length / nv : 0; if (over > 0.5) rows.forEach(r => { r.Ir = null; });   // VIA mesurée au-dessus de la VIA à vide : étalonnage incohérent, Ir inutilisable
-  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, proches, decomp, hasPR, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
+  const es = rows.filter(r => ok(r.Es)).map(r => r.Es); return Object.assign(C, { over, vides, proches, decomp, tiges, hasPR, pmax, cmax, esN:es.length, esMoy:es.length ? mean(es) : null });
 }
 function newEssai(key, sdId, z){
   const C = CATALOGUE[key];
