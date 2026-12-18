@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
-import { ChartSpline, Copy, Download, FileDown, Trash2, X } from 'lucide-react'
+import { ChartSpline, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -24,14 +24,47 @@ const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '
 /** Type de trait par groupe quand la couleur sert aux sondages */
 const DASH = ['', '7 4', '2 3', '9 3 2 3', '4 4']
 const GRIS = '#a1a1aa'
-/** Étiquettes sans chevauchement : on garde, dans l'ordre, celles dont la boîte ne touche pas une étiquette déjà placée */
-function sansChevauchement<T extends { x: number; y: number; t: string; right?: boolean }>(items: T[], fs = 10.5): T[] {
+type Pt = [number, number]
+/** le segment a-b traverse-t-il le rectangle [x0,y0,x1,y1] ? (Liang-Barsky) */
+function segDansBoite(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: number) {
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  let t0 = 0, t1 = 1
+  for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]] as Pt[]) {
+    if (p === 0) { if (q < 0) return false; continue }
+    const r = q / p
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r }
+  }
+  return true
+}
+/**
+ * Place les étiquettes autour de leur point (droite, gauche, dessus, dessous…) en évitant
+ * les autres étiquettes, les courbes et les symboles. Une étiquette sans place libre est omise
+ * (strict) ou mise à la position la moins gênante.
+ */
+function placer<T extends { px: number; py: number; t: string }>(items: T[], courbes: Pt[][], cadre: [number, number, number, number], fs = 10.5, strict = true): (T & { x: number; y: number })[] {
   const pris: [number, number, number, number][] = []
-  return items.filter((it) => {
-    const w = it.t.length * fs * 0.58 + 4, h = fs + 2, x0 = it.right ? it.x - w : it.x, y0 = it.y - h + 2
-    if (pris.some(([a, b, c, d]) => x0 < c && x0 + w > a && y0 < d && y0 + h > b)) return false
-    pris.push([x0, y0, x0 + w, y0 + h]); return true
+  const segs: [Pt, Pt][] = courbes.flatMap((c) => c.slice(1).map((q, k) => [c[k], q] as [Pt, Pt]))
+  const pts = courbes.flat()
+  const out: (T & { x: number; y: number })[] = []
+  items.forEach((it) => {
+    const w = it.t.length * fs * 0.58 + 3, h = fs + 1, { px, py } = it
+    const cand: Pt[] = [[px + 6, py - h - 2], [px + 6, py + 2], [px - 6 - w, py - h - 2], [px - 6 - w, py + 2], [px + 7, py - h / 2], [px - 7 - w, py - h / 2], [px - w / 2, py - h - 6], [px - w / 2, py + 6], [px + 14, py - h - 6], [px - 14 - w, py - h - 6], [px + 14, py + 6], [px - 14 - w, py + 6]]
+    let best: { x: number; y: number; sc: number } | null = null
+    cand.forEach(([x0, y0], k) => {
+      const x1 = x0 + w, y1 = y0 + h
+      if (x0 < cadre[0] || x1 > cadre[2] || y0 < cadre[1] || y1 > cadre[3]) return
+      if (pris.some(([a, b, c, d]) => x0 < c && x1 > a && y0 < d && y1 > b)) return
+      let sc = k * 0.01
+      segs.forEach(([a, b]) => { if (segDansBoite(a, b, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5)) sc += 3 })
+      pts.forEach(([qx, qy]) => { if (qx > x0 - 4 && qx < x1 + 4 && qy > y0 - 4 && qy < y1 + 4) sc += 5 })
+      if (!best || sc < best.sc) best = { x: x0, y: y0, sc }
+    })
+    const b = best as { x: number; y: number; sc: number } | null
+    if (!b || (strict && b.sc >= 1)) return
+    pris.push([b.x, b.y, b.x + w, b.y + h])
+    out.push({ ...it, x: b.x + 1.5, y: b.y + fs * 0.82 + 0.5 })
   })
+  return out
 }
 
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
@@ -45,6 +78,8 @@ export function ProfilsPage() {
   const [foc, setFoc] = React.useState<string | null>(null) // sondage survolé
   const [pin, setPin] = React.useState<string | null>(null) // sondage épinglé (clic)
   const [env, setEnv] = React.useState(false) // enveloppe min-max et moyenne par couche
+  const [liste, setListe0] = React.useState(() => localStorage.getItem('gd.profils.liste') !== '0') // panneau des sondages affiché
+  const setListe = (v: boolean) => { setListe0(v); try { localStorage.setItem('gd.profils.liste', v ? '1' : '0') } catch { /* stockage indisponible */ } }
   const [vue, setVue] = React.useState<'sup' | 'sd' | 'grp'>('sup') // superposé, ou côte à côte par sondage / par groupe
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [adjust, setAdjust] = React.useState(false)
@@ -132,7 +167,7 @@ export function ProfilsPage() {
         {panels.map((P, n) => {
           const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
           const Xp = (v: number) => x0 + ((X(v) - L) / (W - L - R)) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
-          const labs = lab === 'none' ? [] : sansChevauchement(P.xs.flatMap((x) => echant(x).map((p) => { const right = Xp(p.v) > x1 - 40; return { x: Xp(p.v) + (right ? -5 : 5), y: Yp(p.z) - 4, right, t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) } })), 9.5)
+          const labs = lab === 'none' ? [] : placer(P.xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), P.xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [x0 + 1, y0 + 1, x1 - 1, y1 - 1], 9.5, vue === 'grp')
           return (
             <g key={P.key}>
               <text x={ox + pl} y={oy + 16} fontSize={13} fontWeight={700} fill="hsl(var(--foreground))">{P.titre}</text>
@@ -145,7 +180,7 @@ export function ProfilsPage() {
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
                 {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
               </g>)}
-              {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor={q.right ? 'end' : 'start'} fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
+              {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
             </g>
           )
         })}
@@ -179,8 +214,9 @@ export function ProfilsPage() {
         <label className="flex items-center gap-2 pb-2 text-sm" title="Sinon une couleur par sondage, le groupe en type de trait"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
         {vue === 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Bande min-max et moyenne des valeurs de chaque couche, en fond"><Switch checked={env} onCheckedChange={setEnv} /> Enveloppe par couche</label>}
         <Field label="Étiquettes des points" className="w-48"><Select value={lab} onValueChange={(v) => setLab(v as typeof lab)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem><SelectItem value="val">Valeur</SelectItem><SelectItem value="sd">Nom du sondage</SelectItem><SelectItem value="both">Sondage et valeur</SelectItem><SelectItem value="z">Profondeur</SelectItem></SelectContent></Select></Field>
+        {!liste && <Button variant="outline" size="sm" className="mb-1 ml-auto" onClick={() => setListe(true)} title="Afficher la liste des sondages"><PanelRightOpen /> Sondages ({shown.length}/{series.length})</Button>}
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+      <div className={cn('grid items-start gap-4', liste && 'lg:grid-cols-[minmax(0,1fr)_240px]')}>
         <Card className="overflow-auto p-2 scroll-thin">
           {vue !== 'sup' ? multiples() : <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
@@ -210,9 +246,10 @@ export function ProfilsPage() {
                   onPointerUp={editing ? () => { const d = dragRef.current; dragRef.current = null; if (d?.on) toast.success('Essai ajusté', { description: 'Valeur ajustée à la main : rétablissez le calcul depuis la fiche de l’essai.' }) } : undefined}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}${p.adj ? ' (ajustée)' : ''}`}</title></circle>)}
               </g>
             )})}
-            {lab !== 'none' && (act || !env) && sansChevauchement(
-              (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => { const right = X(p.v) > W - R - 90; return { x: X(p.v) + (right ? -7 : 7), y: Y(p.z) - 5, right, t: texte(x, p), c: colOf(x) } })),
-            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor={q.right ? 'end' : 'start'} fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{q.t}</text>)}
+            {lab !== 'none' && (act || !env) && placer(
+              (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x) }))),
+              shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5, !act,
+            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{q.t}</text>)}
             {act && (() => { const x = shown.find((q) => q.s.id === act)!; return <text x={W - R - 6} y={T + 16} textAnchor="end" fontSize={13} fontWeight={700} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{x.s.name}{x.s.grp ? ` · ${x.s.grp}` : ''}{pin === act ? ' (épinglé)' : ''}</text> })()}
             {/* sélections */}
             {!editing && <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="transparent" style={{ cursor: 'crosshair' }}
@@ -232,13 +269,14 @@ export function ProfilsPage() {
           </svg>}
           {!editing && vue === 'sup' && <p className="px-2 pb-1 text-xs text-muted-foreground">Survolez une courbe (ou un nom de la liste) pour la mettre en avant, cliquez pour l’épingler{pin ? ' (re-cliquez à côté pour libérer)' : ''}. Tracez un rectangle pour sélectionner des points : la synthèse s’affiche sous le graphique.</p>}
         </Card>
-        <Card className="p-3">
-          <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
-            <span className="flex gap-1"><Button variant="ghost" size="xs" onClick={() => setPick(null)}>Tout cocher</Button><Button variant="ghost" size="xs" onClick={() => setPick([])}>Aucun</Button></span></div>
+        {liste && <Card className="p-3">
+          <div className="mb-2 flex items-center justify-between gap-1"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
+            <span className="flex items-center gap-0.5"><Button variant="ghost" size="xs" onClick={() => setPick(null)}>Tout</Button><Button variant="ghost" size="xs" onClick={() => setPick([])}>Aucun</Button>
+              <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setListe(false)} title="Masquer la liste (le graphique prend toute la largeur)" aria-label="Masquer la liste des sondages"><PanelRightClose /></Button></span></div>
           <div className="max-h-[540px] space-y-0.5 overflow-y-auto scroll-thin">
             {series.map((x) => <label key={x.s.id} onMouseEnter={() => setFoc(x.s.id)} onMouseLeave={() => setFoc(null)} className={cn('flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent', act === x.s.id && 'bg-accent font-medium')}><Checkbox checked={on(x.s.id)} onCheckedChange={(c) => setPick((p) => { const base = p ?? series.map((q) => q.s.id); return c ? [...new Set([...base, x.s.id])] : base.filter((id) => id !== x.s.id) })} /><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><Mark k={x.i} x={0} y={0} col={colOf(x)} /></svg>{x.s.name}{x.s.grp && <span className="truncate text-[11px] text-muted-foreground">{x.s.grp}</span>}<span className="ml-auto text-xs text-muted-foreground">{x.pts.length}</span></label>)}
           </div>
-        </Card>
+        </Card>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Superposer la synthèse d’autres paramètres</span>
