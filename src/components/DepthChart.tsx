@@ -4,6 +4,7 @@ import { ok } from '@/core/geocore'
 import { depthMax } from '@/core/calc'
 import { fmtP, pv } from '@/core/catalog'
 import type { Project } from '@/core/types'
+import { placer, type Pt } from '@/lib/etiquettes'
 
 export interface Series { id: string; param: Param; testKey: string; color: string; continuous: boolean }
 
@@ -91,20 +92,9 @@ export function DepthChart({ project, sd, rows, series, height = 420, onPickRow 
           const xt: number[] = []
           if (log) { for (let d = lo; d <= hi * 1.0001; d *= 10) xt.push(d) }
           else { const st = niceStep(hi - lo, pw >= 300 ? 5 : 4); for (let v = lo; v <= hi + st * 1e-6; v += st) xt.push(Math.round(v / st) * st) }
-          // étiquettes des valeurs (points discrets) : à droite du point, à gauche près du bord ; on alterne si deux étiquettes voisines se chevauchent
-          const labels: { x: number; y: number; anchor: 'start' | 'end'; t: string }[] = []
-          if (!s.continuous) {
-            let lastY = -99, lastSide: 'start' | 'end' = 'end'
-            for (const q of [...vals].sort((a, b) => a.z - b.z)) {
-              const cx = x(q.v), cy = y(q.z), t = fmtP(q.v, s.param), wTxt = t.length * 6 + 8
-              let side: 'start' | 'end' = 'start'
-              if (cy - lastY < 12 && side === lastSide) side = 'end'
-              if (side === 'start' && cx + wTxt > inR + 6) side = 'end'
-              if (side === 'end' && cx - wTxt < x0) side = 'start'
-              labels.push({ x: side === 'start' ? cx + 7 : cx - 7, y: cy + 3.5, anchor: side, t })
-              lastY = cy; lastSide = side
-            }
-          }
+          // étiquettes des valeurs (points discrets) : toujours collées à leur point, seul le côté change pour éviter les chevauchements
+          const pts = [...vals].sort((a, b) => a.z - b.z).map((q) => [x(q.v), y(q.z)] as Pt)
+          const labels = s.continuous ? [] : placer(vals.map((q) => ({ px: x(q.v), py: y(q.z), t: fmtP(q.v, s.param) })), [pts], [x0 + 1, padT + 1, x0 + pw - 1, padT + plotH - 1], 10)
           return (
             <g key={s.id}>
               {/* en-tête : paramètre, unité, graduations */}
@@ -123,7 +113,7 @@ export function DepthChart({ project, sd, rows, series, height = 420, onPickRow 
               {s.continuous && vals.length > 1 && <polyline fill="none" stroke={s.color} strokeWidth={1.5} strokeLinejoin="round" points={vals.map((q) => `${x(q.v)},${y(q.z)}`).join(' ')} />}
               {!s.continuous && vals.length > 1 && <polyline fill="none" stroke={s.color} strokeOpacity={0.55} strokeWidth={1.2} strokeLinejoin="round" points={[...vals].sort((a, b) => a.z - b.z).map((q) => `${x(q.v)},${y(q.z)}`).join(' ')} />}
               {!s.continuous && vals.map((q, k) => <circle key={k} cx={x(q.v)} cy={y(q.z)} r={4} fill={s.color} stroke={BG} strokeWidth={1.5} onClick={() => onPickRow?.(rows.findIndex((r) => r.z === q.z))} style={{ cursor: onPickRow ? 'pointer' : undefined }}><title>{`z = ${fmtZ(q.z)} m · ${s.param.l} = ${fmtP(q.v, s.param)} ${s.param.u}`}</title></circle>)}
-              {labels.map((lb, k) => <text key={'l' + k} x={lb.x} y={lb.y} textAnchor={lb.anchor} fontSize={10} fontWeight={600} fill={s.color} stroke={BG} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" className="tabular-nums" pointerEvents="none">{lb.t}</text>)}
+              {labels.map((lb, k) => <text key={'l' + k} x={lb.x} y={lb.y} textAnchor="start" fontSize={10} fontWeight={600} fill={s.color} stroke={BG} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" className="tabular-nums" pointerEvents="none">{lb.t}</text>)}
             </g>
           )
         })}

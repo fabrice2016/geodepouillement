@@ -21,57 +21,13 @@ import { OuvrageSelect } from '@/features/coupe/filtres'
 import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { cn, fmtNum } from '@/lib/utils'
+import { placer, type Pt } from '@/lib/etiquettes'
 
 /** 20 couleurs distinctes (une par sondage) */
 const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#65a30d', '#4f46e5', '#0d9488', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#a16207', '#15803d', '#c026d3', '#475569', '#ef4444']
 /** Type de trait par groupe quand la couleur sert aux sondages */
 const DASH = ['', '7 4', '2 3', '9 3 2 3', '4 4']
 const GRIS = '#a1a1aa'
-type Pt = [number, number]
-/** le segment a-b traverse-t-il le rectangle [x0,y0,x1,y1] ? (Liang-Barsky) */
-function segDansBoite(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: number) {
-  const dx = b[0] - a[0], dy = b[1] - a[1]
-  let t0 = 0, t1 = 1
-  for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]] as Pt[]) {
-    if (p === 0) { if (q < 0) return false; continue }
-    const r = q / p
-    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r }
-  }
-  return true
-}
-/**
- * Place les étiquettes autour de leur point en évitant les autres étiquettes (jamais de recouvrement entre elles).
- * 1er passage : places totalement libres (ni courbe ni symbole) ; 2e : on tolère de croiser une courbe
- * (le liseré blanc garde la valeur lisible) mais pas un symbole ; 3e (non strict) : la place la moins gênante.
- */
-function placer<T extends { px: number; py: number; t: string }>(items: T[], courbes: Pt[][], cadre: [number, number, number, number], fs = 10.5, strict = true): (T & { x: number; y: number })[] {
-  const pris: [number, number, number, number][] = []
-  const segs: [Pt, Pt][] = courbes.flatMap((c) => c.slice(1).map((q, k) => [c[k], q] as [Pt, Pt]))
-  const pts = courbes.flat()
-  const res = new Map<number, T & { x: number; y: number }>()
-  const essai = (it: T, seuil: number) => {
-    const w = it.t.length * fs * 0.58 + 3, h = fs + 2.5, { px, py } = it
-    const cand: Pt[] = [[px + 6, py - h - 2], [px + 6, py + 2], [px - 6 - w, py - h - 2], [px - 6 - w, py + 2], [px + 7, py - h / 2], [px - 7 - w, py - h / 2], [px - w / 2, py - h - 6], [px - w / 2, py + 6],
-      [px + 14, py - h - 6], [px - 14 - w, py - h - 6], [px + 14, py + 6], [px - 14 - w, py + 6], [px + 20, py - h / 2], [px - 20 - w, py - h / 2], [px - w / 2, py - 2 * h - 6], [px - w / 2, py + h + 6]]
-    let best: { x: number; y: number; sc: number } | null = null
-    cand.forEach(([x0, y0], k) => {
-      const x1 = x0 + w, y1 = y0 + h
-      if (x0 < cadre[0] || x1 > cadre[2] || y0 < cadre[1] || y1 > cadre[3]) return
-      if (pris.some(([a, b, c, d]) => x0 < c && x1 > a && y0 < d && y1 > b)) return
-      let sc = k * 0.01
-      segs.forEach(([a, b]) => { if (segDansBoite(a, b, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5)) sc += 1 })
-      pts.forEach(([qx, qy]) => { if (qx > x0 - 3 && qx < x1 + 3 && qy > y0 - 3 && qy < y1 + 3) sc += 50 })
-      if (!best || sc < best.sc) best = { x: x0, y: y0, sc }
-    })
-    const b = best as { x: number; y: number; sc: number } | null
-    if (!b || b.sc >= seuil) return null
-    pris.push([b.x, b.y, b.x + w, b.y + h])
-    return { ...it, x: b.x + 1.5, y: b.y + fs * 0.85 + 1 }
-  }
-  for (const seuil of strict ? [1, 50] : [1, 50, Infinity]) items.forEach((it, n) => { if (!res.has(n)) { const r = essai(it, seuil); if (r) res.set(n, r) } })
-  return [...res.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
-}
-
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
 export function ProfilsPage() {
   const { project, list: visibles } = useVisible()
@@ -210,7 +166,7 @@ export function ProfilsPage() {
           const pv = parPanneau ? P.xs.flatMap((x) => x.pts.map((p) => p.v)) : vals
           const ps = parPanneau ? echelle(pv, useLog && pv.every((v) => v > 0)) : sc, pxt = ps.xt
           const Xp = (v: number) => x0 + ps.frac(v) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
-          const labs = lab === 'none' ? [] : placer(P.xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), P.xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [x0 + 1, y0 + 1, x1 - 1, y1 - 1], 9.5, vue === 'grp')
+          const labs = lab === 'none' ? [] : placer(P.xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), P.xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [x0 + 1, y0 + 1, x1 - 1, y1 - 1], 9.5)
           return (
             <g key={P.key}>
               <text x={ox + pl} y={oy + 16} fontSize={13} fontWeight={700} fill="hsl(var(--foreground))">{P.titre}</text>
@@ -294,7 +250,7 @@ export function ProfilsPage() {
             )})}
             {lab !== 'none' && (act || !env) && placer(
               (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x) }))),
-              shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5, !act,
+              shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5,
             ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{q.t}</text>)}
             {act && (() => { const x = shown.find((q) => q.s.id === act)!; return <text x={W - R - 6} y={T + 16} textAnchor="end" fontSize={13} fontWeight={700} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{x.s.name}{x.s.grp ? ` · ${x.s.grp}` : ''}{pin === act ? ' (épinglé)' : ''}</text> })()}
             {/* sélections */}
