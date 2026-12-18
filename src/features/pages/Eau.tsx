@@ -217,6 +217,7 @@ function Editeur({ project, e, onDelete }: { project: Project; e: EssaiEau; onDe
   const { params, opts } = paramsOf(e)
   const t = EAU_TYPE[e.type]
   const SANS = '__sans__'
+  const res = e.type !== 'piezo' ? <Resultat e={e} k={r.k} UL={r.UL} methode={r.methode} warn={r.warn} /> : null
 
   const supprimer = async () => {
     if (!(await confirm('Supprimer cet essai ?', 'Les relevés et la valeur reportée dans les Mesures seront supprimés (annulable avec Ctrl+Z).', { action: 'Supprimer', danger: true }))) return
@@ -295,13 +296,12 @@ function Editeur({ project, e, onDelete }: { project: Project; e: EssaiEau; onDe
         </div>
       </section>
 
-      {e.type === 'porchet' || e.type === 'matsuo' ? <CorpsChargeVar e={e} />
-        : e.type === 'mariotte' ? <CorpsMariotte e={e} />
-        : e.type === 'lefranc' ? <CorpsLefranc e={e} />
-        : e.type === 'lugeon' ? <CorpsLugeon e={e} />
+      {e.type === 'porchet' || e.type === 'matsuo' ? <CorpsChargeVar e={e} res={res} />
+        : e.type === 'mariotte' ? <CorpsMariotte e={e} res={res} />
+        : e.type === 'lefranc' ? <CorpsLefranc e={e} res={res} />
+        : e.type === 'lugeon' ? <CorpsLugeon e={e} res={res} />
         : <CorpsPiezo e={e} sd={sd} />}
 
-      {e.type !== 'piezo' && <Resultat e={e} k={r.k} UL={r.UL} methode={r.methode} warn={r.warn} />}
     </div>
   )
 }
@@ -363,7 +363,7 @@ const lineOf = (a: number, b: number, x0: number, x1: number) => [{ x: x0, y: a 
 const snap = (v: number) => Math.round(v * 100) / 100
 
 /* Porchet à niveau variable, Matsuo */
-function CorpsChargeVar({ e }: { e: EssaiEau }) {
+function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const r = React.useMemo(() => chargeVariable(e), [e])
   const { tu, hu } = unitsOf(e)
   const prof = (e.opt.lecture || 'h') === 'prof'
@@ -382,6 +382,8 @@ function CorpsChargeVar({ e }: { e: EssaiEau }) {
       <Releves title="Relevés" rows={e.pts} cols={[`t (${tu})`, prof ? `Prof. eau / TN (${hu})` : `h (${hu})`]} onChange={(rows) => editE(e.id, (q) => { q.pts = rows })}
         hi={(i) => inW(e.pts[i]?.[0])}
         extra={{ l: 'k (m/s)', v: (i) => { const t0 = e.pts[i]?.[0]; const it = r.inter.find((q) => q.t === t0); return it?.k != null ? <span className={cn(!it.inWin && 'opacity-50')}>{fmtKe(it.k, 2)}</span> : '' } }} />
+      <div className="min-w-0 space-y-4">
+      {res}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Hauteur d’eau au-dessus du fond" sub="Glissez t₁ et t₂ pour choisir l’intervalle de calcul.">
           <XYChart series={[{ name: 'h', pts: dec(hpts), color: C1, dots: pts.length < 120 }]} xLabel={`t (${tu})`} yLabel={`h (${hu})`}
@@ -392,11 +394,12 @@ function CorpsChargeVar({ e }: { e: EssaiEau }) {
             vlines={[{ x: r.win[0], label: 't₁', color: C3 }, { x: r.win[1], label: 't₂', color: C2 }]} />
         </Card>
       </div>
+      </div>
     </div>
   )
 }
 
-function CorpsMariotte({ e }: { e: EssaiEau }) {
+function CorpsMariotte({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const r = React.useMemo(() => mariotte(e), [e])
   const pts = e.pts.filter((p) => isFinite(p[0]) && isFinite(p[1])).sort((a, b) => a[0] - b[0])
   const sel = pts.filter((p) => p[0] >= r.win[0] && p[0] <= r.win[1])
@@ -405,15 +408,18 @@ function CorpsMariotte({ e }: { e: EssaiEau }) {
   return (
     <div className="grid gap-4 2xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <Releves title="Relevés du tube gradué" rows={e.pts} cols={['t (min)', 'Graduation (cm)']} onChange={(rows) => editE(e.id, (q) => { q.pts = rows })} hi={(i) => e.pts[i]?.[0] >= r.win[0] && e.pts[i]?.[0] <= r.win[1]} />
+      <div className="min-w-0 space-y-4">
+      {res}
       <Card title="Niveau dans le tube" sub={r.v !== null ? `Δh / Δt = ${fmtKe(r.v, 3)} m/s (R² = ${fmtNum(r.r2, 3)}) — glissez t₁ et t₂ pour l’intervalle` : 'Au moins deux lectures sont nécessaires.'}>
         <XYChart series={[{ name: 'graduation', pts: pts.map((p) => ({ x: p[0], y: p[1] })), color: C1 }, ...(lr.length ? [{ name: 'régression', pts: lr, color: C2, dots: false }] : [])]} xLabel="t (min)" yLabel="graduation (cm)"
           handles={pts.length > 1 ? [{ x: r.win[0], label: 't₁', color: C3, onDrag: setWin(0) }, { x: r.win[1], label: 't₂', color: C2, onDrag: setWin(1) }] : []} />
       </Card>
+      </div>
     </div>
   )
 }
 
-function CorpsLefranc({ e }: { e: EssaiEau }) {
+function CorpsLefranc({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const r = React.useMemo(() => lefranc(e), [e])
   const setWin = (k: 'win' | 'win2', w0: [number, number]) => (i: 0 | 1) => (x: number) => editE(e.id, (q) => { const w: [number, number] = [...w0]; w[i] = snap(x); q[k] = w }, k)
   const inj = r.t.map((t, i) => ({ x: t, y: r.hp[i] }))
@@ -430,6 +436,7 @@ function CorpsLefranc({ e }: { e: EssaiEau }) {
         <Releves title="Phase de descente" rows={e.pts2 ?? []} cols={['t (min)', 'He (m)']} onChange={(rows) => editE(e.id, (q) => { q.pts2 = rows })}
           extra={{ l: 'ln(h₀/h)', v: (i) => { const v = r.ln[i]?.y; return v !== undefined && isFinite(v) ? fmtNum(v, 4) : '' } }} />
       </div>
+      {res}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Injection : h′(t)" sub="h′ = remontée du niveau depuis le début de l’injection. Glissez t₁, t₂ pour l’intervalle de la régression.">
           <XYChart series={[{ name: 'h′', pts: inj, color: C1 }]} xLabel="t (min)" yLabel="h′ (m)" hlines={r.hPerm !== null ? [{ y: r.hPerm, label: 'régime permanent', color: C3 }] : []}
@@ -447,12 +454,14 @@ function CorpsLefranc({ e }: { e: EssaiEau }) {
   )
 }
 
-function CorpsLugeon({ e }: { e: EssaiEau }) {
+function CorpsLugeon({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const r = React.useMemo(() => lugeon(e), [e])
   return (
     <div className="grid gap-4 2xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
       <Releves title="Paliers de pression" rows={e.pts} cols={['P manomètre (bar)', 'Q (L/min)']} onChange={(rows) => editE(e.id, (q) => { q.pts = rows })}
         extra={{ l: 'P eff. (bar) · UL', v: (i) => { const p = r.pal[i]; return p ? `${fmtNum(p.Pe, 2)} · ${fmtNum(p.UL, 1)}` : '' } }} />
+      <div className="min-w-0 space-y-4">
+      {res}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Débit unitaire en fonction de la pression" sub="Q/L (L/min/m) en fonction de la pression effective au milieu de la passe.">
           <XYChart series={[{ name: 'Q/L', pts: r.pal.filter((p) => p.Pe !== null && r.L).map((p) => ({ x: p.Pe as number, y: p.Q / (r.L as number) })), color: C1 }]} xLabel="P effective (bar)" yLabel="Q/L (L/min/m)" />
@@ -472,6 +481,7 @@ function CorpsLugeon({ e }: { e: EssaiEau }) {
             {!r.pal.length && <p className="text-xs text-muted-foreground">Saisissez les paliers (pression au manomètre, débit stabilisé).</p>}
           </div>
         </Card>
+      </div>
       </div>
     </div>
   )
@@ -534,28 +544,28 @@ function Resultat({ e, k, UL, methode, warn }: { e: EssaiEau; k: number | null; 
   const ma = e.type === 'mariotte' ? mariotte(e) : null
   const lu = e.type === 'lugeon' ? lugeon(e) : null
   return (
-    <section className="rounded-xl border bg-card p-3 shadow-sm">
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+    <section className="rounded-xl border bg-card px-3 py-2 shadow-sm">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h3 className="text-sm font-semibold">Résultat</h3>
-        {e.type === 'lugeon' && <div className="text-2xl font-semibold tabular-nums">{fmtNum(UL, 1)} <span className="text-base font-normal">UL</span></div>}
-        <div className={cn('font-semibold', e.type === 'lugeon' ? 'text-base' : 'text-2xl')}>{e.type === 'lugeon' && 'k ≈ '}<KVal v={k} /> <span className="text-base font-normal">m/s</span></div>
-        {k !== null && k > 0 && <div className="text-sm text-muted-foreground">soit {fmtNum(kMmH(k), kMmH(k) < 10 ? 2 : 0)} mm/h · {kClasse(k)}</div>}
+        {e.type === 'lugeon' && <div className="text-xl font-semibold tabular-nums">{fmtNum(UL, 1)} <span className="text-sm font-normal">UL</span></div>}
+        <div className={cn('font-semibold', e.type === 'lugeon' ? 'text-sm' : 'text-xl')}>{e.type === 'lugeon' && 'k ≈ '}<KVal v={k} /> <span className="text-sm font-normal">m/s</span></div>
+        {k !== null && k > 0 && <div className="text-xs text-muted-foreground">soit {fmtNum(kMmH(k), kMmH(k) < 10 ? 2 : 0)} mm/h · {kClasse(k)}</div>}
+        <div className="text-xs text-muted-foreground">· {methode || '—'}</div>
         {e.type === 'lugeon' && <RefBadge kind="emp" note="1 UL ≈ 1,3·10⁻⁷ m/s : ordre de grandeur pour un massif homogène." />}
       </div>
-      <div className="mt-1 text-xs text-muted-foreground">Méthode : {methode || '—'}</div>
-      <div className="mt-3 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-1.5 grid gap-x-5 gap-y-0.5 text-[11px] leading-snug sm:grid-cols-2 xl:grid-cols-3">
         {cv && <>
           <div>C = S / P = {fmtNum(cv.C !== null ? cv.C * 100 : null, 2)} cm {e.type === 'matsuo' || e.opt.forme === 'rect' ? '(l·L / 2(l + L))' : '(D / 4)'}</div>
           <div>Intervalle retenu : {fmtNum(cv.win[0], 2)} à {fmtNum(cv.win[1], 2)} {unitsOf(e).tu}</div>
           <div>k moyen des intervalles : <KVal v={cv.kMoy} /> m/s</div>
           <div>k par régression : <KVal v={cv.reg?.k} /> m/s{cv.reg ? ` (R² = ${fmtNum(cv.reg.r2, 3)}, ${cv.reg.n} points)` : ''}</div>
           {e.type === 'matsuo' && cv.hmax !== null && <div>Charge au démarrage Δ(t₀) = {fmtNum(cv.hmax, 3)} m{e.g.P != null ? ` · niveau d’eau maximum ${fmtNum(e.g.P - cv.hmax, 2)} m / TA` : ''}</div>}
-          <div className="sm:col-span-2 lg:col-span-3 text-muted-foreground">k = C / Δt · ln[(h₁ + C) / (h₂ + C)] (fiches MOD_CTS_TEC_079 / 080, mode d’emploi INS_CTS_TEC_148)</div>
+          <div className="sm:col-span-2 xl:col-span-3 text-muted-foreground">k = C / Δt · ln[(h₁ + C) / (h₂ + C)] (fiches MOD_CTS_TEC_079 / 080, mode d’emploi INS_CTS_TEC_148)</div>
         </>}
         {ma && <>
           <div>di² / (4·D·H + D²) = {fmtNum(ma.fac, 5)}</div>
           <div>Δh / Δt = {fmtKe(ma.v, 3)} m/s (R² = {fmtNum(ma.r2, 3)})</div>
-          <div className="sm:col-span-2 lg:col-span-3 text-muted-foreground">k = di² / (4·D·H + D²) × Δh / Δt (mode d’emploi INS_CTS_TEC_148 § 1)</div>
+          <div className="sm:col-span-2 xl:col-span-3 text-muted-foreground">k = di² / (4·D·H + D²) × Δh / Δt (mode d’emploi INS_CTS_TEC_148 § 1)</div>
         </>}
         {lf && <>
           <div>F = {fmtNum(lf.F, 3)} m (L/D = {fmtNum(e.g.L != null && e.g.D ? e.g.L / (e.g.D / 1000) : null, 1)})</div>
@@ -563,16 +573,16 @@ function Resultat({ e, k, UL, methode, warn }: { e: EssaiEau; k: number | null; 
           <div>Régime permanent : k = Q / (F·h) = <KVal v={lf.kPerm} /> m/s{lf.hPerm !== null ? ` (h = ${fmtNum(lf.hPerm, 3)} m)` : ' (non atteint)'}</div>
           <div>Phase d’injection : k = α·A / F = <KVal v={lf.kInj} /> m/s</div>
           <div>Phase de descente : k = β·A / F = <KVal v={lf.kDesc} /> m/s</div>
-          <div className="sm:col-span-2 lg:col-span-3 text-muted-foreground">NF EN ISO 22282-2 ; le régime permanent n’est qu’une approximation (rarement atteint).</div>
+          <div className="sm:col-span-2 xl:col-span-3 text-muted-foreground">NF EN ISO 22282-2 ; le régime permanent n’est qu’une approximation (rarement atteint).</div>
         </>}
         {lu && <>
           <div>Longueur de passe L = {fmtNum(lu.L, 2)} m · charge hydrostatique {fmtNum(lu.Hh, 2)} m</div>
           <div>UL = Q / L × 10 / P<sub>eff</sub> (Q en L/min, L en m, P en bar)</div>
           <div>Régime : {lu.regime || '—'}</div>
         </>}
-        {e.kRef != null && <div className="sm:col-span-2 lg:col-span-3">Valeur de la fiche d’origine : <KVal v={e.kRef} /> m/s{k ? ` (rapport ${fmtNum(k / e.kRef, 2)})` : ''}{e.type === 'porchet' && (e.opt.lecture || 'h') === 'prof' && <span className="text-muted-foreground"> — la fiche emploie les lectures telles quelles ; ici, elles sont lues comme des profondeurs du niveau d’eau sous le TN (h = profondeur − lecture).</span>}</div>}
+        {e.kRef != null && <div className="sm:col-span-2 xl:col-span-3">Valeur de la fiche d’origine : <KVal v={e.kRef} /> m/s{k ? ` (rapport ${fmtNum(k / e.kRef, 2)})` : ''}{e.type === 'porchet' && (e.opt.lecture || 'h') === 'prof' && <span className="text-muted-foreground"> — la fiche emploie les lectures telles quelles ; ici, elles sont lues comme des profondeurs du niveau d’eau sous le TN (h = profondeur − lecture).</span>}</div>}
       </div>
-      {warn.length > 0 && <ul className="mt-3 space-y-1 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">{warn.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</li>)}</ul>}
+      {warn.length > 0 && <ul className="mt-1.5 space-y-0.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-900 dark:text-amber-200">{warn.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</li>)}</ul>}
     </section>
   )
 }
