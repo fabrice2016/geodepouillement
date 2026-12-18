@@ -16,6 +16,21 @@ export const canvasUrl = (draw: (c: CanvasRenderingContext2D) => void, w: number
   return cv.toDataURL('image/png')
 }
 
+/** Image PNG (data URL, ×2) d'un <svg> sur fond blanc : pour coller dans Word */
+export function svgPngUrl(svg: SVGSVGElement): Promise<{ url: string; w: number; h: number }> {
+  const c = svg.cloneNode(true) as SVGSVGElement
+  const w = svg.viewBox.baseVal.width || svg.clientWidth, h = svg.viewBox.baseVal.height || svg.clientHeight
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); c.setAttribute('viewBox', `0 0 ${w} ${h}`)
+  c.insertAdjacentHTML('afterbegin', `<rect width="${w}" height="${h}" fill="#ffffff"/>`)
+  const xml = resolveCssVars(new XMLSerializer().serializeToString(c))
+  return new Promise((res, rej) => {
+    const im = new Image()
+    im.onload = () => { const cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2; const x = cv.getContext('2d')!; x.scale(2, 2); x.drawImage(im, 0, 0, w, h); res({ url: cv.toDataURL('image/png'), w, h }) }
+    im.onerror = rej
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml)
+  })
+}
+
 /** Export d'un <svg> (SVG autonome ou PNG ×2) */
 export function exportSvg(svg: SVGSVGElement | null, name: string, fmt: 'svg' | 'png', project: Project) {
   if (!svg) return

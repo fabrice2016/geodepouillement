@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Copy, FlaskConical, Route } from 'lucide-react'
+import { Copy, Download, FlaskConical, Route } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -8,7 +8,8 @@ import { globalSummary, outside } from '@/core/calc'
 import { labInterp } from '@/core/labInterp'
 import { AR_TXT, CLASSES, chaussee, corps, PF_TXT, STRUCT_TXT, TRAFICS, TRAFIC_TXT, VOIES, type MatCdf } from '@/core/chaussee'
 import type { Layer, Voie } from '@/core/chausseeCatalogue'
-import { CoupeChaussee, MiniCoupe } from '@/features/chaussee/Coupe'
+import { CoupeChaussee, legendItems, MatSwatch, MiniCoupe } from '@/features/chaussee/Coupe'
+import { exportSvg, svgPngUrl } from '@/features/iso/shared'
 import { ETAT, GTR_NOM, gtrParCouche, pvOpt } from '@/features/raw/gtr'
 import type { Project, Sondage } from '@/core/types'
 import { cn } from '@/lib/utils'
@@ -43,6 +44,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   )
   const ch = ui.chaussee
   const [sel, setSel] = React.useState<{ pf: string; st: string; grp?: string } | null>(null) // structure dont la coupe est affichée
+  const expRef = React.useRef<SVGSVGElement>(null) // coupe avec titre et légende, hors écran, pour l'export
   const setCh = (v: Partial<typeof ch>) => ui.set({ chaussee: { ...ch, ...v } })
   const setOver = (name: string, v: { cls?: string; etat?: string }) => setCh({ over: { ...ch.over, [name]: { ...ch.over[name], ...v } } })
   const voie = ch.voie as Voie, trs = TRAFICS[voie] ?? [], trafic = trs.includes(ch.trafic) ? ch.trafic : trs[0]
@@ -166,6 +168,23 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
       const grp = grps.find((g) => g.name === sel?.grp) ?? grps[0]
       const row = grp?.c!.rows.find((r) => r.pf === pick?.pf)
       const cdfCm = (() => { const m = row?.cdf.match(/(\d+)\s*cm/g); return m ? parseInt(m[m.length - 1], 10) : null })()
+      const cp = { layers: pick ? miniOf(pick.o) : [], forme: cdfCm, formeLabel: ch.mat === 'MIDND' ? 'MIDND' : 'grave naturelle', soilColor: grp?.color, soilLabel: grp ? `Sol support : ${grp.name}${row ? ` (${row.pst})` : ''}` : undefined, pf: pick?.pf }
+      const tot = pick ? (ch.zone ? pick.o.totalZ : pick.o.total) : 0
+      const titre = pick ? `Structure de chaussée : ${STRUCT_TXT[pick.o.struct].toLowerCase()} sur ${pick.pf}` : ''
+      const sousTitre = `Voie ${VOIES[voie].toLowerCase()} · trafic ${trafic} (${TRAFIC_TXT[trafic]} PL/j/sens)${ch.zone ? ' · zone sensible' : ''} · chaussée ${tot} cm${cdfCm !== null ? ` + couche de forme ≈ ${cdfCm} cm` : ''}`
+      const copyStruct = async () => {
+        if (!pick || !expRef.current) return
+        const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, c = false) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${c ? 'center' : 'left'}">${t}</td>`
+        const leg = legendItems(cp), desc = (k: string) => leg.find((x) => x.kind === 'mat' && x.mat === k)?.desc ?? k
+        const rows: string[][] = [...cp.layers.map((l) => [`${l.cm} cm`, l.mat.replace('GNT2', 'GNT 2'), desc(l.mat)]), ...(cdfCm !== null ? [[`≈ ${cdfCm} cm`, 'Couche de forme', leg.find((x) => x.kind === 'forme')?.desc ?? '']] : []), ['—', 'Sol support', grp ? `${grp.name}${row ? ` (${row.pst}, arase ${row.ar})` : ''}` : '']]
+        const tab = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${['Épaisseur', 'Couche', 'Désignation'].map(th).join('')}</tr>${rows.map((r, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${td(r[0], true)}${td('<b>' + r[1] + '</b>')}${td(r[2])}</tr>`).join('')}</table>`
+        const txt = [titre, sousTitre, '', ...[['Épaisseur', 'Couche', 'Désignation'], ...rows].map((r) => r.join('\t'))].join('\n')
+        try {
+          const im = await svgPngUrl(expRef.current), wd = 600
+          const html = `<div style="font-family:Arial;font-size:10pt"><p><img src="${im.url}" width="${wd}" height="${Math.round((wd * im.h) / im.w)}" alt="Coupe de la structure de chaussée"></p>${tab}<p style="font-size:8pt">Source : guide de dimensionnement des chaussées métropolitaines (Grand Lyon, 2018). Structure du catalogue, à valider par le dimensionnement.</p></div>`
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Structure copiée (coupe, légende et tableau) : collez-la dans Word')
+        } catch { try { await navigator.clipboard.writeText(txt); toast.success('Structure copiée (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
+      }
       return (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -177,13 +196,23 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
           </div>
           {pick && (
             <div className="grid gap-4 border-t px-4 py-3 lg:grid-cols-[minmax(0,720px)_1fr]">
-              <CoupeChaussee layers={miniOf(pick.o)} forme={cdfCm} formeLabel={ch.mat === 'MIDND' ? 'MIDND' : 'grave naturelle'} soilColor={grp?.color} soilLabel={grp ? `Sol support : ${grp.name}${row ? ` (${row.pst})` : ''}` : undefined} pf={pick.pf} />
+              <CoupeChaussee {...cp} />
               <div className="space-y-2 text-sm">
                 <div className="font-semibold">{STRUCT_TXT[pick.o.struct]} · {pick.pf}</div>
                 <div className="num text-muted-foreground">Chaussée {ch.zone ? pick.o.totalZ : pick.o.total} cm{cdfCm !== null ? ` + couche de forme ≈ ${cdfCm} cm` : row ? ` · couche de forme : ${row.cdf}` : ''}</div>
                 {grps.length > 1 && <label className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">Sol support<select className="h-8 rounded-md border bg-background px-2 text-sm text-foreground" value={grp?.name} onChange={(e) => setSel({ pf: pick.pf, st: pick.o.struct, grp: e.target.value })}>{grps.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}</select></label>}
                 <p className="text-xs text-muted-foreground">Cliquez sur une structure ci-dessous pour afficher sa coupe. Les épaisseurs de la chaussée sont celles du catalogue ; la couche de forme vient de la plate-forme visée pour la couche de sol choisie.</p>
+                <div className="rounded-lg border p-3">
+                  <div className="mb-1.5 text-xs font-semibold">Légende</div>
+                  <ul className="space-y-1.5">{legendItems(cp).map((it) => <li key={it.name} className="flex items-center gap-2 text-xs"><MatSwatch item={it} /><span><b className="font-semibold">{it.name}</b><span className="text-muted-foreground"> : {it.desc}</span></span></li>)}</ul>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => exportSvg(expRef.current, 'structure-chaussee', 'svg', project)}><Download /> SVG</Button>
+                  <Button size="sm" variant="outline" onClick={() => exportSvg(expRef.current, 'structure-chaussee', 'png', project)}><Download /> PNG</Button>
+                  <Button size="sm" variant="outline" onClick={copyStruct}><Copy /> Copier pour Word</Button>
+                </div>
               </div>
+              <div aria-hidden className="pointer-events-none fixed -left-[10000px] top-0 w-[700px]"><CoupeChaussee ref={expRef} {...cp} legend title={titre} subtitle={sousTitre} /></div>
             </div>)}
           {pfs.map((pf) => {
             const opts = corps(voie, pf, trafic)
