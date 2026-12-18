@@ -17,7 +17,7 @@ export function GuidePage() {
   const layers = React.useMemo(() => gdCouches(project, dflt), [project, dflt])
   const essais = React.useMemo(() => gdProjet(project, dflt), [project, dflt])
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title="Guide d’interprétation ISO 22476" description="Classement des essais retenus selon les grilles du guide (pressiomètre, CPT, SPT, pénétromètre dynamique), grilles de référence, appareils et corrélations entre essais. Les grilles sont indicatives : à valider localement." />
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Terrain si le nom de la couche n’est pas reconnu" className="w-72">

@@ -88,7 +88,7 @@ function Dashboard() {
   const open = (q: QcItem) => { if (q.sdId) useProject.getState().setActive(q.sdId); if (q.test) useUI.getState().set({ mesuresTest: q.test }); setPage(q.go) }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+    <div className="space-y-6 p-3">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 flex-1 max-w-xl"><label className="mb-1 block text-xs font-medium text-muted-foreground">Nom du projet</label>
           <TextInput className="h-10 border-input bg-card text-lg font-semibold" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} ariaLabel="Nom du projet" /></div>

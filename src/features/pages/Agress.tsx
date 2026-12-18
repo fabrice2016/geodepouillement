@@ -99,7 +99,7 @@ export function AgressPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title="Essais au laboratoire" description="Synthèse par couche des essais de laboratoire, et agressivité des sols et eaux souterraines vis-à-vis du béton : classes d’exposition XA1 à XA3 selon la NF EN 206 (tableau 2), calculées à partir des analyses de laboratoire. Importez directement les rapports d’essai PDF (ALS et formats voisins)."
         actions={<>
           {(nSol > 0 || nEau > 0) && <Button variant="outline" onClick={() => copyReport(project, list)}><Copy /> Copier pour Word</Button>}

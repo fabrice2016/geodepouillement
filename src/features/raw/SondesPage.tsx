@@ -32,7 +32,7 @@ export function SondesPage() {
   const s = sondes.find((x) => x.id === selId) ?? sondes[0]
   const used = (id: string) => essais.filter((e) => e.sonde === id).length
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title="Sondes et étalonnages" description="Bibliothèque des sondes pressiométriques : calibrage (dilatation propre a, Vp, Vc) et étalonnage à l’air pe(Vr), NF EN ISO 22476‑4, B.4. Une sonde est réutilisée par tous les essais qui s’y rattachent ; modifier son étalonnage recalcule ces essais." actions={<Button onClick={() => setSelId(sondeActions.add())}><Plus /> Nouvelle sonde</Button>} />
       {!sondes.length ? (
         <EmptyState icon={<Gauge />} title="Aucune sonde" description="Créez une sonde pour y saisir sa géométrie et ses relevés de calibrage et d’étalonnage, puis rattachez-la à vos essais pressiométriques (onglet Paramètres de l’essai).">

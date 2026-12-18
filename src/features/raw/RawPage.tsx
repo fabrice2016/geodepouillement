@@ -186,7 +186,7 @@ function EssaiView({ id }: { id: string }) {
   React.useEffect(() => { if (e && useProject.getState().project.activeId !== e.sd) useProject.getState().setActive(e.sd) }, [e?.sd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={cn('mx-auto space-y-3 p-4 md:p-5', e.key === 'pressio' ? 'max-w-[1400px]' : 'max-w-6xl')}>
+    <div className="space-y-3 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight">{C.label} <span className="font-normal text-muted-foreground">· {sd?.name} · {fmtNum(e.z, 2)} m</span></h1>

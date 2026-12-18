@@ -55,7 +55,7 @@ export function SynthesePage() {
   const shown = blocks.map((b) => ({ ...b, groups: b.groups.filter((g) => !off.includes(g.key)).map((g) => ({ ...g, params: g.params.filter((p) => !ql || (g.label + ' ' + p.P.l).toLowerCase().includes(ql)) })).filter((g) => g.params.length) })).filter((b) => b.groups.length)
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
         actions={<>
           <Button variant="outline" size="sm" onClick={() => { exportXlsx(project); toast.success('Classeur Excel exporté') }}><FileSpreadsheet /> Excel</Button>

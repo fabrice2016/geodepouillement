@@ -33,7 +33,7 @@ export function RawCoupe({ sdId, onOpen, onNew }: { sdId: string; onOpen: (id: s
 
   if (!sd || !view) return null
   return (
-    <div className="space-y-4 p-4 md:p-6">
+    <div className="space-y-4 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-lg font-semibold tracking-tight">Coupe des essais · {sd.name}</h1>
           <p className="text-sm text-muted-foreground">Lithologie, nappe et résultats dépouillés de chaque essai, par profondeur. Les essais écartés ne sont pas tracés.</p></div>

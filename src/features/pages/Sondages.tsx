@@ -110,7 +110,7 @@ function Detail({ id }: { id: string }) {
   const total = sorted.length ? Math.max(...sorted.map((t) => t.base)) : 0
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title={sd.name} sub={`${fmtNum(total, 1)} m de strates · ${countRows(sd)} mesures · ${Object.keys(sd.data).length} type(s) d’essai`}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => setPage('mesures')}>Mesures</Button>

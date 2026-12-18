@@ -151,7 +151,7 @@ export function PlanPage() {
   const hulls = groups.map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-6">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3">
       <PageHeader actions={<><Button variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button><Button onClick={() => setPrintOpen(true)}><Printer /> Imprimer</Button></>} title="Plan d’implantation" description="Glissez un sondage pour le repositionner (Maj = pas de 0,1 m), molette pour zoomer, glisser le fond pour déplacer la vue. Les sondages sans coordonnées sont placés en grille automatique." />
       <div className={cn('grid min-h-0 flex-1 gap-4', hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
         <Card className="relative min-h-[320px] overflow-hidden" ref={wrap}>

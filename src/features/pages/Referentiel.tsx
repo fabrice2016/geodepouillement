@@ -25,7 +25,7 @@ import { actions, useProject } from '@/store/project'
 
 export function ReferentielPage() {
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
+    <div className="space-y-5 p-3">
       <PageHeader title="Couches & paramètres" description="Le référentiel commun à tout le projet : lithologies (couleur, poids volumique, K₀) et constantes qui alimentent σv₀, u₀, σ’v₀, p₀, qt, N60, OCR…" />
       <Tabs defaultValue={(['site', 'couches', 'calcul', 'seuils'] as string[]).find((t) => location.hash.endsWith('/' + t)) ?? 'site'}>
         <TabsList><TabsTrigger value="site">Projet</TabsTrigger><TabsTrigger value="couches">Couches</TabsTrigger><TabsTrigger value="calcul">Paramètres de calcul</TabsTrigger><TabsTrigger value="seuils">Seuils d’interprétation</TabsTrigger></TabsList>
