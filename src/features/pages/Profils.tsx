@@ -86,6 +86,8 @@ export function ProfilsPage() {
   const [env, setEnv] = React.useState(false) // enveloppe min-max et moyenne par couche
   const [liste, setListe0] = React.useState(() => localStorage.getItem('gd.profils.liste') !== '0') // panneau des sondages affiché
   const setListe = (v: boolean) => { setListe0(v); try { localStorage.setItem('gd.profils.liste', v ? '1' : '0') } catch { /* stockage indisponible */ } }
+  const [parPanneau, setParPanneau0] = React.useState(() => localStorage.getItem('gd.profils.echPanneau') === '1') // vue côte à côte : échelle propre à chaque panneau
+  const setParPanneau = (v: boolean) => { setParPanneau0(v); try { localStorage.setItem('gd.profils.echPanneau', v ? '1' : '0') } catch { /* stockage indisponible */ } }
   const [vue, setVue] = React.useState<'sup' | 'sd' | 'grp'>('sup') // superposé, ou côte à côte par sondage / par groupe
   const svgRef = React.useRef<SVGSVGElement>(null)
   const boiteRef = React.useRef<HTMLDivElement>(null)
@@ -128,8 +130,31 @@ export function ProfilsPage() {
   const zmax = Math.max(2, Math.ceil(Math.max(...shown.map((x) => depthMax(x.s)), 1)))
   const vals = shown.flatMap((x) => x.pts.map((p) => p.v))
   const useLog = log && vals.every((v) => v > 0)
-  const lo = useLog ? Math.pow(10, Math.floor(Math.log10(Math.min(...vals, 1)))) : Math.min(0, ...vals)
-  const hi = useLog ? Math.pow(10, Math.ceil(Math.log10(Math.max(...vals, 1)))) : (() => { const m = Math.max(...vals, 1), e = Math.pow(10, Math.floor(Math.log10(m))), f = m / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e })()
+  /** échelle horizontale d'un jeu de valeurs : linéaire recadrée (pas « rond » 1, 2, 2,5, 5 × 10ⁿ pour ~6 graduations,
+   *  origine à 0 si les valeurs en sont proches, marge à droite pour les étiquettes) ou logarithmique par décades */
+  const echelle = (vs: number[], lg: boolean) => {
+    if (lg) {
+      const lo = Math.pow(10, Math.floor(Math.log10(Math.min(...vs, 1)))), hi = Math.pow(10, Math.ceil(Math.log10(Math.max(...vs, 1))))
+      const xt = Array.from({ length: 6 }, (_, i) => Math.pow(10, Math.log10(lo) + (i / 5) * (Math.log10(hi) - Math.log10(lo))))
+      return { lo, hi, xt, frac: (v: number) => (Math.log10(v) - Math.log10(lo)) / ((Math.log10(hi) - Math.log10(lo)) || 1), fmt: (v: number) => fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0) }
+    }
+    let lo = 0, hi = 1, st = 0.2
+    if (vs.length) {
+      const vmin = Math.min(...vs), vmax = Math.max(...vs)
+      const a = vmin >= 0 && vmin <= 0.25 * vmax ? 0 : vmin
+      const span = vmax - a || Math.abs(vmax) || 1
+      const raw = span / 6, e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e
+      st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e
+      lo = Math.floor(a / st + 1e-9) * st
+      hi = Math.ceil(vmax / st - 1e-9) * st
+      if (hi - vmax < 0.05 * (hi - lo) || hi <= lo) hi += st
+    }
+    const xt = Array.from({ length: Math.round((hi - lo) / st) + 1 }, (_, i) => Math.round((lo + i * st) / st) * st)
+    const dec = st >= 1 ? 0 : st >= 0.1 ? (Math.abs(st * 10 - Math.round(st * 10)) < 1e-9 ? 1 : 2) : st >= 0.01 ? 2 : 3
+    return { lo, hi, xt, frac: (v: number) => (v - lo) / (hi - lo || 1), fmt: (v: number) => fmtNum(v, dec) }
+  }
+  const sc = echelle(vals, useLog)
+  const lo = sc.lo, hi = sc.hi
   const X = (v: number) => L + (((useLog ? Math.log10(v) - Math.log10(lo) : v - lo) / ((useLog ? Math.log10(hi) - Math.log10(lo) : hi - lo) || 1)) * (W - L - R))
   const Y = (z: number) => T + (z / zmax) * (H - T - B)
   const colOf = (x: (typeof series)[number]) => (byGroup && x.s.grp ? groupColor(project, x.s.grp) : PAL[x.i % PAL.length])
@@ -164,7 +189,7 @@ export function ProfilsPage() {
   }
   const fmtV = (v: number) => fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)
   const extraOpts = extra.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== cur.id)
-  const xt = Array.from({ length: 6 }, (_, i) => (useLog ? Math.pow(10, Math.log10(lo) + (i / 5) * (Math.log10(hi) - Math.log10(lo))) : lo + (i / 5) * (hi - lo)))
+  const xt = sc.xt, fmtT = sc.fmt
   const zt = Array.from({ length: Math.floor(zmax / (zmax > 30 ? 5 : 2)) + 1 }, (_, i) => i * (zmax > 30 ? 5 : 2))
 
   /** Vue côte à côte : un petit profil par sondage (avec sa colonne de couches) ou par groupe, mêmes axes */
@@ -182,7 +207,9 @@ export function ProfilsPage() {
       <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full select-none" role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
         {panels.map((P, n) => {
           const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
-          const Xp = (v: number) => x0 + ((X(v) - L) / (W - L - R)) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
+          const pv = parPanneau ? P.xs.flatMap((x) => x.pts.map((p) => p.v)) : vals
+          const ps = parPanneau ? echelle(pv, useLog && pv.every((v) => v > 0)) : sc, pxt = ps.xt
+          const Xp = (v: number) => x0 + ps.frac(v) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
           const labs = lab === 'none' ? [] : placer(P.xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), P.xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [x0 + 1, y0 + 1, x1 - 1, y1 - 1], 9.5, vue === 'grp')
           return (
             <g key={P.key}>
@@ -190,7 +217,8 @@ export function ProfilsPage() {
               <text x={ox + pl} y={oy + 30} fontSize={10} fill="hsl(var(--muted-foreground))">{P.sous}</text>
               <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke="hsl(var(--border))" />
               {zt.map((z) => <g key={z}><line x1={x0} x2={x1} y1={Yp(z)} y2={Yp(z)} stroke="hsl(var(--border))" strokeOpacity={0.6} />{<text x={x0 - 4} y={Yp(z) + 3.5} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{z}</text>}</g>)}
-              {[xt[0], xt[Math.floor(xt.length / 2)], xt[xt.length - 1]].map((v, i) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 1 : 0)}</text>)}
+              {pxt.map((v, i) => <line key={'gx' + i} x1={Xp(v)} x2={Xp(v)} y1={y0} y2={y1} stroke="hsl(var(--border))" strokeOpacity={0.6} strokeDasharray="2 3" />)}
+              {pxt.filter((_, i) => pxt.length <= Math.max(3, Math.floor((x1 - x0) / 34)) || i % 2 === 0 || i === pxt.length - 1).map((v, i, arr) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{ps.fmt(v)}</text>)}
               {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'}><title>{project.layers.find((l) => l.id === t.layerId)?.name ?? ''}</title></rect>)}
               {P.xs.map((x) => <g key={x.s.id}>
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
@@ -228,6 +256,7 @@ export function ProfilsPage() {
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
         {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
         <Field label="Vue" className="w-52"><Select value={vue} onValueChange={(v) => setVue(v as typeof vue)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sup">Superposée</SelectItem><SelectItem value="sd">Côte à côte, par sondage</SelectItem><SelectItem value="grp">Côte à côte, par groupe</SelectItem></SelectContent></Select></Field>
+        {vue !== 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Chaque panneau recadré sur ses propres valeurs (sinon une échelle commune à tous les panneaux, pour les comparer)"><Switch checked={parPanneau} onCheckedChange={setParPanneau} /> Échelle par panneau</label>}
         <label className="flex items-center gap-2 pb-2 text-sm" title="Sinon une couleur par sondage, le groupe en type de trait"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
         {vue === 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Bande min-max et moyenne des valeurs de chaque couche, en fond"><Switch checked={env} onCheckedChange={setEnv} /> Enveloppe par couche</label>}
         <Field label="Étiquettes des points" className="w-48"><Select value={lab} onValueChange={(v) => setLab(v as typeof lab)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem><SelectItem value="val">Valeur</SelectItem><SelectItem value="sd">Nom du sondage</SelectItem><SelectItem value="both">Sondage et valeur</SelectItem><SelectItem value="z">Profondeur</SelectItem></SelectContent></Select></Field>
@@ -237,7 +266,7 @@ export function ProfilsPage() {
         <Card className="overflow-auto p-2 scroll-thin">
           {vue !== 'sup' ? <div ref={boiteRef}>{multiples()}</div> : <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
-            {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text></g>)}
+            {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtT(v)}</text></g>)}
             <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="hsl(var(--border))" />
             <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize={12} fill="hsl(var(--foreground))">{cur.param.l}{cur.unit ? ` (${cur.unit})` : ''}</text>
             <text transform={`translate(13 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12} fill="hsl(var(--foreground))">Profondeur (m/TN)</text>
