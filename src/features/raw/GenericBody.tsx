@@ -27,7 +27,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
   const [tab, setTab] = React.useState('resultats')
   const refs = React.useRef<Record<string, SVGSVGElement | null>>({})
   const specs = React.useMemo<Spec[]>(() => { try { return engine.METHODES[e.key].vues(e, R) ?? [] } catch { return [] } }, [e, R])
-  const kpis = R.kpis && R.kpis.length ? R.kpis : C.sorties.map((s) => ({ l: s.l, v: typeof R.out?.[s.k] === 'number' ? fmtNum(R.out[s.k], s.d) : '—', u: s.u, na: typeof R.out?.[s.k] !== 'number' }))
+  const kpis = R.kpis && R.kpis.length ? R.kpis : C.sorties.map((s) => ({ l: s.l, v: typeof R.out?.[s.k] === 'number' ? fmtNum(R.out[s.k], s.d) : '—', u: s.u, na: typeof R.out?.[s.k] !== 'number', adj: false }))
   const rows = R.rows ?? []
   const asProfile = C.profile && rows.length > 0
   const pcols = asProfile ? Object.keys(rows[0]).filter((k) => k !== 'z' && rows.some((r) => typeof r[k] === 'number')).slice(0, 5) : []
@@ -57,7 +57,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
       {/* Onglet principal : indicateurs et courbes, sur toute la largeur */}
       <TabsContent value="resultats" className="mt-0 space-y-3">
         <div className="flex flex-wrap items-stretch divide-x rounded-xl border bg-card">
-          {kpis.map((k) => <div key={k.l} className={cn('min-w-[7rem] flex-1 px-3 py-2', k.na && 'opacity-60')}><div className="truncate text-[11px] text-muted-foreground">{k.l}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}
+          {kpis.map((k) => <div key={k.l} className={cn('min-w-[7rem] flex-1 px-3 py-2', k.na && 'opacity-60')}><div className="truncate text-[11px] text-muted-foreground" title={k.adj ? 'Valeur retenue à la place du calcul' : undefined}>{k.l}{k.adj ? <span className="ml-1 text-primary">· retenue</span> : null}</div><div className="text-base font-semibold tabular-nums">{k.v}<span className="ml-1 text-xs font-normal text-muted-foreground">{k.u}</span></div></div>)}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {R.flags.length > 0

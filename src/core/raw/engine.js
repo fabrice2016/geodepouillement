@@ -1105,7 +1105,12 @@ function compute(e){
   let r;
   try { r = METHODES[e.key].calc(e, { proj:S.proj, sd:sdOf(e.sd) }); }
   catch (err) { console.error(err); r = { pts:[], n:0, flags:[{ l:'warn', t:'Erreur de calcul : ' + err.message }], out:{}, rows:[], kpis:[], chips:[], det:{} }; }
-  if (e.ovr && r && r.out) { r = Object.assign({}, r, { raw:r.out, out:Object.assign({}, r.out, e.ovr), adj:true }); }
+  if (e.ovr && r && r.out) {
+    // valeurs retenues à la place du calcul (PV de laboratoire, ajustement manuel) : reportées dans les tuiles de résultats
+    const so = (CATALOGUE[e.key] && CATALOGUE[e.key].sorties) || [], pvi = e.pvLu && (ok(e.ovr.IPI) || ok(e.ovr.CBR)) ? { 'I(2,5)':e.pvLu.i25, 'I(5)':e.pvLu.i50 } : {};
+    const kpis = (r.kpis || []).map(k => { const s = so.find(q => q.l === k.l && ok(e.ovr[q.k])); if (s) return Object.assign({}, k, { v:fx(e.ovr[s.k], s.d), na:false, adj:true }); const v = pvi[k.l]; return ok(v) ? Object.assign({}, k, { v:fx(v, 1), na:false, adj:true }) : k; });
+    r = Object.assign({}, r, { raw:r.out, out:Object.assign({}, r.out, e.ovr), kpis, adj:true });
+  }
   cC.set(e, { ep:cEp, v, r }); return r;
 }
 

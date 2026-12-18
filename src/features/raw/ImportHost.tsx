@@ -205,7 +205,11 @@ function DevSection({ M, F, set, plan, sum, ctx, crShared }: { M: DevModel; F: R
 }
 
 /* ---------- PV de laboratoire ---------- */
-const OUT: Record<string, (o: any) => string> = { granulo: (o) => `< 80 µm ${fx(o.p80, 1)} % · D50 ${fx(o.d50, 3)} mm`, atterberg: (o) => `wL ${fx(o.wL, 1)} · wP ${fx(o.wP, 1)} · IP ${fx(o.IP, 1)}`, w: (o) => `w ${fx(o.w, 1)} %`, boite: (o) => `c' ${fx(o.c, 1)} kPa · φ' ${fx(o.phi, 1)}°` }
+/** Libellés des valeurs lues dans les PV (clés de pvLu / ovr) et format à la française */
+const PV_LAB: Record<string, string> = { lmax: 'Lmax', cu: 'Cu', cc: 'Cc', d10: 'D10', d30: 'D30', d60: 'D60', ip: 'IP', wn: 'wn', ic: 'Ic', wR: 'wR', cp: "c'p", phip: "φ'p", cf: "c'f", phif: "φ'f", sv0: "σ'v0", vit: 'vitesse', i25: 'I(2,5)', i50: 'I(5)', rhod: 'ρd', wConf: 'w de confection', mode: 'compactage', c: "c'", phi: "φ'" }
+const pvLab = (k: string) => PV_LAB[k] ?? k
+const pvFmt = (v: unknown) => (typeof v === 'number' ? String(v).replace('.', ',') : String(v))
+const OUT: Record<string, (o: any) => string> = { granulo: (o) => `< 80 µm ${fx(o.p80, 1)} % · D50 ${fx(o.d50, 3)} mm`, atterberg: (o) => `wL ${fx(o.wL, 1)} · wP ${fx(o.wP, 1)} · IP ${fx(o.IP, 1)}`, w: (o) => `w ${fx(o.w, 1)} %`, boite: (o) => `c' ${fx(o.c, 1)} kPa · φ' ${fx(o.phi, 1)}°`, cbr: (o) => ok(o.IPI) ? `IPI ${fx(o.IPI, 1)} %` : `CBR ${fx(o.CBR, 1)} %` }
 function LabSection({ M, F, set, plan, sum }: { M: LabModel; F: Record<string, any>; set: (k: string, v: any) => void; plan: any[]; sum: ReturnType<typeof summarizeLabPlan> }) {
   const by = new Map(plan.map((en) => [en.id, en]))
   return (
@@ -242,7 +246,7 @@ function LabSection({ M, F, set, plan, sum }: { M: LabModel; F: Record<string, a
                           <td className="px-2 py-1.5">{en.c.label}</td>
                           <td className="px-2 py-1.5">{en.nm || '—'}{en.status !== 'ign' && !en.sd ? <> <Chip cls="bg-emerald-500/15">à créer</Chip></> : null}</td>
                           <td className="px-2 py-1.5 tabular-nums">{ok(en.z) && en.z > 0 ? fx(en.z, 2) : '—'}</td>
-                          <td className="px-2 py-1.5 text-xs">{c.lu || '—'}{(() => { const L = en.c.pvLu ?? {}, ks = Object.keys(L), o = Object.keys(en.ovr ?? {}); return ks.length || o.length ? <div className="mt-0.5 text-muted-foreground">Lu dans le PV : {[...ks.map((k) => `${k} ${L[k]}`), ...o.map((k) => `${k} ${en.ovr[k]} (retenue)`)].join(' · ')}</div> : null })()}</td>
+                          <td className="px-2 py-1.5 text-xs">{c.lu || '—'}{(() => { const L = en.c.pvLu ?? {}, ks = Object.keys(L), o = Object.keys(en.ovr ?? {}); return ks.length || o.length ? <div className="mt-0.5 text-muted-foreground">Lu dans le PV : {[...ks.map((k) => `${pvLab(k)} ${pvFmt(L[k])}`), ...o.map((k) => `${pvLab(k)} ${pvFmt(en.ovr[k])} (retenue)`)].join(' · ')}</div> : null })()}</td>
                           <td className="px-2 py-1.5 text-xs">{en.out && Object.keys(en.out).length && OUT[en.c.key] ? OUT[en.c.key](en.out) : '—'}</td>
                           <td className="px-2 py-1.5"><Checks cks={en.cks} status={en.status} /></td>
                         </tr>

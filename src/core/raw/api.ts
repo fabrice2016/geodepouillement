@@ -12,7 +12,7 @@ export interface Essai {
 }
 export interface Sonde { id: string; name: string; [k: string]: any }
 export interface RawResult {
-  out: Record<string, number | null>; flags: { l: string; t: string }[]; kpis?: { l: string; v: string; u: string; na?: boolean }[]
+  out: Record<string, number | null>; flags: { l: string; t: string }[]; kpis?: { l: string; v: string; u: string; na?: boolean; adj?: boolean }[]
   chips?: [string, string][]; rows?: Record<string, number | null>[]; pts?: any[]; n?: number; [k: string]: any
 }
 export interface ColSpec { k: string; l: string; u: string; procs?: string[] }
