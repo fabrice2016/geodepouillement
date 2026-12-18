@@ -6,7 +6,7 @@
  * Aucune dépendance au DOM : tout fonctionne sur des octets (testable sous Node).
  */
 import { ok } from '../geocore'
-import { decodeAuto, isGte, parseGte, type GteBilan } from './gte'
+import { decodeAuto, isGte, parseGte, type GteBilan, type GtePdg } from './gte'
 
 export const num = (s: unknown): number | null => {
   if (s == null) return null
@@ -141,8 +141,8 @@ export function parsePressioTxt(text: string, fname: string): PressioFile {
 export interface ForageRow { z: number; VIA: number | null; PI: number | null; PO: number | null; CR: number | null; PR?: number | null }
 export interface ForageInfo { machine: string; debut: string; fin: string; contrat: string; chantier: string; longueur: number | null }
 export interface ForageFile { kind: 'forage'; fname: string; proj: string; sd: string; date: string; ts: number; rows: ForageRow[]; info?: ForageInfo;
-  /** export Jean Lutz ComplexExport_GTE : texte de l'outil, ajouts de tiges (m), bilan pressiométrique (MPa) */
-  outil?: string; tiges?: number[]; bilan?: GteBilan[]; lat?: number | null; lon?: number | null; alt?: number | null; cal?: string; main?: boolean; csv?: boolean; parts?: string[] }
+  /** export Jean Lutz ComplexExport_GTE : texte de l'outil, ajouts de tiges (m), bilan pressiométrique (MPa), pénétromètre dynamique (Nd10) */
+  outil?: string; tiges?: number[]; bilan?: GteBilan[]; pdg?: GtePdg[]; lat?: number | null; lon?: number | null; alt?: number | null; cal?: string; main?: boolean; csv?: boolean; parts?: string[] }
 export function parseForageTxt(text: string, fname: string): ForageFile {
   const L = text.split(/\r?\n/), res: ForageFile = { kind: 'forage', fname, proj: (L[0] || '').trim(), sd: (L[1] || '').trim(), date: '', ts: 0, rows: [] }
   /* étalonnage à vide : le nom du sondage est suivi de « TC AT » (début) ou « TC ST » (fin), avec ou sans espace ; le sondage est le nom qui précède */
@@ -232,7 +232,7 @@ export function parseForageGte(text: string, fname: string): ForageFile {
     rows: g.rows.map((r) => ({ z: r.z, VIA: r.VIA, PO: r.PO, PI: r.PI, CR: r.CR, PR: r.PR })), main: !cal, ...(cal ? { cal } : {}),
     lat: g.lat, lon: g.lon, alt: g.lat !== null && g.zt !== null && g.zt !== 0 ? g.zt : null,
     info: { machine: g.machine, debut: g.debut, fin: g.fin, contrat: g.contrat, chantier: g.chantier, longueur: g.zfin },
-    outil: g.outil, tiges: g.tiges, bilan: g.bilan,
+    outil: g.outil, tiges: g.tiges, bilan: g.bilan, pdg: g.pdg,
   }
 }
 

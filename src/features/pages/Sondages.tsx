@@ -150,7 +150,7 @@ function Detail({ id }: { id: string }) {
           </Card>
           {pick && <MapPicker sd={sd} onClose={() => setPick(false)} />}
 
-          {(ok(sd.lat) || ok(sd.lon) || sd.meta?.machine || sd.meta?.debut || sd.meta?.chantier || sd.meta?.contrat || sd.data.forage?.length || Object.keys(sd.data).includes('forage')) && <ForageCard sd={sd} />}
+          {(ok(sd.lat) || ok(sd.lon) || sd.meta?.machine || sd.meta?.debut || sd.meta?.chantier || sd.meta?.contrat || sd.meta?.tubage || sd.meta?.echant || sd.data.forage?.length || Object.keys(sd.data).includes('forage')) && <ForageCard sd={sd} />}
 
           <Card>
             <CardHeader className="pb-3">
@@ -248,6 +248,9 @@ function ForageCard({ sd }: { sd: Sondage }) {
         {txt('contrat', 'Contrat')}
         {dt('debut', 'Début')}
         {dt('fin', 'Fin')}
+        {m.tubage !== undefined && txt('tubage', 'Tubage')}
+        {m.echant !== undefined && <div className="sm:col-span-2 lg:col-span-3">{txt('echant', 'Échantillons')}</div>}
+        {m.carot !== undefined && <div className="sm:col-span-2 lg:col-span-3">{txt('carot', 'Taux de carottage')}</div>}
         <Field label="Latitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lat} decimals={7} placeholder={ded ? `≈ ${fmtNum(ded[1], 6)} (X, Y)` : 'non lue'} onCommit={(v) => actions.updateSondage(sd.id, { lat: v ?? undefined })} /></Field>
         <Field label="Longitude (°)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.lon} decimals={7} placeholder={ded ? `≈ ${fmtNum(ded[0], 6)} (X, Y)` : 'non lue'} onCommit={(v) => actions.updateSondage(sd.id, { lon: v ?? undefined })} /></Field>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">

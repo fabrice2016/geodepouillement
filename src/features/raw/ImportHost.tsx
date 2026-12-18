@@ -120,15 +120,16 @@ function DevDialog({ model: M, resolve }: { model: DevModel; resolve: (f: Record
                   )
                 }
                 if (g.t === 'f') {
-                  const q = g.q, zEnd = q.rows.length ? q.rows[q.rows.length - 1].z : 0
+                  const q = g.q, zEnd = q.rows.length ? q.rows[q.rows.length - 1].z : 0, dp = !q.rows.length && !!q.pdg?.length
                   return (
                     <React.Fragment key={gi}>
                       <GroupHead cols={8}>
-                        <div><b>Paramètres de forage · {q.fname}</b> <span className="text-xs text-muted-foreground">{q.rows.length} mesures de {fx(q.rows[0] ? q.rows[0].z : 0, 2)} à {fx(zEnd, 2)} m{q.date ? ' · ' + q.date : ''}</span></div>
+                        {dp ? <div><b>Pénétromètre dynamique · {q.fname}</b> <span className="text-xs text-muted-foreground">{q.pdg!.length} mesures de Nd10 de {fx(q.pdg![0].z, 2)} à {fx(q.pdg![q.pdg!.length - 1].z, 2)} m{q.date ? ' · ' + q.date : ''}</span></div>
+                          : <div><b>{q.rows.length ? 'Paramètres de forage' : 'En-tête de sondage'} · {q.fname}</b> <span className="text-xs text-muted-foreground">{q.rows.length ? `${q.rows.length} mesures de ${fx(q.rows[0].z, 2)} à ${fx(zEnd, 2)} m` : 'sans mesure'}{q.date ? ' · ' + q.date : ''}</span></div>}
                         <div className="flex flex-wrap gap-3">
-                          <label className="flex items-center gap-2 text-xs">Nature de l’enregistrement
+                          {!dp && <label className="flex items-center gap-2 text-xs">Nature de l’enregistrement
                             <select className={fieldCls} value={F['ro_f' + g.k]} onChange={(e) => set('ro_f' + g.k, e.target.value)}><option value="ess">Forage (essai)</option><option value="d">Étalonnage de début de forage</option><option value="f">Étalonnage de fin de forage</option></select>
-                          </label>
+                          </label>}
                           <label className="flex items-center gap-2 text-xs">Sondage<input className={cn(fieldCls, 'w-36')} value={F['sd_f' + g.k]} onChange={(e) => set('sd_f' + g.k, e.target.value)} /></label>
                         </div>
                       </GroupHead>

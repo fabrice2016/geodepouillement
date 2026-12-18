@@ -144,7 +144,11 @@ export function decodeText(buf: ArrayBuffer): string {
 export function parseCoupeGte(text: string): CoupeRow[] {
   const g = parseGte(text)
   if (!g.sondage) return []
-  const meta = Object.fromEntries(([['machine', g.machine], ['debut', g.debut], ['fin', g.fin], ['chantier', g.chantier], ['contrat', g.contrat]] as const).filter(([, v]) => v))
+  const f = (z: number) => String(+z.toFixed(2)).replace('.', ',')
+  // sondage carotté : tubage, échantillons et taux de carottage gardés en texte dans le relevé du sondage
+  const echant = g.echant.map((e) => `${e.txt || 'Échantillon'} (${f(e.top)} – ${f(e.base)} m)`).join(' · ')
+  const carot = g.carot.map((c) => `${f(c.top)} – ${f(c.base)} m : ${f(c.pct)} %`).join(' · ')
+  const meta = Object.fromEntries(([['machine', g.machine], ['debut', g.debut], ['fin', g.fin], ['chantier', g.chantier], ['contrat', g.contrat], ['tubage', g.tubage], ['echant', echant], ['carot', carot]] as const).filter(([, v]) => v))
   const outil = g.outil ? { ...outilOf(g.outil), txt: g.outil } : undefined
   return g.strata.map((t) => ({ sondage: g.sondage, ...t, ...(g.x !== null ? { x: g.x } : {}), ...(g.y !== null ? { y: g.y } : {}), ...(g.zt !== null ? { zt: g.zt } : {}),
     ...(outil ? { outil } : {}), ...(Object.keys(meta).length ? { meta } : {}) }))

@@ -52,6 +52,8 @@ export function classifyEssai(c: ImportCtx, nm: unknown, key: string, z: number,
   if (r.exist) { r.status = 'rep'; r.same = sameBrut(r.exist.brut, rows) && (r.exist.par || {}).unitP === unitP; r.man = bornesMan(r.exist.bornes); r.note = r.same ? 'relevés identiques' : 'relevés mis à jour' }
   return r
 }
+/** relevé du pénétromètre dynamique d'un export Jean Lutz → lignes brutes de l'essai « pdg » */
+const pdgBrut = (q: ForageFile) => (q.pdg ?? []).map((r) => ({ z: r.z, nd: r.nd }))
 const impCom = (old: unknown, line: string) => { const base = String(old || '').replace(/(?:^|\s*\|\s*)Import [^|]*? · essai \d+ du [^|]*$/, '').trim(); return base ? base + ' | ' + line : line } // garde la note de l'utilisateur
 /** pression du palier : celle lue à 60 s (pr60), comme EXPRS et la norme (volumes à 60 s) ; à défaut, la consigne en début de palier */
 const pPalier = (r: any) => (ok(r.pr60) ? r.pr60 : r.pr)
@@ -229,14 +231,20 @@ export function buildDevPlan(M: DevModel, F: DevForm, ctx: ImportCtx): any[] {
       const en: any = { id: 'f' + g.k + '.0', kind: 'f', g: gi, ro, nm, np: g.q.rows.length, date: g.q.date, cks: [], status: 'new', note: '', sd }
       if (!nm) { en.status = 'ign'; en.note = 'sondage sans nom' }
       else if (!sd && !cr) { en.status = 'ign'; en.note = 'sondage inconnu (création décochée)' }
-      else { const e: any = findEssai(ctx, sd, 'forage', 0); if (ro === 'ess') { if (e) { en.status = 'rep'; en.same = JSON.stringify(e.brut) === JSON.stringify(g.q.rows); en.note = en.same ? 'mesures identiques' : 'mesures mises à jour' } } else if (e && e.etal && e.etal[ro]) { en.status = 'rep'; en.note = 'étalonnage remplacé' } }
+      else {
+        const dp = ro === 'ess' && !g.q.rows.length && !!g.q.pdg?.length // pénétromètre dynamique (export Jean Lutz)
+        const e: any = findEssai(ctx, sd, dp ? 'pdg' : 'forage', 0)
+        if (ro === 'ess') { if (e) { en.status = 'rep'; en.same = JSON.stringify(e.brut) === JSON.stringify(dp ? pdgBrut(g.q) : g.q.rows); en.note = en.same ? 'mesures identiques' : 'mesures mises à jour' } } else if (e && e.etal && e.etal[ro]) { en.status = 'rep'; en.note = 'étalonnage remplacé' }
+      }
       if (ro === 'ess') { // export Jean Lutz : ce qui sera repris en plus des mesures
         if (g.q.bilan?.length) en.cks.push({ l: 'info', t: `Bilan pressiométrique : ${g.q.bilan.length} essai(s) de ${fx(g.q.bilan[0].z, 2)} à ${fx(g.q.bilan[g.q.bilan.length - 1].z, 2)} m, repris dans Essais bruts comme essais retenus (valeurs conservées).` })
         if (g.q.tiges?.length) en.cks.push({ l: 'info', t: `${g.q.tiges.length} ajout(s) de tiges (${g.q.tiges.map((z: number) => fx(z, 2)).join(' · ')} m) : pas de vide ni de décompression signalé à ±5 cm.` })
         if (g.q.outil) en.cks.push({ l: 'info', t: `Outil : ${g.q.outil}.` })
-        if (!g.q.rows.length) en.cks.push({ l: 'info', t: 'Pas de paramètres de forage dans le fichier.' })
+        const P = g.q.pdg ?? []
+        if (P.length) { en.np = P.length; en.cks.push({ l: 'info', t: `Pénétromètre dynamique : ${P.length} mesure(s) de Nd10 (coups / 10 cm) de ${fx(P[0].z, 2)} à ${fx(P[P.length - 1].z, 2)} m${g.q.info?.machine ? ', machine ' + g.q.info.machine : ''}. Appareil DPSH-B pris par défaut : à vérifier dans l'essai (masse, hauteur de chute, pointe).` }) }
+        else if (!g.q.rows.length) en.cks.push({ l: 'info', t: 'Pas de paramètres de forage dans le fichier.' })
       }
-      en.label = ro === 'ess' ? 'Forage · paramètres' : ro === 'd' ? 'Étalonnage de début de forage' : 'Étalonnage de fin de forage'
+      en.label = ro === 'ess' ? (!g.q.rows.length && g.q.pdg?.length ? 'Pénétromètre dynamique' : 'Forage · paramètres') : ro === 'd' ? 'Étalonnage de début de forage' : 'Étalonnage de fin de forage'
       out.push(en)
     }
     else if (g.t === 'c') csvG.forEach((c, n) => {
@@ -356,6 +364,11 @@ export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResu
       if (en.ro === 'ess') {
         if (q.bilan?.length) bilans.push({ sondage: sd.name, rows: q.bilan, fname: q.fname })
         if (q.outil && !sd.outil) { const o = outilOf(q.outil); if (o.k) sd.outil = { k: o.k, d: o.d }; else { sd.meta = sd.meta || {}; if (!sd.meta.outil) sd.meta.outil = q.outil; if (o.d && !sd.meta.diam) sd.meta.diam = o.d } }
+        if (q.pdg?.length) { // pénétromètre dynamique : un essai « pdg » (Nd10 par tranche de 10 cm)
+          const { e, isNew } = getE(sd, 'pdg', 0), same = !q.rows.length && en.same
+          if (isNew || !same) { e.brut = pdgBrut(q); e.com = `Import ${q.fname}${q.date ? ' · ' + q.date : ''}${q.info?.machine ? ' · machine ' + q.info.machine : ''}` }
+          touch(e); rep[isNew ? 'new' : 'rep']++
+        }
         if (!q.rows.length) { forageInfo(sd, q, true); return } // export sans enregistrement : en-tête et bilan seulement
         const { e, isNew } = getE(sd, 'forage', 0)
         if (q.tiges) e.tiges = q.tiges.slice()

@@ -35,4 +35,20 @@ describe('coupes imprimables du moteur', () => {
     const off = A.coupeBuild({ ...C, tk: { via: { zones: false }, po: { zones: false }, pi: { zones: false }, cr: { zones: false } } }, false).html as string
     expect(off).not.toContain('Ajout de tige à 1,60 m')
   })
+  it('sondage carotté : colonnes Échantillons et Taux de carottage lues dans le relevé du sondage', () => {
+    const demo = JSON.parse(readFileSync('public/demo-project.json', 'utf8'))
+    const sd = demo.sondages.find((s: any) => s.name === 'SP02')
+    sd.meta = { ...(sd.meta || {}), echant: 'EI n°1 (0 – 1,5 m) · EI n°2 (1,5 – 3 m) · mal écrit', carot: '0 – 1,5 m : 83 % · 1,5 - 3 m : 104 %' }
+    const A = createEngine({ proj: demo, dep: demo.depouillement }).coupeApi
+    const C = { sd: sd.id, scale: 100, orient: 'l', all: false, off: {} as Record<string, boolean>, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: { [sd.id]: true }, zmin: null, zmax: null }
+    const html = A.coupeBuild(C, false).html as string
+    expect(html).toContain('Échan-'); expect(html).toContain('Carot-')
+    expect(html).toContain('EI n°1 : 0,00 → 1,50 m'); expect(html).toContain('EI n°2 : 1,50 → 3,00 m')
+    expect(html).toContain('Taux de carottage 83 % : 0,00 → 1,50 m'); expect(html).toContain('Taux de carottage 104 % : 1,50 → 3,00 m')
+    const off = A.coupeBuild({ ...C, off: { ec: true, tc: true } }, false).html as string
+    expect(off).not.toContain('EI n°1 :'); expect(off).not.toContain('Taux de carottage 83')
+    // sans relevé : pas de colonne
+    delete sd.meta.echant; delete sd.meta.carot
+    expect(createEngine({ proj: demo, dep: demo.depouillement }).coupeApi.coupeBuild(C, false).html).not.toContain('Échan-')
+  })
 })
