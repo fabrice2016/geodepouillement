@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { blankProject } from '../normalize'
 import type { Project } from '../types'
-import { computeEssai } from './api'
+import { computeEssai, rowsFor } from './api'
 import { applyLabPlan, defaultLabForm, labCandidates, parseLabPV, prepareLabImport, pvKind } from './labPv'
 
 /**
@@ -72,6 +72,7 @@ describe('PV réels EM2 et EM3 : indice portant immédiat', () => {
     expect(R.out.IPI).toBe(12); expect((R as any).raw.IPI).toBeCloseTo(11.54, 1)
 
     expect(R.kpis!.map((k) => k.v)).toEqual(['12,0', '7,0', '12,0', expect.any(String)])
+    expect(rowsFor(p, e)).toEqual([{ z: 1, CBR: null, IPI: 12 }]) // ligne transmise aux mesures, donc à la coupe, aux profils et à la synthèse
   })
   it('EM3 : IPI recalculé égal à celui du PV, rien à remplacer, mais I(2,5) et I(5) repris du PV', () => {
     const pv = parseLabPV(pages('EM3_1.00'), 'EM3_1.00.pdf')
