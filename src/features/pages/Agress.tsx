@@ -23,6 +23,13 @@ const fx = (v: number | null | undefined, d = 0) => (ok(v) ? fmtNum(v as number,
 
 const layerAt = (p: Project, sd: Sondage, z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const t = st.find((q) => z >= q.top - 1e-9 && z < q.base) ?? st.filter((q) => z >= q.top).pop(); return p.layers.find((l) => l.id === t?.layerId) }
 
+/** Échantillons triés par couche (ordre du référentiel des couches, hors couche en dernier), puis par profondeur et par sondage */
+const zMid = (r: Row) => (ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z)
+function byLayer<T extends { sd: Sondage; r: Row }>(p: Project, rows: T[]): T[] {
+  const rank = (x: T) => { const L = layerAt(p, x.sd, zMid(x.r)); const i = L ? p.layers.findIndex((l) => l.id === L.id) : -1; return i < 0 ? Infinity : i }
+  return rows.map((x) => ({ x, k: rank(x) })).sort((a, b) => a.k - b.k || a.x.r.z - b.x.r.z || a.x.sd.name.localeCompare(b.x.sd.name, 'fr', { numeric: true })).map((o) => o.x)
+}
+
 /** Classe d'agressivité retenue par couche (la plus sévère des échantillons de la couche) */
 export function agressByLayer(p: Project, list: Sondage[], m: Milieu) {
   const out = new Map<string, { name: string; cls: number; n: number }>()
@@ -82,7 +89,7 @@ export function AgressPage() {
 
 function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: Sondage[] }) {
   const key = KEY[m], crit = CRIT[m]
-  const rows = list.flatMap((sd) => (sd.data[key] ?? []).map((r, i) => ({ sd, r, i, q: classify(m, r) })))
+  const rows = byLayer(project, list.flatMap((sd) => (sd.data[key] ?? []).map((r, i) => ({ sd, r, i, q: classify(m, r) }))))
   if (!rows.length) return null
   const del = (sdId: string, i: number) => useProject.getState().edit((d) => { const s = d.sondages.find((q) => q.id === sdId); s?.data[key]?.splice(i, 1) })
   return (
@@ -168,8 +175,8 @@ async function copyReport(p: Project, list: Sondage[]) {
   const td = (t: string, extra = '') => `<td style="padding:6px 8px;border:1px solid #555;text-align:center${extra}">${t}</td>`
   const cls = (k: number) => td(XA_LABEL[k], `;background:${k ? XA_COL[k] : '#c5df9e'};font-weight:bold`)
   const v = (r: Row, k: string, d = 0) => (ok(r[k]) ? (r['lt_' + k] === 1 ? '&lt; ' : '') + fmtNum(r[k] as number, d) : '—')
-  const sol = list.flatMap((sd) => (sd.data.agsol ?? []).map((r) => ({ sd, r, q: classify('sol', r) })))
-  const eau = list.flatMap((sd) => (sd.data.ageau ?? []).map((r) => ({ sd, r, q: classify('eau', r) })))
+  const sol = byLayer(p, list.flatMap((sd) => (sd.data.agsol ?? []).map((r) => ({ sd, r, q: classify('sol', r) }))))
+  const eau = byLayer(p, list.flatMap((sd) => (sd.data.ageau ?? []).map((r) => ({ sd, r, q: classify('eau', r) }))))
   let html = '<div style="font-family:Arial;font-size:10pt">'
   if (sol.length) html += `<p>Les résultats des analyses sont synthétisés ci-après :</p><table style="border-collapse:collapse"><tr>${['Sondages', 'Profondeur de prélèvement (m)', 'Formations', 'Acidité (ml/kg)', 'Sulfates SO<sub>4</sub><sup>2-</sup> (mg/kg)', 'Classe d’exposition'].map(th).join('')}</tr>${sol.map(({ sd, r, q }, i) => `<tr style="background:${i % 2 ? '#fff' : '#d0d0d0'}">${td('<b>' + sd.name + '</b>')}${td(fmtNum(r.z, 1) + (ok(r.zb) ? ' à ' + fmtNum(r.zb as number, 1) : ''))}${td('<b>' + form(sd, r) + '</b>')}${td(v(r, 'BG'))}${td(v(r, 'SO4'))}${cls(q.cls)}</tr>`).join('')}</table><br>`
   if (eau.length) html += `<table style="border-collapse:collapse"><tr>${['Échantillon', 'Sondage', 'Dioxyde de carbone agressif (mg/l)', 'Sulfates SO<sub>4</sub><sup>2-</sup> (mg/l)', 'Magnésium Mg (mg/l)', 'Ammonium NH<sub>4</sub><sup>+</sup> (mg/l)', 'pH', 'Classe d’agressivité'].map(th).join('')}</tr>${eau.map(({ sd, r, q }, i) => `<tr style="background:${i % 2 ? '#fff' : '#d0d0d0'}">${td('<b>Eau de nappe</b>')}${td(sd.name)}${td(v(r, 'CO2', 1))}${td(v(r, 'SO4', 1))}${td(v(r, 'Mg', 1))}${td(v(r, 'NH4', 1))}${td(v(r, 'pH', 1))}${cls(q.cls)}</tr>`).join('')}</table><br>`
