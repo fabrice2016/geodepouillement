@@ -22,8 +22,7 @@ import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
-import { axePrincipal, ordreProfil } from '@/core/profil'
-import { posOf } from '@/features/pages/Plan'
+import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { ProfilInset } from '@/features/coupe/ProfilInset'
 
 /** Découpe un libellé en lignes d'au plus n caractères (coupure aux espaces) */
@@ -48,14 +47,7 @@ export function CoupePage() {
   // profil d'alignement : les sondages de la coupe multi-sondages sont rangés le long d'une direction choisie sur le plan
   const prof = ui.coupeProfil ?? { on: false, az: null }
   const profOn = multi && prof.on && list.length > 1
-  const pts = React.useMemo(() => (profOn ? list.map((s) => ({ id: s.id, ...posOf(project, s) })) : []), [profOn, project, list])
-  const azAuto = React.useMemo(() => axePrincipal(pts), [pts])
-  const az = prof.az ?? azAuto
-  const ordered = React.useMemo(() => {
-    if (!profOn) return list
-    const by = new Map(list.map((s) => [s.id, s]))
-    return ordreProfil(pts, az).map((id) => by.get(id)!).filter(Boolean)
-  }, [profOn, list, pts, az])
+  const { az, ordered } = useOrdreProfil(project, list, profOn)
 
   if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Rien à afficher" description="Créez des sondages et des strates, ou chargez la démonstration depuis le menu Fichier." /></div>
   if (!active) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Aucun sondage dans ce groupe" /></div>

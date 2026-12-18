@@ -19,6 +19,7 @@ import { exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
 import { Vol3DSvg, type Vol3DApi } from '@/features/iso/Vol3DSvg'
 import { useVisible } from '@/lib/useVisible'
+import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { ChevronsDownUp, ChevronsUpDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
@@ -40,7 +41,9 @@ const Sw = ({ label, v, on }: { label: string; v: boolean; on: (b: boolean) => v
 const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [string, string][] }) => <Select value={v} onValueChange={on}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{opts.map(([k, l]) => <SelectItem key={k || '_'} value={k || '__all'}>{l}</SelectItem>)}</SelectContent></Select>
 
 export function IsoPage() {
-  const { project, list: all } = useVisible()
+  const { project, list: visibles } = useVisible()
+  // ordre du profil tracé sur le plan (page Coupe) : la coupe iso de A à B et les rideaux 3D le suivent
+  const { on: profilOn, ordered: all } = useOrdreProfil(project, visibles)
   const uiIso = useUI((s) => s.iso)
   const cfg: IsoCfg = React.useMemo(() => ({ ...ISO_INIT, ...uiIso }), [uiIso]) // référence stable : les vues ne se redessinent que si un réglage change
   const set = (p: Partial<IsoCfg>) => useUI.getState().set({ iso: { ...cfg, ...p } })
@@ -123,6 +126,7 @@ export function IsoPage() {
               {view === 'coupe' && <>
                 <Row label="Profil de"><Sel v={all[ia].id} on={(v) => set({ pa: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
                 <Row label="à"><Sel v={all[ib].id} on={(v) => set({ pb: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
+                {profilOn && <p className="text-[11px] leading-snug text-muted-foreground">Sondages rangés selon le profil tracé sur le plan (page Coupe, « Profil sur le plan »).</p>}
                 <Sw label="Distances réelles (sinon équidistants)" v={cfg.real} on={(b) => set({ real: b })} />
                 <Row label="Représentation"><Sel v={cfg.rep} on={(v) => set({ rep: v as IsoCfg['rep'] })} opts={[['strati', 'Coupe stratigraphique corrélée'], ['champ', 'Champ interpolé continu']]} /></Row>
                 {cfg.rep === 'strati' && <>
