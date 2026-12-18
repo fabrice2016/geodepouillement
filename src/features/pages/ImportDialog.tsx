@@ -11,7 +11,7 @@ import { CATALOG, TEST } from '@/core/catalog'
 import { parseNum, splitCells } from '@/lib/io'
 import { decodeText } from '@/lib/coupes'
 import { nameKey } from '@/lib/niveau'
-import { guess, p0FromNet, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
+import { emNfColumn, guess, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
   const body = React.useMemo(() => (hasHeader ? table.slice(1) : table).filter(keep), [table, hasHeader, keep])
   const onlyPressio = hasHeader && isPressioBilan(table[0])
   const ncol = Math.max(0, ...table.map((r) => r.length))
-  const netP0 = React.useMemo(() => (onlyPressio ? p0FromNet(table[0], parseNum) : null), [onlyPressio, table]) // Pl* et Pf* du bilan conservés via p0
+  const emNf = onlyPressio ? emNfColumn(table[0]) : -1 // bilan : « Em NF » remplace « Em » quand il est renseigné
 
   // proposer un mappage à chaque changement de contenu
   React.useEffect(() => {
@@ -59,11 +59,11 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
         const v = parseNum(r[i] ?? '')
         ;(by[t] ||= { z })[k] = v
       })
-      if (netP0 && by.pressio && !maps.includes('p:pressio.p0')) { const p0 = netP0(r); if (p0 !== null) by.pressio.p0 = p0 }
+      if (emNf >= 0 && by.pressio && 'EM' in by.pressio) { const v = parseNum(r[emNf] ?? ''); if (v !== null && v > 0) by.pressio.EM = v }
       for (const [t, row] of Object.entries(by)) if (Object.entries(row).some(([k, v]) => k !== 'z' && v !== null)) out.push({ sondage, test: t, row })
     }
     return out
-  }, [body, maps, sdCol, zCol, active, netP0])
+  }, [body, maps, sdCol, zCol, active, emNf])
 
   const summary = React.useMemo(() => {
     const m = new Map<string, number>()
@@ -111,6 +111,8 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
                           <SelectItem value="ignore">(ignorer)</SelectItem>
                           <SelectItem value="sondage">Sondage</SelectItem>
                           <SelectItem value="z">Profondeur z (m)</SelectItem>
+                          <SelectItem value="p:pressio.Pls">Pressiomètre · Pl* importé (MPa)</SelectItem>
+                          <SelectItem value="p:pressio.Pfs">Pressiomètre · Pf* importé (MPa)</SelectItem>
                           {CATALOG.map((t) => <SelectGroup key={t.key}><SelectLabel>{t.label}</SelectLabel>{t.cols.map((c) => <SelectItem key={t.key + c.k} value={`p:${t.key}.${c.k}`}>{t.label} · {c.l}{c.u ? ` (${c.u})` : ''}</SelectItem>)}</SelectGroup>)}
                         </SelectContent>
                       </Select>
@@ -122,6 +124,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
                 </TableBody>
               </Table>
               {body.length > 5 && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Aperçu : {5} premières lignes sur {body.length} (toutes sont importées)</div>}
+              {onlyPressio && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Bilan déjà dépouillé : Pl* et Pf* du fichier sont conservés tels quels{emNf >= 0 ? ' ; EM prend la valeur « Em NF » quand elle est renseignée' : ''}. Une saisie ultérieure de Pl, Pf ou p0 reprend le calcul.</div>}
             </div>
             <div className="rounded-lg bg-muted/50 p-3 text-sm">
               {zCol < 0 ? <span className="text-destructive">Aucune colonne « profondeur z » : choisissez-la dans l’en-tête.</span>

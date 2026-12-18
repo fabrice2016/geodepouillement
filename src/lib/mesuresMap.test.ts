@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { splitCells } from './io'
-import { guess, isPressioBilan, p0FromNet, rowKeeper, sondageColumnByContent } from './mesuresMap'
-import { parseNum } from './io'
+import { emNfColumn, guess, isPressioBilan, rowKeeper, sondageColumnByContent } from './mesuresMap'
 
 const HDR = 'Essai\tContrat\tType essai\tProf. essai (m)\tEm (MPa)\tPl (MPa)\tPf (MPa)\tPl* (MPa)\tPf* (MPa)\tP1 (MPa)\tP2 (MPa)\tEm ISO\t'
 describe('import de mesures : bilan du pressiomètre', () => {
   const hdr = splitCells(HDR)
   it('reconnaît le bilan et ses colonnes', () => {
     expect(isPressioBilan(hdr)).toBe(true)
-    expect(hdr.map((h) => guess(h, true))).toEqual(['sondage', 'ignore', 'ignore', 'z', 'p:pressio.EM', 'p:pressio.Pl', 'p:pressio.Pf', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore'])
+    expect(hdr.map((h) => guess(h, true))).toEqual(['sondage', 'ignore', 'ignore', 'z', 'p:pressio.EM', 'p:pressio.Pl', 'p:pressio.Pf', 'p:pressio.Pls', 'p:pressio.Pfs', 'ignore', 'ignore', 'ignore', 'ignore'])
   })
   it('ne garde que les lignes « Essai »', () => {
     const k = rowKeeper(hdr)
@@ -18,17 +17,13 @@ describe('import de mesures : bilan du pressiomètre', () => {
   })
 })
 
-describe('bilan du pressiomètre : Pl* et Pf* conservés via p0', () => {
-  const hdr = splitCells(HDR), f = p0FromNet(hdr, parseNum)!
-  const row = (pl: string, pf: string, pls: string, pfs: string) => ['SP1', 'T', 'Essai', '7,00', '32,60', pl, pf, pls, pfs]
-  it('p0 = Pl − Pl* : Pl* = Pl − p0 redonne la valeur du fichier', () => {
-    expect(f(row('4,40', '3,27', '4,34', '3,21'))).toBe(0.06)
-    expect(f(row('2,21', '1,63', '2,16', '1,58'))).toBe(0.05)
-  })
-  it('repli sur Pf − Pf* sans Pl*, et rien quand Pl* = Pl (valeur déjà nette)', () => {
-    expect(p0FromNet(['Essai', 'Pl (MPa)', 'Pf (MPa)', 'Pf* (MPa)'], parseNum)!(['SP1', '3', '2,10', '2,00'])).toBe(0.1)
-    expect(f(row('1,69', '1,20', '1,69', '1,19'))).toBeNull()
-    expect(p0FromNet(['Essai', 'Em (MPa)', 'Pl (MPa)'], parseNum)).toBeNull()
+describe('bilan du pressiomètre : valeurs déjà dépouillées conservées', () => {
+  it('Pl* et Pf* reconnus dans le bilan seulement ; colonne « Em NF » repérée', () => {
+    const hdr = splitCells(HDR + 'Em NF')
+    expect(hdr.map((h) => guess(h, true)).slice(7, 9)).toEqual(['p:pressio.Pls', 'p:pressio.Pfs'])
+    expect(guess('Pl* (MPa)', false)).toBe('ignore')
+    expect(emNfColumn(hdr)).toBe(hdr.length - 1)
+    expect(emNfColumn(splitCells(HDR))).toBe(-1)
   })
 })
 

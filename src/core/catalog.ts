@@ -22,11 +22,14 @@ const p0Of = (r: Row, c: Ctx) => {
 }
 const parA = (r: Row, c: Ctx) => (ok(r.a) && r.a >= 0 && r.a <= 1 ? r.a : par(c.proj, 'a'))
 const qtOf = (r: Row, c: Ctx) => (ok(r.qc) ? (ok(r.u2) ? r.qc + (r.u2 / 1000) * (1 - parA(r, c)) : r.qc) : null)
+/** Pl* et Pf* : valeur importée telle quelle (bilan du pressiomètre déjà dépouillé : clés Pls / Pfs de la ligne), sinon Pl − p0 / Pf − p0 */
 const plStar = (r: Row, c: Ctx) => {
+  if (ok(r.Pls) && r.Pls > 0) return r.Pls
   const v = ok(r.Pl) ? r.Pl - p0Of(r, c) : null
   return v !== null && v > 0 ? v : null
 }
 const pfStar = (r: Row, c: Ctx) => {
+  if (ok(r.Pfs) && r.Pfs > 0) return r.Pfs
   const v = ok(r.Pf) ? r.Pf - p0Of(r, c) : null
   return v !== null && v > 0 ? v : null
 }

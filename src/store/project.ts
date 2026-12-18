@@ -528,7 +528,13 @@ export const actions = {
     useProject.getState().edit((d) => {
       const s = d.sondages.find((x) => x.id === sdId)
       const r = s?.data[test]?.[index]
-      if (r) (r as any)[key] = value
+      if (r) {
+        (r as any)[key] = value
+        if (test === 'pressio') { // une saisie reprend la main sur la valeur nette importée correspondante
+          if (key === 'Pl' || key === 'p0') delete (r as any).Pls
+          if (key === 'Pf' || key === 'p0') delete (r as any).Pfs
+        }
+      }
     }, { merge: `row-${sdId}-${test}-${index}-${key}` })
   },
   sortRows(sdId: string, test: string) {
