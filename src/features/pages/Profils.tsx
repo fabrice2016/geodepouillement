@@ -82,6 +82,14 @@ export function ProfilsPage() {
   const setListe = (v: boolean) => { setListe0(v); try { localStorage.setItem('gd.profils.liste', v ? '1' : '0') } catch { /* stockage indisponible */ } }
   const [vue, setVue] = React.useState<'sup' | 'sd' | 'grp'>('sup') // superposé, ou côte à côte par sondage / par groupe
   const svgRef = React.useRef<SVGSVGElement>(null)
+  const boiteRef = React.useRef<HTMLDivElement>(null)
+  const [larg, setLarg] = React.useState(0) // largeur disponible pour la vue côte à côte (px)
+  React.useEffect(() => {
+    const el = boiteRef.current; if (!el) return
+    const ro = new ResizeObserver(() => setLarg(Math.floor(el.clientWidth)))
+    ro.observe(el); setLarg(Math.floor(el.clientWidth))
+    return () => ro.disconnect()
+  }, [vue])
   const [adjust, setAdjust] = React.useState(false)
   const dragRef = React.useRef<{ eid: string; x0: number; y0: number; on: boolean; lock: 'v' | 'z' | 'both' | null; z0: number; c0: number | null } | null>(null)
   const cur = opts.find((o) => o.id === sel) ?? opts[0]
@@ -159,11 +167,13 @@ export function ProfilsPage() {
       ? shown.map((x) => ({ key: x.s.id, titre: x.s.name, sous: x.s.grp ?? '', xs: [x] }))
       : [...new Set(shown.map((x) => x.s.grp ?? ''))].sort((a, b) => (a ? (b ? a.localeCompare(b, 'fr', { numeric: true }) : -1) : 1)).map((g) => { const xs = shown.filter((x) => (x.s.grp ?? '') === g); return { key: g || '__sans', titre: g || 'Sans groupe', sous: `${xs.length} sondage(s)`, xs } })
     if (!panels.length) return <p className="p-6 text-sm text-muted-foreground">Aucun sondage coché.</p>
-    const maxC = vue === 'sd' ? 6 : 4, cols = Math.ceil(panels.length / Math.ceil(panels.length / maxC)), rows = Math.ceil(panels.length / cols) // lignes équilibrées
-    const PW = vue === 'sd' ? 200 : 280, PH = 380, pl = 34, pr = 10, pt = 40, pb = 28
+    // autant de colonnes que la largeur le permet, lignes équilibrées, chaque panneau étiré à la largeur disponible
+    const dispo = Math.max(320, larg || 1000), minPW = vue === 'sd' ? 150 : 240
+    const c0 = Math.min(panels.length, Math.max(1, Math.floor(dispo / minPW))), rows = Math.ceil(panels.length / c0), cols = Math.ceil(panels.length / rows)
+    const PW = dispo / cols, PH = rows === 1 ? Math.max(360, Math.min(620, window.innerHeight - 330)) : 400, pl = 34, pr = 10, pt = 40, pb = 28
     const W2 = cols * PW, H2 = rows * PH
     return (
-      <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="mx-auto h-auto w-full select-none" style={{ maxWidth: W2 * 1.2 }} role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
+      <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full select-none" role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
         {panels.map((P, n) => {
           const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
           const Xp = (v: number) => x0 + ((X(v) - L) / (W - L - R)) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
@@ -218,7 +228,7 @@ export function ProfilsPage() {
       </div>
       <div className={cn('grid items-start gap-4', liste && 'lg:grid-cols-[minmax(0,1fr)_240px]')}>
         <Card className="overflow-auto p-2 scroll-thin">
-          {vue !== 'sup' ? multiples() : <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
+          {vue !== 'sup' ? <div ref={boiteRef}>{multiples()}</div> : <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
             {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text></g>)}
             <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="hsl(var(--border))" />
