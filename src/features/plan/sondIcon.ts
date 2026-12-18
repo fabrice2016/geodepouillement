@@ -12,6 +12,10 @@ const ICO0: Record<string, string> = {
   PZ: 'piezo', FM: 'noeud-vert', PL: 'quart-rouge', CPT: 'noeud-bleu', PAN: 'quart-bleu', RF: 'noeud-rouge',
 }
 const ALIAS: Record<string, string> = { RT: 'PEL', FP: 'PEL', TR: 'PEL', PM: 'PM', TAR: 'TA', PD: 'PDE', PZO: 'PZ' } // RT, FP, TR : pelle mécanique (rétro), fouille ou tranchée
+/** Préfixe alphabétique du nom, en majuscules (« SP01 » → « SP », « rt 3 » → « RT ») ; '' si le nom ne commence pas par une lettre */
+export const prefixeNom = (name: string) => (/^\s*([A-Za-zÀ-ÿ]+)/.exec(name)?.[1] ?? '').toUpperCase()
+/** Libellé d'un préfixe de nom de sondage (« RT » → « Pelle mécanique / tranchée ») ; null si inconnu */
+export const prefixeLabel = (k: string): string | null => TYPE_LABEL[ALIAS[k] ?? k] ?? null
 export const TYPE_LABEL: Record<string, string> = {
   SP: 'Sondage pressiométrique', SC: 'Sondage carotté', SD: 'Sondage destructif', TA: 'Tarière', PEL: 'Pelle mécanique / tranchée', PDE: 'Pénétromètre dynamique',
   PM: 'Pressiomètre', PZ: 'Piézomètre', FM: 'Fouille manuelle', PL: 'Essai de plaque', CPT: 'Pénétromètre statique', PAN: 'Panneau', RF: 'Refus',

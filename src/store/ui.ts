@@ -21,6 +21,8 @@ export interface IsoCfg {
   fop: number; fdist: number; rxf: number; fmode: 'smooth' | 'bands' | 'layer'; nlev: number; fint: 'lin' | 'idw'
   real: boolean; pxm: number; pts: boolean; lines: boolean; curves: boolean; pa: string; pb: string
   slice: boolean; sz: number; sh: number
+  /** ne garder que les sondages d'un même type (préfixe du nom : SP, RT, EM…) ; '' = tous */
+  typ?: string
   cmode: 'bands' | 'smooth' | 'lines'; lab: 'none' | 'name' | 'value' | 'both'; hulls: boolean
   pz: 'iso' | 'arrows' | 'both'; pzfill: boolean
   v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; vreal: boolean; vgrass: boolean; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
