@@ -2,6 +2,8 @@ import type { Draft } from 'immer'
 import { DATA_KEYS } from '@/core/catalog'
 import { depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
+import { uid } from '@/core/geocore'
+import { nameKey } from '@/lib/niveau'
 import { useProject } from './project'
 
 export const ensureDep = (d: Draft<Project>) => {
@@ -71,7 +73,54 @@ export const sondeActions = {
   },
 }
 
+/** p0 qui relie Pl, Pf à Pl*, Pf* du fichier (Pl − Pl*, sinon Pf − Pf*) ; 0 si le fichier ne les distingue pas */
+const p0OfNet = (r: Record<string, number | null>) => {
+  const d = (g: number | null | undefined, n: number | null | undefined) => (typeof g === 'number' && typeof n === 'number' ? Math.round((g - n) * 1000) / 1000 : null)
+  const a = d(r.Pl, r.Pls), b = d(r.Pf, r.Pfs)
+  return a !== null && a > 0 ? a : b !== null && b > 0 ? b : 0
+}
+
 export const rawActions = {
+  /**
+   * Bilan du pressiomètre déjà dépouillé ailleurs : un essai retenu par ligne, valeurs conservées telles quelles
+   * (EM, Pl, Pf imposées ; Pl* et Pf* du fichier ; p0 saisi), modifiables ensuite dans Essais bruts. Un essai de même sondage et même profondeur est mis à jour.
+   */
+  importBilan(items: { sondage: string; row: Record<string, number | null> }[], opts: { replace: boolean; create: boolean }, src: string) {
+    const st = useProject.getState()
+    if (opts.create) {
+      const names = [...new Set(items.map((i) => i.sondage.trim()))].filter((n) => n && !st.project.sondages.some((s) => nameKey(s.name) === nameKey(n)))
+      if (names.length) st.edit((d) => { names.forEach((n) => d.sondages.push({ id: uid('S'), name: n, strata: [], data: {} } as never)) }, { merge: 'raw-bilan-sd' })
+    }
+    const p = useProject.getState().project, dep0 = depOf(p).essais
+    const drop = new Set<string>()
+    if (opts.replace) for (const n of new Set(items.map((i) => nameKey(i.sondage)))) { const sd = p.sondages.find((s) => nameKey(s.name) === n); if (sd) dep0.filter((e) => e.sd === sd.id && e.key === 'pressio').forEach((e) => drop.add(e.id)) }
+    const plan: { id: string | null; essai: Essai | null; row: Record<string, number | null> }[] = []
+    const z0 = new Set<string>()
+    let skipped = 0
+    for (const it of items) {
+      const sd = p.sondages.find((s) => nameKey(s.name) === nameKey(it.sondage)), z = it.row.z
+      if (!sd || typeof z !== 'number') { skipped++; continue }
+      const dup = dep0.find((e) => e.sd === sd.id && e.key === 'pressio' && !drop.has(e.id) && Math.abs(e.z - z) < 1e-6)
+      plan.push(dup ? { id: dup.id, essai: null, row: it.row } : { id: null, essai: newEssaiFor(p, 'pressio', sd.id, z), row: it.row })
+      z0.add(sd.id)
+    }
+    const set = (e: Draft<Essai> | Essai, row: Record<string, number | null>) => {
+      const ovr: Record<string, number> = {}
+      for (const k of ['EM', 'Pl', 'Pf', 'Pls', 'Pfs'] as const) { const v = row[k]; if (typeof v === 'number' && Number.isFinite(v)) ovr[k] = v }
+      e.statut = 'retenu'; e.p0 = { mode: 'saisi', val: p0OfNet(row) }; e.ovr = ovr; e.maj = new Date().toISOString()
+      if (!e.com) e.com = `Import bilan pressiomètre ${src}`
+    }
+    st.edit((d) => {
+      const dep = ensureDep(d)
+      if (drop.size) dep.essais = dep.essais.filter((e) => !drop.has(e.id))
+      for (const q of plan) {
+        if (q.essai) { set(q.essai, q.row); dep.essais.push(q.essai as never) }
+        else { const e = dep.essais.find((x) => x.id === q.id); if (e) set(e as Draft<Essai>, q.row) }
+      }
+    }, { merge: 'raw-bilan' })
+    syncMeasures('raw-bilan')
+    return { created: plan.filter((q) => q.essai).length, updated: plan.filter((q) => !q.essai).length, removed: drop.size, skipped, sondages: z0.size }
+  },
   add(key: string, sdId: string, z: number) {
     const st = useProject.getState()
     const e = newEssaiFor(st.project, key, sdId, z)

@@ -1,3 +1,4 @@
+import { pfNet, plNet } from '@/core/raw/net'
 import { computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/raw/api'
 import { layerAt, mean, ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
@@ -63,7 +64,7 @@ export function gdProjet(p: Project, dflt: string): EssaiRow[] {
       const R = computeEssai(p, e)
       const fam = gdFam(layerAt(p, sd, e.z)?.name ?? '', dflt)
       if (e.key === 'pressio' && ok(R.out.Pl) && ok(R.out.p0)) {
-        const pl = R.out.Pl, pn = R.out.Pl - R.out.p0, pf = ok(R.out.Pf) ? R.out.Pf - R.out.p0 : null, ex: string[] = []
+        const pl = R.out.Pl, pn = plNet(R.out) ?? R.out.Pl - R.out.p0, pf = pfNet(R.out), ex: string[] = []
         if (ok(R.out.EM) && pl > 0) ex.push(`EM/pLM = ${f2(R.out.EM / pl)} : ${gdEmPlBrut(R.out.EM / pl)}${pl < PL_DECOMP && R.out.EM / pl < EMPL_DECOMP ? ' ⚠ zone décomprimée possible' : ''}`)
         if (ok(R.out.EM) && pn > 0) ex.push(`EM/p*LM = ${f2(R.out.EM / pn)} : ${gdEmPl(R.out.EM / pn)}`)
         if (pf !== null && pf > 0) ex.push(`p*LM/p*fM = ${f2(pn / pf)}${pn / pf >= 1.7 && pn / pf <= 2.0 ? '' : ' (usuel 1,7 à 2,0)'}`)
@@ -144,7 +145,7 @@ export function controleCroise(p: Project): CrossGroup[] {
     const pl: number[] = [], em: number[] = [], n60: number[] = [], cu: number[] = [], qcs: number[] = []
     es.forEach((e) => {
       const R = computeEssai(p, e)
-      if (e.key === 'pressio') { if (ok(R.out.Pl) && ok(R.p0) && R.out.Pl - R.p0 > 0) pl.push(R.out.Pl - R.p0); if (ok(R.out.EM)) em.push(R.out.EM) }
+      if (e.key === 'pressio') { { const n = plNet(R.out, R.p0); if (n !== null && n > 0) pl.push(n) } if (ok(R.out.EM)) em.push(R.out.EM) }
       if (e.key === 'spt' && ok(R.out.N)) { const v = engine.n60Of(e, R.out.N); if (ok(v)) n60.push(v) }
       if (e.key === 'triax' && ok(R.out.cu)) cu.push(R.out.cu)
       if (e.key === 'cpt') (R.rows ?? []).forEach((r) => { if ((r.z as number) >= st.top && (r.z as number) <= st.base && ok(r.qc)) qcs.push(r.qc) })

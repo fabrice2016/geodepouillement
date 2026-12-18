@@ -1,3 +1,4 @@
+import { pfNet, plNet } from '@/core/raw/net'
 import * as React from 'react'
 import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Info, Lock, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
@@ -77,16 +78,16 @@ export function PressioBody({ e, R }: { e: Essai; R: RawResult }) {
 
   const kpis = [
     { k: 'EM', l: <>E<sub>M</sub> · Module</>, v: out.EM, d: 2, s: ok(R.p2) ? `Plage p1 → p2 · ${(R.nseg as number) + 1} paliers` : '', lock: !!R.manuel, c: '#D96B27' },
-    { k: 'Pl', l: <>p<sub>LM</sub> · Pression limite</>, v: out.Pl, d: 2, s: plMeth ?? '', net: ok(out.Pl) && ok(out.p0) ? out.Pl - out.p0 : null, nl: <>p*<sub>LM</sub></>, tag: pl?.mode === 'extrapolée' ? 'extrapolée' : pl?.mode === 'dernier palier' ? 'dernier palier' : '', c: '#d9731f' },
-    { k: 'Pf', l: <>p<sub>fM</sub> · Pression de fluage</>, v: out.Pf, d: 2, s: R.pfManuel ? 'Imposée' : 'Intersection droites de fluage', net: ok(out.Pf) && ok(out.p0) ? out.Pf - out.p0 : null, nl: <>p*<sub>fM</sub></>, c: '#1E6091' },
-    { k: 'rat', l: <>E<sub>M</sub> / p*<sub>LM</sub></>, v: ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0 ? out.EM / (out.Pl - out.p0) : NaN, d: 1, pre: pl?.mode === 'extrapolée' || pl?.mode === 'dernier palier' ? '< ' : '', s: 'Rapport EM / p*LM (pLM minorée : rapport majoré). Guide : 8 à 15 pour un sol en place non remanié.', c: '#5b6b7b' },
+    { k: 'Pl', l: <>p<sub>LM</sub> · Pression limite</>, v: out.Pl, d: 2, s: plMeth ?? '', net: plNet(out), nl: <>p*<sub>LM</sub></>, tag: pl?.mode === 'extrapolée' ? 'extrapolée' : pl?.mode === 'dernier palier' ? 'dernier palier' : '', c: '#d9731f' },
+    { k: 'Pf', l: <>p<sub>fM</sub> · Pression de fluage</>, v: out.Pf, d: 2, s: R.pfManuel ? 'Imposée' : 'Intersection droites de fluage', net: pfNet(out), nl: <>p*<sub>fM</sub></>, c: '#1E6091' },
+    { k: 'rat', l: <>E<sub>M</sub> / p*<sub>LM</sub></>, v: ok(out.EM) && (plNet(out) ?? 0) > 0 ? out.EM / (plNet(out) as number) : NaN, d: 1, pre: pl?.mode === 'extrapolée' || pl?.mode === 'dernier palier' ? '< ' : '', s: 'Rapport EM / p*LM (pLM minorée : rapport majoré). Guide : 8 à 15 pour un sol en place non remanié.', c: '#5b6b7b' },
     { k: 'p0', l: <>σ<sub>hs</sub> (p0) · Contrainte</>, v: out.p0, d: 3, s: e.p0?.mode === 'saisi' ? 'Saisie' : 'Calculée (K0, σ′v0, nappe)', c: '#8a948f' },
   ]
 
   const extra: [string, string][] = [
-    ...(ok(out.Pl) && ok(out.p0) ? [['pLM*', fx(out.Pl - out.p0) + ' MPa'] as [string, string]] : []),
+    ...(plNet(out) !== null ? [['pLM*', fx(plNet(out) as number) + ' MPa'] as [string, string]] : []),
     ...(ok(out.EM) && ok(out.Pl) ? [['EM/pLM', fx(out.EM / out.Pl, 1)] as [string, string]] : []),
-    ...(ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0 ? [['EM/pLM*', fx(out.EM / (out.Pl - out.p0), 1)] as [string, string]] : []),
+    ...(ok(out.EM) && (plNet(out) ?? 0) > 0 ? [['EM/pLM*', fx(out.EM / (plNet(out) as number), 1)] as [string, string]] : []),
     ...(ok(R.p2) ? [['p1', `${fx(R.p1 as number)} MPa · V1 ${fx(R.V1 as number, 0)} cm³`], ['p2', `${fx(R.p2 as number)} MPa · V2 ${fx(R.V2 as number, 0)} cm³`]] as [string, string][] : []),
     ...(ok(R.VL) ? [['VL', fx(R.VL as number, 0) + ' cm³'] as [string, string]] : []),
     ...(ok(R.pfMi) ? [['pfMi', fx(R.pfMi as number) + ' MPa'] as [string, string]] : []),
@@ -356,7 +357,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
           })()}
           {!spt && !hyd && (() => {
             const g = seuilGet(seuils, 'pressio')
-            const vf = (o: { e: Essai; R: RawResult }): number | null => { const q = o.R.out as Record<string, number>; return g.p === 'Pn' ? (ok(q.Pl) && ok(q.p0) ? q.Pl - q.p0 : null) : ok(q[g.p]) ? q[g.p] : null }
+            const vf = (o: { e: Essai; R: RawResult }): number | null => { const q = o.R.out as Record<string, number>; return g.p === 'Pn' ? plNet(q) : ok(q[g.p]) ? q[g.p] : null }
             const Q = L.filter((o) => ok(vf(o))).sort((a, b) => a.e.z - b.e.z)
             const lname = (z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top).find((q) => z >= q.top && z < q.base); return project.layers.find((l) => l.id === st?.layerId)?.name ?? '' }
             const cls = seuilCls(g, Q.map(vf), lname)

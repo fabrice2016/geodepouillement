@@ -1,3 +1,4 @@
+import { pfNet, plNet } from '@/core/raw/net'
 import type { Draft } from 'immer'
 import { engine, type Essai, type RawResult, type Sonde } from '@/core/raw/api'
 import { ok } from '@/core/geocore'
@@ -59,10 +60,10 @@ export function qcItems(e: Essai, R: RawResult, sonde: Sonde | undefined): QcLin
   if (ok(R.p2)) it.push({ ok: (R.nseg as number) >= 3, t: 'Plage pseudo-élastique', s: `${R.nseg} intervalle${(R.nseg as number) > 1 ? 's' : ''} ≥ 3 requis` })
   it.push({ ok: ok(R.Vc) && (R.Vc as number) > 0, t: 'Étalonnage sonde valide', s: sonde ? sonde.nom : 'Aucune sonde rattachée' })
   const out = R.out as Record<string, number>
-  if (ok(out.EM) && ok(out.Pl) && ok(out.p0) && out.Pl - out.p0 > 0) { const rn = out.EM / (out.Pl - out.p0); it.push({ ok: rn >= 8 && rn <= 15, t: 'Rapport EM / p*LM (guide)', s: `${f(rn, 1)} : ${emPlRead(rn)}` }) }
+  if (ok(out.EM) && (plNet(out) ?? 0) > 0) { const rn = out.EM / (plNet(out) as number); it.push({ ok: rn >= 8 && rn <= 15, t: 'Rapport EM / p*LM (guide)', s: `${f(rn, 1)} : ${emPlRead(rn)}` }) }
   if (ok(out.EM) && ok(out.Pl)) { const r = out.EM / out.Pl; it.push({ ok: r >= 3 && r <= 30, t: 'Rapport EM/pLM cohérent', s: `${f(r, 1)}${r >= 3 && r <= 30 ? '' : ' : hors de la plage usuelle 3 à 30'}` }) }
   const pl = R.pl as { mode: string } | undefined
   if (pl) it.push({ ok: pl.mode === 'directe', t: pl.mode === 'directe' ? 'pLM mesurée' : pl.mode === 'dernier palier' ? 'pLM non atteinte : dernier palier retenu' : 'pLM extrapolée', s: ok(R.VL) ? `V max ${f(Math.max(...(R.pts as { V: number }[]).map((q) => q.V)), 0)} cm³ ${pl.mode === 'directe' ? '≥' : '<'} VL ${f(R.VL as number, 0)} cm³` : '' })
-  if (ok(out.Pl) && ok(out.Pf) && ok(out.p0)) { const r = (out.Pl - out.p0) / (out.Pf - out.p0); if (isFinite(r)) it.push({ ok: r >= 1.3, t: 'Rapport pLM* / pfM*', s: `${f(r)}${r >= 1.3 ? ' ≥ 1,3' : ' < 1,3 : rupture brutale ou éclatement possible'}${r >= 1.7 && r <= 2.0 ? ' · dans la plage usuelle du guide (1,7 à 2,0)' : ' · plage usuelle du guide : 1,7 à 2,0'}` }) }
+  if (plNet(out) !== null && pfNet(out) !== null) { const r = (plNet(out) as number) / (pfNet(out) as number); if (isFinite(r)) it.push({ ok: r >= 1.3, t: 'Rapport pLM* / pfM*', s: `${f(r)}${r >= 1.3 ? ' ≥ 1,3' : ' < 1,3 : rupture brutale ou éclatement possible'}${r >= 1.7 && r <= 2.0 ? ' · dans la plage usuelle du guide (1,7 à 2,0)' : ' · plage usuelle du guide : 1,7 à 2,0'}` }) }
   return it
 }

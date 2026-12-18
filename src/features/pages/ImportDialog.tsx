@@ -13,12 +13,14 @@ import { decodeText } from '@/lib/coupes'
 import { nameKey } from '@/lib/niveau'
 import { emNfColumn, guess, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
+import { rawActions } from '@/store/raw'
 import { cn } from '@/lib/utils'
 
 export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolean; onOpenChange: (o: boolean) => void; defaultTest: string }) {
   const project = useProject((s) => s.project)
   const active = activeSondage(project)
   const [text, setText] = React.useState('')
+  const [fileName, setFileName] = React.useState('')
   const [maps, setMaps] = React.useState<Map1[]>([])
   const [replace, setReplace] = React.useState(false)
   const [create, setCreate] = React.useState(true)
@@ -75,6 +77,11 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
   const unknown = [...new Set(items.map((i) => i.sondage))].filter((n) => !project.sondages.some((s) => nameKey(s.name) === nameKey(n)))
 
   const run = () => {
+    if (onlyPressio) { // bilan déjà dépouillé : essais retenus dans Essais bruts, d'où les mesures, sondages et coupes se mettent à jour
+      const b = rawActions.importBilan(items.filter((i) => i.test === 'pressio').map((i) => ({ sondage: i.sondage, row: i.row })), { replace, create }, fileName)
+      toast.success(`${b.created} essai(s) pressiométrique(s) créé(s)${b.updated ? ` · ${b.updated} mis à jour` : ''}${b.removed ? ` · ${b.removed} remplacé(s)` : ''} dans Essais bruts`)
+      setText(''); setFileName(''); onOpenChange(false); return
+    }
     const r = actions.importRows(items, { replace, create })
     toast.success(`${r.added} mesure(s) importée(s)${r.created ? ` · ${r.created} sondage(s) créé(s)` : ''}`)
     setText('')
@@ -91,7 +98,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
         <div className="grid gap-3">
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><FileUp /> Choisir un fichier…</Button>
-            <input ref={fileRef} type="file" hidden accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(decodeText(await f.arrayBuffer())); e.target.value = '' }} />
+            <input ref={fileRef} type="file" hidden accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { setFileName(f.name); setText(decodeText(await f.arrayBuffer())) }; e.target.value = '' }} />
             {hasHeader && table.length > 0 && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wand2 className="h-3.5 w-3.5" /> En-têtes détectés</span>}
           </div>
           <Textarea rows={5} placeholder={'Sondage;z;EM;Pl\nSP01;3;6,2;0,7\nSP01;6;9,1;1,1'} value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
@@ -124,7 +131,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
                 </TableBody>
               </Table>
               {body.length > 5 && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Aperçu : {5} premières lignes sur {body.length} (toutes sont importées)</div>}
-              {onlyPressio && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Bilan déjà dépouillé : Pl* et Pf* du fichier sont conservés tels quels{emNf >= 0 ? ' ; EM prend la valeur « Em NF » quand elle est renseignée' : ''}. Une saisie ultérieure de Pl, Pf ou p0 reprend le calcul.</div>}
+              {onlyPressio && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Bilan déjà dépouillé : essais retenus dans Essais bruts, Pl* et Pf* du fichier conservés tels quels{emNf >= 0 ? ' ; EM prend la valeur « Em NF » quand elle est renseignée' : ''}. Modifiables ensuite dans Essais bruts (une saisie de Pl, Pf ou p0 reprend le calcul).</div>}
             </div>
             <div className="rounded-lg bg-muted/50 p-3 text-sm">
               {zCol < 0 ? <span className="text-destructive">Aucune colonne « profondeur z » : choisissez-la dans l’en-tête.</span>

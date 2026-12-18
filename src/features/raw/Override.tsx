@@ -22,7 +22,7 @@ export function OverridePopover({ e, R }: { e: Essai; R: RawResult }) {
           <div key={s.k} className="flex items-center gap-2">
             <span className="w-14 text-sm">{s.l}</span>
             <NumInput className="h-8 w-28 border-input" value={e.ovr?.[s.k] ?? (ok(R.out?.[s.k]) ? (R.out[s.k] as number) : null)} decimals={s.d + 1} placeholder="—"
-              onCommit={(v) => rawActions.patch(e.id, (d) => { const o = { ...(d.ovr ?? {}) }; if (v === null || (ok(raw?.[s.k]) && Math.abs(v - (raw[s.k] as number)) < 1e-9)) delete o[s.k]; else o[s.k] = v; if (Object.keys(o).length) d.ovr = o; else delete d.ovr })} />
+              onCommit={(v) => rawActions.patch(e.id, (d) => { const o = { ...(d.ovr ?? {}) }; if (v === null || (ok(raw?.[s.k]) && Math.abs(v - (raw[s.k] as number)) < 1e-9)) delete o[s.k]; else o[s.k] = v; if (e.key === 'pressio') { if (s.k === 'Pl' || s.k === 'p0') delete o.Pls; if (s.k === 'Pf' || s.k === 'p0') delete o.Pfs } /* une saisie reprend la main sur la valeur nette importée */ if (Object.keys(o).length) d.ovr = o; else delete d.ovr })} />
             <span className="text-xs text-muted-foreground">{s.u}</span>
             {e.ovr?.[s.k] != null && <span className="text-[11px] text-muted-foreground">calculée {ok(raw?.[s.k]) ? fmtNum(raw[s.k], s.d + 1) : '—'}</span>}
           </div>

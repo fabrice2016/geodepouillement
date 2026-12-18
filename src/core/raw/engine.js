@@ -1179,6 +1179,7 @@ function normEssai(e){                                               // tolère 
 }
 let saveT = 0;
 /* ---- mode intégré (application unique) : le projet vient de la synthèse et lui est renvoyé à chaque modification ---- */
+const plNet = (o, p0) => ok(o.Pls) && o.Pls > 0 ? o.Pls : ok(o.Pl) && ok(p0) ? o.Pl - p0 : null, pfNet = (o, p0) => ok(o.Pfs) && o.Pfs > 0 ? o.Pfs : ok(o.Pf) && ok(p0) ? o.Pf - p0 : null;   // Pl*, Pf* imposées (bilan déjà dépouillé) sinon Pl − p0, Pf − p0
 function rowOf(e){ const C = CATALOGUE[e.key], R = compute(e), o = { z:e.z }; C.sorties.forEach(s => { o[s.k] = ok(R.out[s.k]) ? rd(R.out[s.k], s.d) : null; }); return o; }
 function rowsOf(e){
   const C = CATALOGUE[e.key]; if (!C.profile) return [rowOf(e)];
@@ -1200,6 +1201,7 @@ function resultOf(e){
 function rowsGD(e, dest){
   const rows = rowsOf(e);
   if (dest === 'panda') return rows.map(r => ({ z:r.z, qd:r.qd }));
+  if (e.key === 'pressio') { const o = compute(e).out || {}; return rows.map(r => Object.assign({}, r, ok(o.Pls) ? { Pls:rd(o.Pls, 2) } : {}, ok(o.Pfs) ? { Pfs:rd(o.Pfs, 2) } : {})); }   // Pl*, Pf* importées transmises aux mesures
   if (e.key === 'spt') { const c = sptCoef(e), fc = c.cb * c.cs * c.cr; return rows.map(r => Object.assign({}, r, ok(c.ce) ? { ER:rd(c.ce * 60, 1) } : {}, Math.abs(fc - 1) > 1e-9 ? { fc:rd(fc, 3) } : {})); }
   if (e.key === 'cpt' && ok(parseFloat((e.par || {}).a))) return rows.map(r => Object.assign({}, r, { a:parseFloat(e.par.a) }));
   if (e.key === 'forage') {
@@ -1798,7 +1800,7 @@ const GD_STRIP = { pressio:{ p:'Pl', gk:'pmt' }, cpt:{ p:'qc', gk:'cpt' }, pdg:{
 const SEUIL_DEF = {
   pdg:{ l:'Pénétromètre dynamique', n:['meuble', 'moyen', 'compact', 'très compact'], p:'qd', P:{ qd:{ l:'qd', u:'MPa', t:[2, 5, 10], d:1, f:r => r.qd }, nd:{ l:'Nd10', u:'coups/10 cm', t:null, d:0, f:r => r.nd }, cr:{ l:'couple', u:'N·m', t:null, d:0, f:r => r.cr } } },
   cpt:{ l:'CPT', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'qc', P:{ qc:{ l:'qc', u:'MPa', t:[1, 5, 15], d:1, f:r => r.qc }, fs:{ l:'fs', u:'MPa', t:null, d:3, f:r => r.fs }, u2:{ l:'u2', u:'kPa', t:null, d:0, f:r => r.u2 }, rf:{ l:'Rf = fs/qc', u:'%', t:[1, 2, 4], d:1, f:r => ok(r.fs) && r.qc > 0 ? r.fs / r.qc * 100 : null } } },
-  pressio:{ l:'Pressiomètre', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'Pl', P:{ Pn:{ l:'p*LM', u:'MPa', t:[0.4, 1.2, 2], d:2, f:o => ok(o.Pl) && ok(o.p0) ? o.Pl - o.p0 : null }, Pl:{ l:'pLM', u:'MPa', t:[0.4, 1.2, 3], d:2, f:o => o.Pl }, EM:{ l:'EM', u:'MPa', t:[5, 15, 40], d:1, f:o => o.EM }, Pf:{ l:'pfM', u:'MPa', t:null, d:2, f:o => o.Pf } } },
+  pressio:{ l:'Pressiomètre', n:['mou', 'moyen', 'ferme', 'très ferme'], p:'Pl', P:{ Pn:{ l:'p*LM', u:'MPa', t:[0.4, 1.2, 2], d:2, f:o => plNet(o, o.p0) }, Pl:{ l:'pLM', u:'MPa', t:[0.4, 1.2, 3], d:2, f:o => o.Pl }, EM:{ l:'EM', u:'MPa', t:[5, 15, 40], d:1, f:o => o.EM }, Pf:{ l:'pfM', u:'MPa', t:null, d:2, f:o => o.Pf } } },
   forage:{ l:'Paramètres de forage', n:['très décomprimé', 'décomprimé', 'compact', 'horizon dur'], p:'Ir', pf:'CR', P:{ Ir:{ l:'Ir', u:'', t:[0.3, 0.5, 0.8], d:2, f:r => r.Ir }, Es:{ l:'Es : énergie spécifique (Teale)', u:'MJ/m³', t:null, d:1, f:r => r.Es }, Rdn:{ l:'Rd net = PO net · CR net / VIA', u:'', t:null, d:0, f:r => r.Rdn }, POn:{ l:'PO net', u:'bar', t:null, d:0, f:r => r.POn }, CRn:{ l:'CR net', u:'bar', t:null, d:0, f:r => r.CRn }, CR:{ l:'CR', u:'bar', t:null, d:0, f:r => r.CR }, VIA:{ l:'VIA', u:'m/h', t:null, d:0, f:r => r.VIA }, PO:{ l:'PO', u:'bar', t:null, d:0, f:r => r.PO }, PI:{ l:'PI', u:'bar', t:null, d:1, f:r => r.PI }, Id:{ l:'Id', u:'', t:null, d:1, f:r => r.Id } } } };
 const interpCol = (i, n) => { const a = [239, 227, 189], b = [122, 82, 48], t = n > 1 ? i / (n - 1) : 0; return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join(''); };
 const interpDark = (i, n) => n > 1 && i / (n - 1) > 0.45;
@@ -1936,8 +1938,8 @@ function coupeTracks(sd, all, offE){
   es.forEach(e => {
     const R = compute(e), z = e.z;
     if (e.key === 'pressio') {
-      const p0 = ok(R.p0) ? R.p0 : 0, ex = !!(R.pl && (R.pl.mode === 'extrapolée' || R.pl.mode === 'dernier palier')), pn = ok(R.out.Pl) ? R.out.Pl - p0 : null;
-      if (ok(pn)) pl.push({ eid:e.id, z, v:pn, pre:ex ? '> ' : '' }); if (ok(R.out.Pf)) pf.push({ eid:e.id, z, v:R.out.Pf - p0, pre:'' }); if (ok(R.out.EM)) em.push({ eid:e.id, z, v:R.out.EM, pre:'' });
+      const p0 = ok(R.p0) ? R.p0 : 0, ex = !!(R.pl && (R.pl.mode === 'extrapolée' || R.pl.mode === 'dernier palier')), pn = plNet(R.out, p0), pfn = pfNet(R.out, p0);
+      if (ok(pn)) pl.push({ eid:e.id, z, v:pn, pre:ex ? '> ' : '' }); if (ok(pfn)) pf.push({ eid:e.id, z, v:pfn, pre:'' }); if (ok(R.out.EM)) em.push({ eid:e.id, z, v:R.out.EM, pre:'' });
       if (ok(R.p0)) sh.push({ eid:e.id, z, v:R.p0, pre:'' });
       if (ok(R.out.EM) && ok(pn) && pn > 0) rat.push({ eid:e.id, z, t:(ex ? '<' : '') + fx(R.out.EM / pn, 1) });
       if (e.com && e.com.trim()) obs.push({ eid:e.id, z, t:e.com.trim() });
