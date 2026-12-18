@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Card } from '@/components/ui/card'
 import { depthMax } from '@/core/calc'
+import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
-import type { LigneTerrass } from '@/core/terrass'
+import { TALUS, type LigneTerrass } from '@/core/terrass'
 import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
 import { cn, fmtNum } from '@/lib/utils'
@@ -102,26 +103,44 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const nProj = L.find((l) => l.nappeSrc === 'projet')?.zNappe ?? null
   const nPts = L.map((l, k) => (l.zNappe !== null ? ([xc(k), l.zNappe] as [number, number]) : null)).filter((q): q is [number, number] => !!q)
   const xG = gL(0), xD = gR(n - 1)
-  // talus : aux bords de chaque suite de sondages sur la même plateforme, du fond de fouille jusqu'au TN (ou au fond de la plateforme voisine)
-  const talus: React.ReactNode[] = [], pentes = new Set<string>()
-  const penteTxt = (pen: number) => (Math.abs(pen - 1.5) < 1e-6 ? '3/2' : Math.abs(pen - 1) < 1e-6 ? '1/1' : Math.abs(pen - 2) < 1e-6 ? '2/1' : `${fmtNum(pen, 2)}/1`)
+  // talus aux bords de chaque suite de sondages sur la même plateforme (pente du projet, H/V) :
+  //  · déblai : du fond de fouille de la plateforme la plus basse jusqu'au TN (ou au fond de la plateforme voisine), en montant vers l'extérieur ;
+  //  · remblai : du fond de forme de la plateforme en remblai jusqu'au terrain (TN ou plateforme voisine plus basse), en descendant vers l'extérieur
+  const talus: React.ReactNode[] = []
+  const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
+  const penteTxt = Math.abs(pen - 1.5) < 1e-3 ? '3/2' : Math.abs(pen - 1) < 1e-3 ? '1/1' : Math.abs(pen - 2) < 1e-3 ? '2/1' : `${fmtNum(pen, 2)}/1`
+  const hx = useReel ? sc : pxm // échelle horizontale de l'emprise
   L.forEach((l, k) => {
-    if (l.zFF === null || !l.fouille || l.emprise === null) return
-    const zf = l.zFF - (l.purge ?? 0), pen = l.emprise / l.fouille
+    if (l.zFF === null) return
+    const zf = l.zFF - (l.purge ?? 0)
     for (const side of [-1, 1] as const) {
       const nb = L[k + side]
       if (nb && nb.pl?.id === l.pl?.id && nb.zFF !== null) continue // même plateforme : pas de bord
+      const xe = side < 0 ? gL(k) : gR(k), tn = tnAt(xe)
+      // déblai
       const fNb = nb && nb.zFF !== null ? nb.zFF - (nb.purge ?? 0) : null
-      if (fNb !== null && fNb <= zf + 1e-6) continue // la plateforme voisine est plus basse : c'est elle qui porte le talus
-      const xe = side < 0 ? gL(k) : gR(k), zTop = fNb !== null ? Math.min(tnAt(xe), fNb) : tnAt(xe), hh = zTop - zf
-      if (hh < 0.05) continue
-      const xb = xe + side * hh * pen * (useReel ? sc : pxm) // emprise à l'échelle horizontale
-      pentes.add(penteTxt(pen))
-      talus.push(<g key={`t${k}${side}`}>
-        <polygon points={`${xe},${Y(zf)} ${xb},${Y(zTop)} ${xe},${Y(zTop)}`} fill="url(#tr-d)" opacity={0.6} />
-        <line x1={xe} y1={Y(zf)} x2={xb} y2={Y(zTop)} stroke={DEB} strokeWidth={1.6} />
-        <title>{`${l.sd.name} : talus ${penteTxt(pen)} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
-      </g>)
+      if (!(fNb !== null && fNb <= zf + 1e-6)) {
+        const zH = fNb !== null ? Math.min(tn, fNb) : tn, hh = zH - zf
+        if (hh >= 0.05) {
+          const xb = xe + side * hh * pen * hx
+          talus.push(<g key={`td${k}${side}`}>
+            <polygon points={`${xe},${Y(zf)} ${xb},${Y(zH)} ${xe},${Y(zH)}`} fill="url(#tr-d)" opacity={0.6} />
+            <line x1={xe} y1={Y(zf)} x2={xb} y2={Y(zH)} stroke={DEB} strokeWidth={1.6} />
+            <title>{`${l.sd.name} : talus de déblai ${penteTxt} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
+          </g>)
+        }
+      }
+      // remblai
+      if (nb && nb.zFF !== null && nb.zFF >= l.zFF - 1e-6) continue // plateforme voisine plus haute : c'est elle qui porte le talus
+      const zB = nb && nb.zFF !== null ? Math.max(tn, nb.zFF) : tn, hr = l.zFF - zB
+      if (hr >= 0.05) {
+        const xb = xe + side * hr * pen * hx
+        talus.push(<g key={`tr${k}${side}`}>
+          <polygon points={`${xe},${Y(l.zFF)} ${xb},${Y(zB)} ${xe},${Y(zB)}`} fill="url(#tr-r)" />
+          <line x1={xe} y1={Y(l.zFF)} x2={xb} y2={Y(zB)} stroke={REM} strokeWidth={1.6} />
+          <title>{`${l.sd.name} : talus de remblai ${penteTxt} sur ${f2(hr)} m, emprise ${f2(hr * pen)} m`}</title>
+        </g>)
+      }
     }
   })
   // couches corrélées : même couche reliée d'un sondage au suivant (dans l'ordre), sinon biseau jusqu'au milieu
@@ -160,8 +179,8 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     const opts: [('d' | 'g' | 'b'), Box][] = [['d', { x0: x0 + w + 6, x1: x0 + w + 6 + tw, y0: yy - 8, y1: yy + 5 }], ['g', { x0: x0 - 6 - tw, x1: x0 - 6, y0: yy - 8, y1: yy + 5 }]]
     const lw = Math.max(f2(z).length, txt.length - f2(z).length - 3) * 5.4
     const bas: Box = { x0: xc(k) - lw / 2, x1: xc(k) + lw / 2, y0: yy + 4, y1: yy + 27 }
-    const ok = opts.find(([, b]) => b.x0 > ML && b.x1 < W - 2 && ![...obst, ...cols].some((o) => hit(o, b)))
-    const pick = ok ?? ['b', bas] as ['b', Box]
+    const libre = opts.find(([, b]) => b.x0 > ML && b.x1 < W - 2 && ![...obst, ...cols].some((o) => hit(o, b)))
+    const pick = libre ?? ['b', bas] as ['b', Box]
     obst.push(pick[1]); return pick[0]
   })
 
@@ -178,7 +197,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
-        {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {[...pentes].join(', ')}</span>}
+        {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
