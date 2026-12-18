@@ -5,7 +5,20 @@ export interface CoupeRow { sondage: string; top: number; base: number; litho: s
   /** n° de la couche (colonne stratigraphique) dans le tableau d'origine, lu sur une image */
   couche?: number
   /** unité stratigraphique (colonne stratigraphique) */
-  strat?: string }
+  strat?: string
+  /** outil de forage du sondage (clé d'OUTILS, diamètre en mm) ; `txt` : libellé d'origine quand l'outil n'est pas reconnu */
+  outil?: { k: string; d: string; txt?: string }
+  /** figuré d'origine (nom du motif Jean Lutz, ex. « Sables graveleux ») et sa couleur (#rrggbb) */
+  fig?: string; rgb?: string }
+
+/** Outil de forage reconnu dans un libellé libre (« Tarière ∅ 63 mm ») : clé d'OUTILS ou '' ; diamètre en mm (nombre seul) */
+export function outilOf(txt: string): { k: string; d: string } {
+  const t = txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const k = /tari/.test(t) ? 'tariere' : /tricone/.test(t) ? 'tricone' : /carot/.test(t) ? 'carottier' : /fond de trou|\bmft\b|marteau/.test(t) ? 'mft'
+    : /trepan|lame|pdc/.test(t) ? 'lames' : /battage|pointe/.test(t) ? 'battage' : /pelle|tranch/.test(t) ? 'pelle' : /manuel|pioche|beche/.test(t) ? 'manuel' : ''
+  const d = /(\d+(?:[.,]\d+)?)\s*mm\b/.exec(t)?.[1] ?? /[∅øØ]\s*(\d+(?:[.,]\d+)?)/.exec(txt)?.[1] ?? ''
+  return { k, d: d.replace('.', ',') }
+}
 
 /** Reconnaît les colonnes (en-tête libre) : sondage, de/début/toit, à/fin/mur, lithologie/description ; sinon 1er texte, 2 nombres, 2ᵉ texte */
 export function parseCoupes(rows: unknown[][]): CoupeRow[] {
@@ -150,19 +163,26 @@ export function parseCoupeGte(text: string): CoupeRow[] {
 
 /**
  * Export XML « .epf.xml » de Jean Lutz : l'élément « Lithologie » liste les strates (Text, DepthInit, DepthEnd en mm). Le fichier ne donne ni nom de sondage ni coordonnées :
- * le nom vient du fichier (« ASP1.epf.xml » → SP1 : le « A » de tête du préfixe Lutz est retiré).
+ * le nom vient du fichier (« ASP1.epf.xml » → SP1 : le « A » de tête du préfixe Lutz est retiré). Sont aussi lus le figuré de chaque strate (nom du motif
+ * et couleur) et l'outil de forage (élément « Outil »).
  */
 export function parseCoupeXml(text: string, fileName: string): CoupeRow[] {
   const sondage = fileName.replace(/^.*[\\/]/, '').replace(/(\.epf)?\.xml$/i, '').trim().replace(/^A(?=[A-Za-z]{2}\d)/, '')
   const blk = /<Element\s+name="Lithologie"[^>]*>([\s\S]*?)<\/Element>/.exec(text)?.[1]
   if (!sondage || !blk) return []
   const un = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim()
+  const items = (b: string) => [...b.matchAll(/<Item\b[^>]*>([\s\S]*?)<\/Item>/g)].map((m) => (k: string) => new RegExp('<' + k + '>([\\s\\S]*?)</' + k + '>', 'i').exec(m[1])?.[1])
+  const hex = (c?: string) => { const v = ['red', 'green', 'blue'].map((k) => Number(new RegExp('<' + k + '>(\\d+)</' + k + '>').exec(c ?? '')?.[1])); return v.every((x) => Number.isFinite(x) && x >= 0 && x <= 255) ? '#' + v.map((x) => x.toString(16).padStart(2, '0')).join('') : undefined }
+  // outil : l'élément « Outil » (texte libre, ex. « Tarière ∅ 63 mm ») ; s'il y en a plusieurs, celui qui couvre la plus grande hauteur
+  const ob = /<Element\s+name="Outil"[^>]*>([\s\S]*?)<\/Element>/.exec(text)?.[1]
+  const outils = items(ob ?? '').map((g) => ({ txt: un(g('Text') ?? ''), h: (Number(g('DepthEnd')) || 0) - (Number(g('DepthInit')) || 0) })).filter((o) => o.txt).sort((a, b) => b.h - a.h)
+  const outil = outils[0] ? { ...outilOf(outils[0].txt), txt: outils[0].txt } : undefined
   const out: CoupeRow[] = []
-  for (const it of blk.matchAll(/<Item\b[^>]*>([\s\S]*?)<\/Item>/g)) {
-    const g = (k: string) => new RegExp('<' + k + '>([\\s\\S]*?)</' + k + '>').exec(it[1])?.[1]
+  for (const g of items(blk)) {
     const top = Number(g('DepthInit')) / 1000, base = Number(g('DepthEnd')) / 1000
     if (!Number.isFinite(top) || !Number.isFinite(base) || !(base > top)) continue
-    out.push({ sondage, top, base, litho: un(g('Text') ?? '') || 'Non défini' })
+    const fb = g('Figures'), fig = un(/<name\b[^>]*>([\s\S]*?)<\/name>/.exec(fb ?? '')?.[1] ?? ''), rgb = hex(/<color>([\s\S]*?)<\/color>/.exec(fb ?? '')?.[1])
+    out.push({ sondage, top, base, litho: un(g('Text') ?? '') || 'Non défini', ...(outil ? { outil } : {}), ...(fig ? { fig } : {}), ...(fb && rgb ? { rgb } : {}) })
   }
   return out
 }

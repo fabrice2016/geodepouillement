@@ -98,3 +98,21 @@ describe('coupes : export XML Jean Lutz (.epf.xml)', () => {
     expect(parseCoupeXml(XML, 'ART1.epf.xml')[0].sondage).toBe('RT1')
   })
 })
+
+import { outilOf } from './coupes'
+describe('coupes XML Jean Lutz : outil de forage et figurés', () => {
+  const fig = (n: string, r: number, g: number, b: number) => `<Font><name>Arial</name><color><red>0</red><green>0</green><blue>0</blue></color></Font><Figures><name lg="0">${n}</name><width>16</width><color><red>${r}</red><green>${g}</green><blue>${b}</blue></color></Figures>`
+  const XML = `<root><Element name="Lithologie"><Item index="1"><Text>Remblais sableux brun</Text><DepthInit>0</DepthInit><DepthEnd>400</DepthEnd>${fig('Remblais', 0, 0, 0)}</Item>`
+    + `<Item index="2"><Text>sable fin graveleux</Text><DepthInit>400</DepthInit><DepthEnd>6500</DepthEnd>${fig('Sables graveleux', 210, 135, 50)}</Item></Element>`
+    + '<Element name="Outil"><Item index="1"><text>Tarière ∅ 63 mm</text><DepthInit>0</DepthInit><DepthEnd>8100</DepthEnd></Item></Element></root>'
+  it('lit le figuré (nom, couleur du motif) de chaque strate et l’outil du sondage', () => {
+    const r = parseCoupeXml(XML, 'ASP1.epf.xml')
+    expect(r.map((x) => [x.fig, x.rgb])).toEqual([['Remblais', '#000000'], ['Sables graveleux', '#d28732']])
+    expect(r[0].outil).toEqual({ k: 'tariere', d: '63', txt: 'Tarière ∅ 63 mm' })
+  })
+  it('reconnaît l’outil et le diamètre dans un libellé libre', () => {
+    expect(outilOf('Carottier ø 101')).toEqual({ k: 'carottier', d: '101' })
+    expect(outilOf('Tricône 115 mm')).toEqual({ k: 'tricone', d: '115' })
+    expect(outilOf('Taillant 76,5 mm')).toEqual({ k: '', d: '76,5' })
+  })
+})

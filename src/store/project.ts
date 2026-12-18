@@ -152,14 +152,17 @@ export const actions = {
     })
   },
   /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
-  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number }[], opt: { create: boolean; key: (s: string) => string }) {
-    const res = { sondages: 0, strates: 0, couches: 0, crees: 0 }
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string }[], opt: { create: boolean; key: (s: string) => string }) {
+    /** `figs` : figuré d'origine de chaque lithologie touchée (id → nom du motif), pour les coupes imprimables ; `outils` : sondages dont l'outil est repris */
+    const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, figs: {} as Record<string, string> }
+    // couleur d'origine d'une nouvelle lithologie, sauf trop sombre (noir / brun foncé : c'est la couleur du trait du motif, illisible en fond)
+    const clair = (h?: string) => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h ?? ''); if (!m) return undefined; const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b >= 90 ? h!.toLowerCase() : undefined }
     useProject.getState().edit((d) => {
       const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3', '#c2a0a0', '#a0b8c2']
       const lk = (s: string) => s.trim().toLowerCase()
-      const layerOf = (name: string) => {
+      const layerOf = (name: string, rgb?: string) => {
         let l = d.layers.find((x) => lk(x.name) === lk(name))
-        if (!l) { l = { id: uid('L'), name, color: cols[d.layers.length % cols.length], prof: d.profiles[0].id }; d.layers.push(l); res.couches++ }
+        if (!l) { l = { id: uid('L'), name, color: clair(rgb) ?? cols[d.layers.length % cols.length], prof: d.profiles[0].id }; d.layers.push(l); res.couches++ }
         return l.id
       }
       const groups = new Map<string, typeof rows>()
@@ -170,7 +173,9 @@ export const actions = {
         if (rs[0].x != null) s.x = rs[0].x
         if (rs[0].y != null) s.y = rs[0].y
         if (rs[0].zt != null) s.zt = rs[0].zt
-        s.strata = rs.sort((a, b) => a.top - b.top).map((r) => ({ id: uid('T'), layerId: layerOf(r.litho), top: r.top, base: r.base, ...(r.strat?.trim() ? { strat: r.strat.trim() } : {}) }))
+        s.strata = rs.sort((a, b) => a.top - b.top).map((r) => { const layerId = layerOf(r.litho, r.rgb); if (r.fig) res.figs[layerId] = r.fig; return { id: uid('T'), layerId, top: r.top, base: r.base, ...(r.strat?.trim() ? { strat: r.strat.trim() } : {}) } })
+        const o = rs.find((r) => r.outil)?.outil
+        if (o) { if (o.k) s.outil = { k: o.k, d: o.d }; else if (o.txt) s.meta = { ...(s.meta ?? {}), outil: o.txt, ...(o.d ? { diam: o.d } : {}) }; res.outils++ }
         const n = rs.find((r) => r.nappe != null)?.nappe; if (n != null) s.nappe = n
         res.sondages++; res.strates += rs.length
       }

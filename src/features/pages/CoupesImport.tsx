@@ -10,6 +10,8 @@ import { parseCoupeOcr } from '@/lib/coupesImage'
 import { parseNum } from '@/lib/io'
 import { nameKey } from '@/lib/niveau'
 import { actions, useProject } from '@/store/project'
+import { CP_INIT, useUI } from '@/store/ui'
+import { engine } from '@/core/raw/api'
 import { fmtNum } from '@/lib/utils'
 
 /** Import des coupes (strates) depuis un fichier Excel / CSV : sondage, de, à, lithologie */
@@ -67,13 +69,18 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
   }
   const apply = () => {
     const r = actions.applyCoupes(rows!, { create, key: nameKey })
-    toast.success(`Coupes importées : ${r.strates} strate(s) sur ${r.sondages} sondage(s)${r.crees ? `, ${r.crees} sondage(s) créé(s)` : ''}${r.couches ? `, ${r.couches} lithologie(s) ajoutée(s)` : ''}`)
+    // figuré d'origine → figuré des coupes imprimables, sans remplacer un figuré déjà choisi pour la lithologie
+    const u = useUI.getState(), lit = { ...(u.cp.lit ?? {}) }
+    let nf = 0
+    for (const [lid, nom] of Object.entries(r.figs)) { if (lit[lid]?.fig) continue; const k = engine.coupeApi.cpAutoFig(nom); if (k) { lit[lid] = { ...(lit[lid] ?? {}), fig: k }; nf++ } }
+    if (nf) u.set({ cp: { ...CP_INIT, ...u.cp, lit } })
+    toast.success(`Coupes importées : ${r.strates} strate(s) sur ${r.sondages} sondage(s)${r.crees ? `, ${r.crees} sondage(s) créé(s)` : ''}${r.couches ? `, ${r.couches} lithologie(s) ajoutée(s)` : ''}${r.outils ? `, outil de forage repris sur ${r.outils} sondage(s)` : ''}${nf ? `, ${nf} figuré(s) repris` : ''}`)
     onOpenChange(false)
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, ou capture d’un tableau de couches collée avec Ctrl+V (lecture OCR, à vérifier), ou export texte (.txt) ou XML (.epf.xml) Jean Lutz, un forage par fichier : plusieurs fichiers peuvent être choisis ensemble. Le texte et le PDF reprennent aussi X, Y et Z ; le XML n'a pas de nom de sondage, il est tiré du nom du fichier (ASP1.epf.xml → SP1). Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Importer des coupes (strates)</DialogTitle><DialogDescription>Fichier Excel ou CSV avec une ligne par strate : sondage, profondeur de début, profondeur de fin (m/TN) et lithologie (une colonne « nappe » facultative est aussi lue) — ou PDF de coupes Jean Lutz (EXGTE), un forage par page, ou capture d’un tableau de couches collée avec Ctrl+V (lecture OCR, à vérifier), ou export texte (.txt) ou XML (.epf.xml) Jean Lutz, un forage par fichier : plusieurs fichiers peuvent être choisis ensemble. Le texte et le PDF reprennent aussi X, Y et Z ; le XML n'a pas de nom de sondage, il est tiré du nom du fichier (ASP1.epf.xml → SP1), et il donne en plus l'outil de forage et son diamètre (Équipement du forage) et le figuré de chaque couche (coupes imprimables). Les lithologies sont rapprochées de celles du projet par leur nom ; les nouvelles sont créées. La coupe des sondages concernés est remplacée.</DialogDescription></DialogHeader>
         <input ref={file} type="file" multiple accept=".xlsx,.xlsm,.xls,.ods,.csv,.txt,.xml,.pdf,image/*,text/csv,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void load(fs) }} />
         {!rows ? (
           <button type="button" onClick={() => file.current?.click()} disabled={busy} className="grid w-full place-items-center gap-2 rounded-lg border-2 border-dashed p-8 text-sm text-muted-foreground hover:bg-accent/40">
@@ -110,7 +117,8 @@ export function CoupesImport({ open, onOpenChange }: { open: boolean; onOpenChan
                 <tr key={g.k} className="border-t align-top"><td className="px-2 py-1 font-medium">{g.name}</td>
                   <td className="px-2 py-1">{g.found ? 'oui (coupe remplacée)' : <span className={create ? 'text-primary' : 'text-muted-foreground'}>{create ? 'créé' : 'absent (ignoré)'}</span>}</td>
                   <td className="num px-2 py-1 text-right">{g.rs.length}</td>
-                  <td className="px-2 py-1 text-xs text-muted-foreground">{g.rs.map((r) => `${fmtNum(r.top, 2)}–${fmtNum(r.base, 2)} ${r.litho}`).join(' · ')}</td></tr>))}</tbody></table>
+                  <td className="px-2 py-1 text-xs text-muted-foreground">{g.rs.map((r) => `${fmtNum(r.top, 2)}–${fmtNum(r.base, 2)} ${r.litho}${r.fig ? ` [${r.fig}]` : ''}`).join(' · ')}
+                    {g.rs[0].outil && <div className="mt-0.5 text-foreground/80">Outil : {g.rs[0].outil.txt ?? g.rs[0].outil.k}{g.rs[0].outil.k ? '' : ' (non reconnu : repris dans l’en-tête des coupes)'}</div>}</td></tr>))}</tbody></table>
           </div>
           )}
           <label className="flex items-center gap-2 text-sm"><Switch checked={create} onCheckedChange={setCreate} />Créer les sondages absents du projet</label>
