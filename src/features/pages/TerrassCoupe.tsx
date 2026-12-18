@@ -107,7 +107,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   /** plateforme voisine (côté -1 ou +1) d'une autre plateforme, avec un fond de forme défini */
   const autre = (k: number, side: -1 | 1) => { const nb = L[k + side]; return nb && nb.zFF !== null && L[k].zFF !== null && nb.pl?.id !== L[k].pl?.id ? nb : null }
   /** fond de terrassement au droit de x dans la bande du sondage k : fond de forme de sa plateforme,
-   *  relevé près d'une plateforme voisine plus haute par le talus qui descend de son bord (la purge reste une poche locale) */
+   *  relevé près d'une plateforme voisine plus haute par le talus qui descend de son bord (la purge, dessinée à part, suit ce fond) */
   const fondAt = (k: number, x: number) => {
     const l = L[k]; let f = l.zFF as number
     const g = autre(k, -1), d = autre(k, 1)
@@ -154,6 +154,29 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     for (let i = 0; i <= N; i++) { const x = (W * i) / N; pts.push(`${x},${Y(Math.min(tnAt(x), plancher(x)))}`) }
     excav.push(`M0,0 L${pts.join(' L')} L${W},0 Z`)
   }
+  // purge et substitution : une couche continue de matériau d'apport sous le fond de forme (déblai) ou sous le terrain naturel (remblai),
+  // d'épaisseur interpolée entre les sondages (nulle au droit d'un sondage sans purge), pour ne pas laisser de poches isolées sous les remblais
+  const ep = L.map((l) => (l.zFF !== null ? l.purge ?? 0 : 0))
+  const purgeAt = (x: number) => {
+    if (x < gL(0) || x > gR(n - 1)) return 0
+    if (x <= XS[0]) return ep[0]
+    if (x >= XS[n - 1]) return ep[n - 1]
+    let k = 0; while (k < n - 2 && x > XS[k + 1]) k++
+    const u = (x - XS[k]) / ((XS[k + 1] - XS[k]) || 1)
+    return ep[k] * (1 - u) + ep[k + 1] * u
+  }
+  const purgeD: string[] = []
+  if (ep.some((e) => e > 0)) {
+    const xa = gL(0), xb = gR(n - 1), N = Math.max(80, Math.round((xb - xa) / 4))
+    let run: [number, number, number][] = []
+    const ferme = () => { if (run.length > 1) purgeD.push(`M${run.map(([x, t]) => `${x},${Y(t)}`).join(' L')} L${[...run].reverse().map(([x, t, e]) => `${x},${Y(t - e)}`).join(' L')} Z`); run = [] }
+    for (let i = 0; i <= N; i++) {
+      const x = xa + ((xb - xa) * i) / N, e = purgeAt(x)
+      if (e > 1e-3) run.push([x, Math.min(tnAt(x), plancher(x)), e]); else { if (run.length) run.push([x, Math.min(tnAt(x), plancher(x)), 0]); ferme() }
+    }
+    ferme()
+  }
+  const purgeTitre = `Purge et substitution par un matériau d’apport, épaisseur interpolée entre sondages : ${L.flatMap((l, k) => (ep[k] > 0 ? [`${l.sd.name} ${f2(ep[k])} m`] : [])).join(', ')}. Sous le fond de forme en déblai, sous le terrain naturel en remblai.`
   const tnPath = [`M${gL(0)},${Y(L[0].tn as number)}`, ...L.map((l, k) => `L${xc(k)},${Y(l.tn as number)}`), `L${gR(n - 1)},${Y(L[n - 1].tn as number)}`].join(' ')
   const ticks: number[] = []; const pas = zTop - zBot > 12 ? 2 : 1
   for (let z = zBot; z <= zTop; z += pas) ticks.push(z)
@@ -164,13 +187,15 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const zDe = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return zTop - ((e.clientY - r.top) * (H / r.height) - MT) / pxm }
   const borne = (l: LigneTerrass, z: number) => Math.round(Math.max(zBot, Math.min(Math.min(l.zFF ?? Infinity, l.tn as number), z)) * 20) / 20
   const segAssise: string[] = []
+  // fouilles des fondations ouvertes (à partir de la phase 5 du phasage) : rien ne reste dedans (sol, remblai, matériau d'apport)
+  const fouilles = phase >= 5 ? L.flatMap((l, k) => { const z = zA(l); return l.zFF !== null && z !== null && l.zFF > z ? [{ x: xc(k) - CW / 2 - 8, y: Y(l.zFF), width: CW + 16, height: (l.zFF - z) * pxm }] : [] }) : []
   L.forEach((l, k) => { const z = zA(l); if (z === null) return; const prev = k > 0 ? zA(L[k - 1]) : null; segAssise.push(`${prev !== null ? 'L' : 'M'}${xc(k)},${Y(z)}`) })
   // nappe continue : de projet (horizontale), sinon reliée entre les sondages où elle est mesurée, prolongée à plat en tirets
   const NAP = '#2563eb'
   const nProj = L.find((l) => l.nappeSrc === 'projet')?.zNappe ?? null
   const nPts = L.map((l, k) => (l.zNappe !== null ? ([xc(k), l.zNappe] as [number, number]) : null)).filter((q): q is [number, number] => !!q)
   const xG = gL(0), xD = gR(n - 1)
-  // talus aux bords de chaque suite de sondages sur la même plateforme (pente du projet, H/V), à partir du fond de forme (la purge, locale, n'en crée pas) :
+  // talus aux bords de chaque suite de sondages sur la même plateforme (pente du projet, H/V), à partir du fond de forme (la purge n'en crée pas) :
   //  · entre deux plateformes de niveaux différents : un seul talus, porté par la plateforme haute, qui descend de son bord jusqu'au fond de la plateforme basse
   //    (déblai sous le terrain naturel, remblai au-dessus) ; le hachurage et le fond de forme de la plateforme basse le suivent ;
   //  · en bout de coupe (ou contre un sondage sans plateforme) : déblai du fond de forme jusqu'au TN, ou remblai du fond de forme jusqu'au TN
@@ -278,7 +303,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
-        {phase >= 3 && L.some((l) => (l.purge ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Substitution (purge)</span>}
+        {vis(3) && purgeD.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Purge · matériau d’apport</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
@@ -312,15 +337,20 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             {phase >= 2 && <mask id="tr-exc" maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H}>
               <rect x={0} y={0} width={W} height={H} fill="#fff" />
               {excav.map((d, i) => <path key={i} d={d} fill="#000" />)}
-              {phase >= 3 && L.map((l, k) => (l.purge ?? 0) > 0 && l.zFF !== null && <rect key={'mp' + k} x={xc(k) - CW / 2 - 3} y={Y(Math.min(l.zFF, l.tn as number))} width={CW + 6} height={(l.purge as number) * pxm} fill="#000" />)}
-              {phase >= 5 && L.map((l, k) => { const z = zA(l); return l.zFF !== null && z !== null && l.zFF > z && <rect key={'mf' + k} x={xc(k) - CW / 2 - 8} y={Y(l.zFF)} width={CW + 16} height={(l.zFF - z) * pxm} fill="#000" /> })}
+              {phase >= 3 && purgeD.map((d, i) => <path key={'mp' + i} d={d} fill="#000" />)}
+              {fouilles.map((f, i) => <rect key={'mf' + i} {...f} fill="#000" />)}
+            </mask>}
+            {fouilles.length > 0 && <mask id="tr-fou" maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H}>
+              <rect x={0} y={0} width={W} height={H} fill="#fff" />
+              {fouilles.map((f, i) => <rect key={i} {...f} fill="#000" />)}
             </mask>}
             <clipPath id="tr-clip"><rect x={0} y={0} width={W} height={Y(zBot)} /></clipPath>
           </defs>
           <text x={ML - 8} y={MT - 10} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">NGF</text>
           {ticks.map((z) => <g key={z}><line x1={ML - 4} x2={W - MR} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ML - 8} y={Y(z) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(z, 0)}</text></g>)}
           <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)" pointerEvents="none">{correlNodes}</g></g>
-          {zones.filter((z) => vis(z.ph) && !(sansVides && z.ph === 2)).map((z) => z.n)}
+          <g mask={fouilles.length > 0 ? 'url(#tr-fou)' : undefined}>{zones.filter((z) => vis(z.ph) && !(sansVides && z.ph === 2)).map((z) => z.n)}</g>
+          {vis(3) && purgeD.length > 0 && <g clipPath="url(#tr-clip)" mask={fouilles.length > 0 ? 'url(#tr-fou)' : undefined}>{purgeD.map((d, i) => <path key={'pg' + i} d={d} fill="url(#tr-s)" stroke={DEB} strokeWidth={1.2} strokeDasharray="3 2" strokeLinejoin="round"><title>{purgeTitre}</title></path>)}</g>}
           {useReel && <g>
             <line x1={XV[0]} x2={XV[n - 1]} y1={Y(zBot) + 10} y2={Y(zBot) + 10} stroke="hsl(var(--border))" />
             {ticksD.map((d) => <g key={'d' + d}><line x1={XV[0] + d * sc} x2={XV[0] + d * sc} y1={Y(zBot) + 7} y2={Y(zBot) + 13} stroke="hsl(var(--muted-foreground))" /><text x={XV[0] + d * sc} y={Y(zBot) + 25} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(d, pasD < 1 ? 1 : 0)}</text></g>)}
@@ -347,7 +377,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           ))}
           {phase >= 2 && <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.2} strokeOpacity={0.55} strokeDasharray="3 3"><title>Terrain naturel initial</title></path>}
           <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} mask={phase >= 2 ? 'url(#tr-exc)' : undefined} />
-          <g clipPath="url(#tr-clip)">{talus.filter((t) => vis(t.ph)).map((t) => t.n)}</g>
+          <g mask={fouilles.length > 0 ? 'url(#tr-fou)' : undefined}><g clipPath="url(#tr-clip)">{talus.filter((t) => vis(t.ph)).map((t) => t.n)}</g></g>
           {L.map((l, k) => { // travaux sous la nappe
             if (!vis(2) || !(l.sousNappe && l.sousNappe > 0) || l.zNappe === null || l.zFF === null) return null
             const bas = l.zNappe - l.sousNappe
@@ -387,11 +417,6 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
                   if (!sous && d0 !== null) { out.push(<line key={i} x1={d0} x2={x} y1={Y(f)} y2={Y(f)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" />); d0 = null }
                 }
                 return <>{out}</>
-              })()}
-              {vis(3) && (l.purge ?? 0) > 0 && (() => {
-                // la purge part du fond de forme en déblai, du terrain naturel en remblai
-                const z0 = Math.min(l.zFF as number, l.tn as number)
-                return <rect x={xc(k) - CW / 2 - 3} y={Y(z0)} width={CW + 6} height={(l.purge as number) * pxm} fill={phase >= 3 ? 'url(#tr-s)' : 'none'} stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous ${(l.tn as number) < (l.zFF as number) ? 'le terrain naturel (zone remblayée)' : 'le fond de forme'}, de ${f2(z0)} à ${f2(z0 - (l.purge as number))}${phase >= 3 ? ' · sol retiré, remplacé par un matériau de substitution' : ''}`}</title></rect>
               })()}
             </g>
           ))}
