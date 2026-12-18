@@ -32,6 +32,7 @@ const PrintPage = React.lazy(() => import('@/features/pages/Print').then((m) => 
 const IsoPage = React.lazy(() => import('@/features/pages/Iso').then((m) => ({ default: m.IsoPage })))
 const AgressPage = React.lazy(() => import('@/features/pages/Agress').then((m) => ({ default: m.AgressPage })))
 const TerrassPage = React.lazy(() => import('@/features/pages/Terrass').then((m) => ({ default: m.TerrassPage })))
+const EauPage = React.lazy(() => import('@/features/pages/Eau').then((m) => ({ default: m.EauPage })))
 const BrutsPage = React.lazy(() => import('@/features/raw/BrutsPage').then((m) => ({ default: m.BrutsPage })))
 
 export default function App() {
@@ -71,7 +72,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   }, [cmdOpen, setCmd])
 
-  const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage, agress: AgressPage, terrass: TerrassPage }[page]
+  const Page = { apercu: Overview, bruts: () => null, sondes: SondesPage, sondages: SondagesPage, mesures: MesuresPage, coupe: CoupePage, synthese: SynthesePage, plan: PlanPage, profils: ProfilsPage, print: PrintPage, guide: GuidePage, iso: IsoPage, referentiel: ReferentielPage, agress: AgressPage, terrass: TerrassPage, eau: EauPage }[page]
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-full flex-col md:flex-row bg-background text-foreground">

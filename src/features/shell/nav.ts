@@ -1,4 +1,4 @@
-import { TestTubes, BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, Gauge, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Mountain, Ruler, Table2 } from 'lucide-react'
+import { Droplets, TestTubes, BarChart3, BookMarked, BookOpen, Box, Printer, ChartSpline, Gauge, FlaskConical, Layers, LayoutDashboard, Map as MapIcon, Mountain, Ruler, Table2 } from 'lucide-react'
 import type { Page } from '@/store/ui'
 
 /**
@@ -27,6 +27,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
       { page: 'bruts', label: 'Essais bruts', icon: FlaskConical, hint: 'Dépouillement des courbes, PV de laboratoire' },
       { page: 'mesures', label: 'Mesures', icon: Table2, hint: 'Valeurs retenues par sondage' },
       { page: 'agress', label: 'Essais au laboratoire', icon: TestTubes, hint: 'Synthèse des essais de laboratoire, agressivité des sols et eaux vis-à-vis du béton (NF EN 206), import des rapports PDF' },
+      { page: 'eau', label: 'Essais d’eau', icon: Droplets, hint: 'Dépouillement des essais de perméabilité : Porchet, Matsuo, charge constante, Lefranc à débit constant (NF EN ISO 22282-2), Lugeon, suivi piézométrique' },
       { page: 'sondes', label: 'Sondes', icon: Gauge, hint: 'Étalonnage et calibrage des sondes pressiométriques' },
     ],
   },

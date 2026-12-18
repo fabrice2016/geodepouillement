@@ -2,6 +2,7 @@ import { DATA_KEYS, TEST } from './catalog'
 import { ok, uid } from './geocore'
 import { normalizeDep } from './raw/api'
 import type { Layer, Project, Row, Sondage } from './types'
+import { EAU_TYPES, type EssaiEau } from './eau'
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v))
 
@@ -101,6 +102,7 @@ export function normalizeProject(s: any): Project | null {
     const g = s.adresseGeo
     if (g && Number.isFinite(+g.lon) && Number.isFinite(+g.lat)) proj.adresseGeo = { label: String(g.label ?? ''), context: String(g.context ?? ''), lon: +g.lon, lat: +g.lat, insee: String(g.insee ?? ''), commune: String(g.commune ?? '') }
   }
+  const eau = normEau(s.eau, new Set(sondages.map((x) => x.id))); if (eau.length) proj.eau = eau
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
   return proj
 }
@@ -116,8 +118,34 @@ export function toLegacyJson(p: Project) {
     ...(p.dossier ? { dossier: p.dossier } : {}),
     ...(p.terrass && p.terrass.plats.length ? { terrass: p.terrass } : {}),
     ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
+    ...(p.eau && p.eau.length ? { eau: p.eau } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }
+}
+
+/** Essais d'eau lus d'un fichier : types connus, relevés numériques, rattachement à un sondage existant */
+function normEau(t: unknown, ids: Set<string>): EssaiEau[] {
+  if (!Array.isArray(t)) return []
+  const nb = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
+  const pairs = (a: unknown) => (Array.isArray(a) ? a.filter((p) => Array.isArray(p) && p.length >= 2).map((p) => [nb(p[0]) ?? NaN, nb(p[1]) ?? NaN] as [number, number]).filter((p) => isFinite(p[0])) : [])
+  const win = (w: unknown) => (Array.isArray(w) && nb(w[0]) !== null && nb(w[1]) !== null ? [w[0], w[1]] as [number, number] : null)
+  const txt = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined)
+  return t.filter((e) => e && typeof e === 'object' && EAU_TYPES.some((q) => q.type === (e as EssaiEau).type)).map((x) => {
+    const e = x as Record<string, any>
+    const g: Record<string, number | null> = {}
+    if (e.g && typeof e.g === 'object') Object.entries(e.g).forEach(([k, v]) => { g[k] = nb(v) })
+    const opt: Record<string, string> = {}
+    if (e.opt && typeof e.opt === 'object') Object.entries(e.opt).forEach(([k, v]) => { if (typeof v === 'string') opt[k] = v })
+    const rep = e.rep && typeof e.rep === 'object' && typeof e.rep.sd === 'string' && typeof e.rep.key === 'string' && nb(e.rep.z) !== null && nb(e.rep.v) !== null ? { sd: e.rep.sd, key: e.rep.key, z: e.rep.z, v: e.rep.v } : null
+    const o: EssaiEau = { id: typeof e.id === 'string' && e.id ? e.id : uid('E'), type: e.type, sdId: typeof e.sdId === 'string' && ids.has(e.sdId) ? e.sdId : null, g, opt, pts: pairs(e.pts), report: e.report !== false, rep }
+    if (Array.isArray(e.pts2)) o.pts2 = pairs(e.pts2)
+    if (Array.isArray(e.rel)) o.rel = e.rel.filter((r: any) => r && typeof r.date === 'string').map((r: any) => ({ date: r.date.slice(0, 10), v: nb(r.v) }))
+    const w = win(e.win); if (w) o.win = w
+    const w2 = win(e.win2); if (w2) o.win2 = w2
+    for (const k of ['sdNom', 'nom', 'date', 'operateur', 'lith', 'remarque'] as const) { const v = txt(e[k]); if (v) o[k] = v }
+    if (nb(e.kRef) !== null) o.kRef = e.kRef
+    return o
+  })
 }
 
 /** Terrassements lus d'un fichier : champs contrôlés, plateformes sans identifiant écartées */

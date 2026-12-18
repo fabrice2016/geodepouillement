@@ -1,3 +1,4 @@
+import type { EssaiEau } from './eau'
 export type Row = { z: number } & { [k: string]: number | null }
 
 export interface Col {
@@ -84,6 +85,8 @@ export interface Project {
   refPlan?: { prevus: string; annules: string }
   /** Terrassements : plateformes projetées des ouvrages (RDC, sous-sol…) */
   terrass?: Terrass
+  /** Essais d'eau (perméabilité Porchet, Matsuo, Lefranc, Lugeon, suivi piézométrique) : relevés et dépouillement */
+  eau?: EssaiEau[]
   /** Données du module « Essais bruts » conservées telles quelles */
   depouillement?: unknown
 }

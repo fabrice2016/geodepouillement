@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-export type Page = 'apercu' | 'bruts' | 'sondes' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'profils' | 'print' | 'guide' | 'iso' | 'referentiel' | 'agress' | 'terrass'
-export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'profils', 'print', 'guide', 'iso', 'referentiel', 'agress', 'terrass']
+export type Page = 'apercu' | 'bruts' | 'sondes' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'profils' | 'print' | 'guide' | 'iso' | 'referentiel' | 'agress' | 'terrass' | 'eau'
+export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'profils', 'print', 'guide', 'iso', 'referentiel', 'agress', 'terrass', 'eau']
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'geodep-ui-v2'
