@@ -21,7 +21,7 @@ import { parseNum } from '@/lib/io'
 import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 
-const C1 = '#2563eb', C2 = '#dc2626', C3 = '#059669'
+const C1 = '#2563eb', C2 = '#dc2626', C3 = '#059669', CS = '#65a30d'
 
 /** k en puissance de 10 lisible : 2,48·10⁻⁵ */
 function KVal({ v, d = 2, className }: { v: number | null | undefined; d?: number; className?: string }) {
@@ -403,8 +403,24 @@ function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const setWin = (i: 0 | 1) => (x: number) => editE(e.id, (q) => { const w: [number, number] = [...r.win]; w[i] = snap(x); q.win = w }, 'win')
   const t0m = (e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')) === 't0'
   const setT0 = (x: number) => editE(e.id, (q) => { q.g.T0 = snap(x) }, 'T0')
-  const sat = e.g.satDeb != null && e.g.satFin != null && isFinite(e.g.satDeb) && isFinite(e.g.satFin) ? [e.g.satDeb, e.g.satFin] as const : null
+  const sat = e.type === 'matsuo' && e.g.satDeb != null && e.g.satFin != null && isFinite(e.g.satDeb) && isFinite(e.g.satFin) ? [e.g.satDeb, e.g.satFin] as const : null
   const debut = e.type === 'matsuo' || t0m || e.g.T0 != null
+  // saturation : bornes glissables ; la durée (min) suit les bornes
+  const setSat = (i: 0 | 1) => (x: number) => editE(e.id, (q) => {
+    const a = i === 0 ? snap(x) : q.g.satDeb ?? snap(x), b = i === 1 ? snap(x) : q.g.satFin ?? snap(x)
+    q.g.satDeb = a; q.g.satFin = b; q.g.sat = Math.round((Math.abs(b - a) * ft) / 60)
+  }, 'sat')
+  const tracerSat = () => editE(e.id, (q) => {
+    // proposition à ajuster : du premier remplissage jusqu'au point bas qui précède le début de l'essai
+    const ib = pts.findIndex((p) => p[0] >= r.T0)
+    const i0 = ib < 0 ? pts.length - 1 : ib
+    let fin = pts[0]?.[0] ?? 0, hmin = Infinity
+    for (let i = Math.floor(i0 / 2); i < i0; i++) if (r.h[i] <= hmin) { hmin = r.h[i]; fin = pts[i][0] }
+    const hm = Math.max(...r.h.slice(0, Math.max(1, i0 / 2)).filter((v) => isFinite(v)))
+    const deb = pts.find((p, i) => r.h[i] > 0.25 * hm)?.[0] ?? pts[0]?.[0] ?? 0
+    q.g.satDeb = snap(deb); q.g.satFin = snap(Math.max(fin, deb)); q.g.sat = Math.round(((q.g.satFin - q.g.satDeb) * ft) / 60)
+  }, 'sat')
+  const effacerSat = () => editE(e.id, (q) => { delete q.g.satDeb; delete q.g.satFin })
   const hpts = pts.map((p, i) => ({ x: p[0], y: r.h[i] * fh }))
   const lpts = r.C !== null ? pts.map((p, i) => ({ x: p[0], y: Math.log(r.h[i] + r.C!) })).filter((q) => isFinite(q.y)) : []
   const ft = tu === 's' ? 1 : tu === 'h' ? 3600 : 60
@@ -420,11 +436,16 @@ function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
       <div className="min-w-0 space-y-4">
       {res}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Hauteur d’eau au-dessus du fond" sub={t0m ? 'Glissez T₀ (début de l’essai), puis T₁ et T₂ (lectures dont on moyenne k).' : 'Glissez t₁ et t₂ pour choisir l’intervalle de calcul.'}>
+        <Card title="Hauteur d’eau au-dessus du fond" sub={<>
+          {t0m ? 'Glissez T₀ (début de l’essai), puis T₁ et T₂ (lectures dont on moyenne k).' : `Glissez ${debut ? 'T₀ (début de l’essai), ' : ''}t₁ et t₂ pour choisir l’intervalle de calcul.`}
+          {e.type === 'matsuo' && pts.length > 1 && (sat
+            ? <> Saturation : glissez S₁ et S₂. <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={effacerSat}>Retirer la saturation</button></>
+            : <> <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={tracerSat}>Tracer la saturation</button></>)}
+        </>}>
           <XYChart series={[{ name: 'h', pts: dec(hpts), color: C1, dots: pts.length < 120 }]} xLabel={`t (${tu})`} yLabel={`h (${hu})`}
-            bands={sat ? [{ x0: sat[0], x1: sat[1], label: `Saturation ${fmtNum(sat[0], 0)} → ${fmtNum(sat[1], 0)} ${tu}`, color: C3 }] : []}
+            bands={sat ? [{ x0: sat[0], x1: sat[1], label: `Saturation ${fmtNum(sat[0], 0)} → ${fmtNum(sat[1], 0)} ${tu}`, color: CS }] : []}
             marks={debut && r.h0 !== null ? [{ x: r.T0, y: r.h0 * fh, label: 'Début de l’essai', color: C1 }] : []}
-            handles={pts.length > 1 ? [...(t0m ? [{ x: r.T0, label: 'T₀', color: C1, onDrag: setT0 }] : []), { x: r.win[0], label: t0m ? 'T₁' : 't₁', color: C3, onDrag: setWin(0) }, { x: r.win[1], label: t0m ? 'T₂' : 't₂', color: C2, onDrag: setWin(1) }] : []} />
+            handles={pts.length > 1 ? [...(sat ? [{ x: sat[0], label: 'S₁', color: CS, onDrag: setSat(0) }, { x: sat[1], label: 'S₂', color: CS, onDrag: setSat(1) }] : []), ...(debut ? [{ x: r.T0, label: 'T₀', color: C1, onDrag: setT0 }] : []), { x: r.win[0], label: t0m ? 'T₁' : 't₁', color: C3, onDrag: setWin(0) }, { x: r.win[1], label: t0m ? 'T₂' : 't₂', color: C2, onDrag: setWin(1) }] : []} />
         </Card>
         <Card title="ln(h + C) en fonction du temps" sub={r.reg ? `Droite de régression sur l’intervalle : pente ${fmtKe(r.reg.a, 3)} s⁻¹, R² = ${fmtNum(r.reg.r2, 3)}` : 'Régression indisponible'}>
           <XYChart series={[{ name: 'ln(h + C)', pts: dec(lpts), color: C1, dots: pts.length < 120, line: pts.length >= 120 }, ...(reg.length ? [{ name: 'régression', pts: reg, color: C2, dots: false }] : [])]} xLabel={`t (${tu})`} yLabel="ln(h + C)"

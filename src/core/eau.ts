@@ -360,6 +360,7 @@ export function resultat(e: EssaiEau): EauRes {
       if (!e.opt.calc) auto.push(`Méthode de k non choisie : ${methode} (par défaut pour cet essai).`)
       if (!e.opt.tu || !e.opt.hu) auto.push(`Unités par défaut : temps en ${tu === 's' ? 'secondes' : tu === 'h' ? 'heures' : 'minutes'}, lectures en ${hu}.`)
       if (!e.win && e.pts.length) auto.push(e.type === 'matsuo' ? `Intervalle non saisi : ${f2(r.win[0])} à ${f2(r.win[1])} ${tu}, du maximum de h jusqu’à 10 % de ce maximum.` : `Intervalle non saisi : toutes les lectures (${f2(r.win[0])} à ${f2(r.win[1])} ${tu}).`)
+      if (e.type === 'matsuo' && e.pts.length && !(fin(e.g.satDeb) && fin(e.g.satFin))) auto.push('Saturation non renseignée (sans effet sur k) : « Tracer la saturation » au-dessus du graphique, puis glissez S₁ et S₂.')
       if (!fin(e.g.T0) && (meth === 't0' || e.type === 'matsuo') && e.pts.length) auto.push(`T₀ non saisi : placé ${e.type === 'matsuo' ? 'au maximum de h' : 'à la première lecture'} (t = ${f2(r.T0)} ${tu}).`)
       return { k: r.k, z, warn: r.warn, methode, auto, win: r.win, T0: r.T0 }
     }

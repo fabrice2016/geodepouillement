@@ -202,6 +202,7 @@ describe('Matsuo : k compté depuis T₀ (classeur LCH)', () => {
     expect(a.some((m) => /Méthode de k non choisie/.test(m))).toBe(true)
     expect(a.some((m) => /Intervalle non saisi/.test(m))).toBe(true)
     expect(a.some((m) => /T₀ non saisi/.test(m))).toBe(true)
-    expect(resultat(E({ ...base, g: { ...base.g, T0: 10 }, opt: { ...base.opt, calc: 't0' }, win: [25, 30] })).auto).toEqual([])
+    expect(a.some((m) => /Saturation non renseignée/.test(m))).toBe(true)
+    expect(resultat(E({ ...base, g: { ...base.g, T0: 10, satDeb: 0, satFin: 5 }, opt: { ...base.opt, calc: 't0' }, win: [25, 30] })).auto).toEqual([])
   })
 })
