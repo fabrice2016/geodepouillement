@@ -1,8 +1,9 @@
 import * as React from 'react'
-import { Download } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Card } from '@/components/ui/card'
+import { Slider } from '@/components/ui/slider'
 import { depthMax } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
@@ -17,6 +18,15 @@ const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE 
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
 const ASS = '#7c3aed'
 const f2 = (v: number) => fmtNum(v, 2)
+/** phasage des travaux : chaque élément de la coupe apparaît à partir de sa phase (affichage cumulatif) */
+const PHASES = [
+  { n: 'Terrain naturel', d: 'État initial : terrain naturel, sondages et nappe. Le niveau fini projeté est rappelé en grisé.' },
+  { n: 'Déblais', d: 'Terrassement en déblai jusqu’au fond de forme, talus de déblai ; rabattement de nappe si les travaux passent dessous.' },
+  { n: 'Purges et substitution', d: 'Purge des sols médiocres sous le fond de forme, remplacés par un matériau de substitution.' },
+  { n: 'Remblais', d: 'Remblais compactés jusqu’au fond de forme, talus de remblai.' },
+  { n: 'Fouilles des fondations', d: 'Ouverture des fouilles jusqu’à la cote d’assise (blindage là où il est signalé).' },
+  { n: 'Fondations et dallage', d: 'Fondations coulées, dallage au niveau fini.' },
+]
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
 export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
@@ -24,6 +34,11 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const [entier, setEntier] = React.useState(false)
   const [reel, setReel] = React.useState(true) // distances réelles entre sondages (si coordonnées connues)
   const [correl, setCorrel] = React.useState(true) // couches reliées d'un sondage à l'autre
+  const [phOn, setPhOn] = React.useState(false) // phasage des travaux affiché
+  const [ph, setPh] = React.useState(1) // phase affichée (1 à 6)
+  const phase = phOn ? ph : 0
+  /** l'élément de la phase p est-il visible ? (vue complète : tout) */
+  const vis = (p: number) => phase === 0 || phase >= p
   // largeur disponible : les colonnes s'élargissent pour occuper toute la carte
   const boite = React.useRef<HTMLDivElement>(null)
   const [dispo, setDispo] = React.useState(0)
@@ -92,13 +107,13 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     if (d && (d.zFF as number) > f + 0.05) f = Math.max(f, (d.zFF as number) - (gR(k) - x) / (pen * hx))
     return f
   }
-  const zones: React.ReactNode[] = []
+  const zones: { ph: number; n: React.ReactNode }[] = [] // ph : 2 déblai, 4 remblai
   L.forEach((l, k) => {
     if (l.zFF === null) return
     const x0 = gL(k), x1 = gR(k), N = 24
     for (let i = 0; i < N; i++) {
       const a = x0 + ((x1 - x0) * i) / N, b = x0 + ((x1 - x0) * (i + 1)) / N, ta = tnAt(a), tb = tnAt(b), fa = fondAt(k, a), fb = fondAt(k, b)
-      const quad = (xa: number, za: number, ga: number, xb: number, zb: number, gb: number, c: string) => zones.push(<polygon key={`${k}-${i}-${xa.toFixed(1)}`} points={`${xa},${Y(za)} ${xb},${Y(zb)} ${xb},${Y(gb)} ${xa},${Y(ga)}`} fill={`url(#tr-${c})`} stroke="none" />)
+      const quad = (xa: number, za: number, ga: number, xb: number, zb: number, gb: number, c: string) => zones.push({ ph: c === 'd' ? 2 : 4, n: <polygon key={`${k}-${i}-${xa.toFixed(1)}`} points={`${xa},${Y(za)} ${xb},${Y(zb)} ${xb},${Y(gb)} ${xa},${Y(ga)}`} fill={`url(#tr-${c})`} stroke="none" /> })
       const da = ta - fa, db = tb - fb
       if (da * db >= 0) { if (Math.abs(da) + Math.abs(db) > 1e-6) quad(a, ta, fa, b, tb, fb, da + db > 0 ? 'd' : 'r') }
       else { const u = da / (da - db), xm = a + (b - a) * u, zm = ta + (tb - ta) * u; quad(a, ta, fa, xm, zm, zm, da > 0 ? 'd' : 'r'); quad(xm, zm, zm, b, tb, fb, db > 0 ? 'd' : 'r') }
@@ -131,7 +146,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   //  · entre deux plateformes de niveaux différents : un seul talus, porté par la plateforme haute, qui descend de son bord jusqu'au fond de la plateforme basse
   //    (déblai sous le terrain naturel, remblai au-dessus) ; le hachurage et le fond de forme de la plateforme basse le suivent ;
   //  · en bout de coupe (ou contre un sondage sans plateforme) : déblai du fond de forme jusqu'au TN, ou remblai du fond de forme jusqu'au TN
-  const talus: React.ReactNode[] = []
+  const talus: { ph: number; n: React.ReactNode }[] = [] // ph : 2 déblai, 4 remblai
   const penteTxt = Math.abs(pen - 1.5) < 1e-3 ? '3/2' : Math.abs(pen - 1) < 1e-3 ? '1/1' : Math.abs(pen - 2) < 1e-3 ? '2/1' : `${fmtNum(pen, 2)}/1`
   L.forEach((l, k) => {
     if (l.zFF === null) return
@@ -144,18 +159,18 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
       const tn = tnAt(xe)
       if (tn - f >= 0.05) { // déblai
         const hh = tn - f, xb = xe + side * hh * pen * hx
-        talus.push(<g key={`td${k}${side}`}>
+        talus.push({ ph: 2, n: <g key={`td${k}${side}`}>
           <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-d)" opacity={0.6} />
           <line x1={xe} y1={Y(f)} x2={xb} y2={Y(tn)} stroke={DEB} strokeWidth={1.6} />
           <title>{`${l.sd.name} : talus de déblai ${penteTxt} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
-        </g>)
+        </g> })
       } else if (f - tn >= 0.05) { // remblai
         const hr = f - tn, xb = xe + side * hr * pen * hx
-        talus.push(<g key={`tr${k}${side}`}>
+        talus.push({ ph: 4, n: <g key={`tr${k}${side}`}>
           <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-r)" />
           <line x1={xe} y1={Y(f)} x2={xb} y2={Y(tn)} stroke={REM} strokeWidth={1.6} />
           <title>{`${l.sd.name} : talus de remblai ${penteTxt} sur ${f2(hr)} m, emprise ${f2(hr * pen)} m`}</title>
-        </g>)
+        </g> })
       }
     }
   })
@@ -165,16 +180,19 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     for (const side of [-1, 1] as const) {
       const nb = autre(k, side)
       if (!nb || (nb.zFF as number) <= f + 0.05) continue
-      const dz = (nb.zFF as number) - f, xe = side < 0 ? gL(k) : gR(k), M = 24, seg: React.ReactNode[] = []
+      const dz = (nb.zFF as number) - f, xe = side < 0 ? gL(k) : gR(k), M = 24, segD: React.ReactNode[] = [], segR: React.ReactNode[] = []
       const pente = (x: number) => (nb.zFF as number) - Math.abs(x - xe) / (pen * hx)
       for (let i = 0; i < M; i++) {
         const xa = xe - side * ((gR(k) - gL(k)) * i) / M, xb = xe - side * ((gR(k) - gL(k)) * (i + 1)) / M
         const za = fondAt(k, xa), zb = fondAt(k, xb)
         // seulement là où ce talus forme le fond (au-dessus du fond de forme, et pas masqué par celui d'en face)
         if (Math.abs(za - pente(xa)) > 1e-3 || Math.abs(zb - pente(xb)) > 1e-3 || za <= f + 1e-3) continue
-        seg.push(<line key={i} x1={xa} y1={Y(za)} x2={xb} y2={Y(Math.max(f, zb))} stroke={(za + zb) / 2 > tnAt((xa + xb) / 2) ? REM : DEB} strokeWidth={1.6} strokeLinecap="round" />)
+        const enRemblai = (za + zb) / 2 > tnAt((xa + xb) / 2)
+        ;(enRemblai ? segR : segD).push(<line key={i} x1={xa} y1={Y(za)} x2={xb} y2={Y(Math.max(f, zb))} stroke={enRemblai ? REM : DEB} strokeWidth={1.6} strokeLinecap="round" />)
       }
-      if (seg.length) talus.push(<g key={`tp${k}${side}`}>{seg}<title>{`${nb.sd.name} → ${l.sd.name} : talus ${penteTxt} entre plateformes sur ${f2(dz)} m (de ${f2(nb.zFF as number)} à ${f2(f)}), emprise ${f2(dz * pen)} m`}</title></g>)
+      const tt = `${nb.sd.name} → ${l.sd.name} : talus ${penteTxt} entre plateformes sur ${f2(dz)} m (de ${f2(nb.zFF as number)} à ${f2(f)}), emprise ${f2(dz * pen)} m`
+      if (segD.length) talus.push({ ph: 2, n: <g key={`tpd${k}${side}`}>{segD}<title>{tt}</title></g> })
+      if (segR.length) talus.push({ ph: 4, n: <g key={`tpr${k}${side}`}>{segR}<title>{tt}</title></g> })
     }
   })
   // couches corrélées : même couche reliée d'un sondage au suivant (dans l'ordre), sinon biseau jusqu'au milieu
@@ -239,6 +257,19 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
       </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-xs">
+        <label className="flex cursor-pointer items-center gap-1.5 font-medium" title="Afficher la coupe phase par phase : chaque étape ajoute ce qui est réalisé"><Switch checked={phOn} onCheckedChange={setPhOn} />Phasage des travaux</label>
+        {phOn ? <>
+          <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
+          <div className="w-48">
+            <Slider min={1} max={PHASES.length} step={1} value={[ph]} onValueChange={([v]) => setPh(v)} aria-label="Phase des travaux" />
+            <div className="mt-1 flex justify-between px-0.5 text-[10px] text-muted-foreground">{PHASES.map((_, i) => <button key={i} type="button" className={cn('w-3 text-center', i + 1 === ph && 'font-bold text-foreground')} onClick={() => setPh(i + 1)}>{i + 1}</button>)}</div>
+          </div>
+          <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph >= PHASES.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
+          <span className="font-semibold">{`Phase ${ph}/${PHASES.length} · ${PHASES[ph - 1].n}`}</span>
+          <span className="text-muted-foreground">{PHASES[ph - 1].d}</span>
+        </> : <span className="text-muted-foreground">vue complète (toutes les phases)</span>}
+      </div>
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Coupe des terrassements" className="max-w-none">
           <defs>
@@ -252,7 +283,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           <text x={ML - 8} y={MT - 10} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">NGF</text>
           {ticks.map((z) => <g key={z}><line x1={ML - 4} x2={W - MR} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ML - 8} y={Y(z) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(z, 0)}</text></g>)}
           <g clipPath="url(#tr-clip)" pointerEvents="none">{correlNodes}</g>
-          {zones}
+          {zones.filter((z) => vis(z.ph)).map((z) => z.n)}
           {useReel && <g>
             <line x1={XV[0]} x2={XV[n - 1]} y1={Y(zBot) + 10} y2={Y(zBot) + 10} stroke="hsl(var(--border))" />
             {ticksD.map((d) => <g key={'d' + d}><line x1={XV[0] + d * sc} x2={XV[0] + d * sc} y1={Y(zBot) + 7} y2={Y(zBot) + 13} stroke="hsl(var(--muted-foreground))" /><text x={XV[0] + d * sc} y={Y(zBot) + 25} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(d, pasD < 1 ? 1 : 0)}</text></g>)}
@@ -278,9 +309,9 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             </g>
           ))}
           <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} />
-          <g clipPath="url(#tr-clip)">{talus}</g>
+          <g clipPath="url(#tr-clip)">{talus.filter((t) => vis(t.ph)).map((t) => t.n)}</g>
           {L.map((l, k) => { // travaux sous la nappe
-            if (!(l.sousNappe && l.sousNappe > 0) || l.zNappe === null || l.zFF === null) return null
+            if (!vis(2) || !(l.sousNappe && l.sousNappe > 0) || l.zNappe === null || l.zFF === null) return null
             const bas = l.zNappe - l.sousNappe
             return <rect key={'rn' + l.sd.id} x={xc(k) - CW / 2 - 12} y={Y(l.zNappe)} width={CW + 24} height={l.sousNappe * pxm} fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2"><title>{`${l.sd.name} : travaux jusqu’à ${f2(bas)} NGF, ${f2(l.sousNappe)} m sous la nappe : rabattement ou épuisement à prévoir`}</title></rect>
           })}
@@ -296,32 +327,49 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           {(() => { const zn = nProj ?? (nPts.length ? Math.max(...nPts.map((q) => q[1])) : null); return zn !== null && zn < zBot && <text x={xD - 4} y={Y(zBot) - 5} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(zn)} NGF ↓ (sous la coupe)`}</text> })()}
           {L.map((l, k) => l.zFini !== null && l.zFF !== null && (
             <g key={'n' + l.sd.id}>
-              <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
+              {vis(6) ? <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
+                : <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={1.4} strokeOpacity={0.22} strokeDasharray="2 4"><title>{`Niveau fini projeté ${f2(l.zFini)} (réalisé en phase 6)`}</title></line>}
               {dragF?.bouge && dragF.id === l.pl?.id && <line x1={gL(k)} x2={gR(k)} y1={Y(dragF.z)} y2={Y(dragF.z)} stroke={FORCE} strokeWidth={2.2} strokeDasharray="6 3" />}
-              {l.pl && <rect x={gL(k)} y={Y(l.zFini) - 5} width={gR(k) - gL(k)} height={10} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
+              {l.pl && vis(6) && <rect x={gL(k)} y={Y(l.zFini) - 5} width={gR(k) - gL(k)} height={10} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
                 onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragF({ id: l.pl!.id, z: l.zFini as number, y0: e.clientY, bouge: false }) }}
                 onPointerMove={(e) => { if (dragF && dragF.id === l.pl?.id && (dragF.bouge || Math.abs(e.clientY - dragF.y0) > 3)) setDragF({ ...dragF, z: Math.round(Math.max(zBot, Math.min(zTop, zDe(e))) * 20) / 20, bouge: true }) }}
                 onPointerUp={() => { if (dragF?.bouge && dragF.id === l.pl?.id) onFini(dragF.id, dragF.z); setDragF(null) }}
                 onPointerCancel={() => setDragF(null)}>
                 <title>{`${l.pl.nom} : glisser pour changer le niveau fini (${f2(l.zFini)})`}</title>
               </rect>}
-              {(() => { const [xa, xb] = fondX(k); return xb > xa + 0.5 && <line x1={xa} x2={xb} y1={Y(l.zFF)} y2={Y(l.zFF)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" /> })()}
-              {(l.purge ?? 0) > 0 && <rect x={xc(k) - CW / 2 - 3} y={Y(l.zFF)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous le fond de forme`}</title></rect>}
+              {vis(2) && (() => {
+                // fond de forme : en déblai dès la phase 2 ; au-dessus du terrain naturel, seulement une fois remblayé (phase 4)
+                const [xa, xb] = fondX(k), f = l.zFF as number
+                if (!(xb > xa + 0.5)) return null
+                if (vis(4)) return <line x1={xa} x2={xb} y1={Y(f)} y2={Y(f)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" />
+                const N = 40, out: React.ReactNode[] = []; let d0: number | null = null
+                for (let i = 0; i <= N; i++) {
+                  const x = xa + ((xb - xa) * i) / N, sous = i < N && tnAt(x + (xb - xa) / N / 2) >= f - 1e-6
+                  if (sous && d0 === null) d0 = x
+                  if (!sous && d0 !== null) { out.push(<line key={i} x1={d0} x2={x} y1={Y(f)} y2={Y(f)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" />); d0 = null }
+                }
+                return <>{out}</>
+              })()}
+              {vis(3) && (l.purge ?? 0) > 0 && (() => {
+                // la purge part du fond de forme en déblai, du terrain naturel en remblai
+                const z0 = Math.min(l.zFF as number, l.tn as number)
+                return <rect x={xc(k) - CW / 2 - 3} y={Y(z0)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous ${(l.tn as number) < (l.zFF as number) ? 'le terrain naturel (zone remblayée)' : 'le fond de forme'}, de ${f2(z0)} à ${f2(z0 - (l.purge as number))}`}</title></rect>
+              })()}
             </g>
           ))}
-          {segAssise.length > 1 && <g>
+          {vis(5) && segAssise.length > 1 && <g>
             <path d={segAssise.join(' ')} fill="none" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" strokeOpacity={0.85} pointerEvents="none" />
             {/* zone de survol plus large que le trait, pour l'infobulle */}
             <path d={segAssise.join(' ')} fill="none" stroke="transparent" strokeWidth={10}><title>Assise des fondations, interpolée en ligne droite entre les cotes d’assise des sondages (calculées ou forcées). Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise.</title></path>
           </g>}
           {L.map((l, k) => {
-            if (l.zFF === null || (l.ancNom === null && l.zAssise === null)) return null
+            if (!vis(5) || l.zFF === null || (l.ancNom === null && l.zAssise === null)) return null
             const z = zA(l), forcee = l.assiseForcee || (drag?.id === l.sd.id && drag.bouge), c = forcee ? FORCE : FDN
             const zh = z ?? l.zFF, hF = z !== null ? l.zFF - z : null, trop = hF !== null && hF > hMax
             const x0 = xc(k) - CW / 2 - 8, w = CW + 16
             return (
               <g key={'f' + l.sd.id}>
-                {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill="#94a3b8" fillOpacity={0.5} stroke={c} strokeWidth={1}><title>{`Fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
+                {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill={vis(6) ? '#94a3b8' : 'url(#tr-d)'} fillOpacity={vis(6) ? 0.5 : 1} stroke={vis(6) ? c : DEB} strokeWidth={1} strokeDasharray={vis(6) ? undefined : '4 2'}><title>{vis(6) ? `Fondation ${f2(hF)} m sous le fond de forme` : `Fouille de fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
                 {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
                 {z !== null && posAss[k] === 'b'
                   ? <text x={xc(k)} y={Y(z) + 14} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}<tspan x={xc(k)} dy={11} fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{hF !== null ? `h ${f2(hF)}` : ''}</tspan>{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>
@@ -344,7 +392,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             )
           })}
           {dragF?.bouge && (() => { const k = L.findIndex((l) => l.pl?.id === dragF.id); return k < 0 ? null : <text x={gL(k) + 3} y={Y(dragF.z) - 16} fontSize={10.5} fontWeight={700} fill={FORCE} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${L[k].pl?.nom ?? ''} → ${f2(dragF.z)}`}</text> })()}
-          {etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`}</text> })}
+          {vis(6) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`}</text> })}
         </svg>
       </div>
       <div data-tlegende className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
