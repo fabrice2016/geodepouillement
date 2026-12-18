@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Droplets, Download, Maximize2, Minus, Plus, Scissors, Trash2, Layers as LayersIcon, Link2, Merge } from 'lucide-react'
+import { Droplets, Download, Maximize2, Minus, Plus, Scissors, Trash2, Layers as LayersIcon, Link2, Merge, Compass, Map as MapIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { EquipDraw } from '@/components/EquipDraw'
 import { hasEquip } from '@/core/equip'
@@ -22,6 +22,9 @@ import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
+import { axePrincipal, ordreProfil } from '@/core/profil'
+import { posOf } from '@/features/pages/Plan'
+import { ProfilInset } from '@/features/coupe/ProfilInset'
 
 /** Découpe un libellé en lignes d'au plus n caractères (coupure aux espaces) */
 const wrapTxt = (t: string, n: number) => t.split(/\s+/).reduce<string[]>((a, w) => { const last = a[a.length - 1]; if (last !== undefined && (last + ' ' + w).length <= n) a[a.length - 1] = last + ' ' + w; else a.push(w); return a }, [])
@@ -42,6 +45,17 @@ export function CoupePage() {
   const [hoverZ, setHoverZ] = React.useState<number | null>(null)
   const [selId, setSelId] = React.useState<string | null>(null)
   const multi = ui.coupeMode === 'multi'
+  // profil d'alignement : les sondages de la coupe multi-sondages sont rangés le long d'une direction choisie sur le plan
+  const prof = ui.coupeProfil ?? { on: false, az: null }
+  const profOn = multi && prof.on && list.length > 1
+  const pts = React.useMemo(() => (profOn ? list.map((s) => ({ id: s.id, ...posOf(project, s) })) : []), [profOn, project, list])
+  const azAuto = React.useMemo(() => axePrincipal(pts), [pts])
+  const az = prof.az ?? azAuto
+  const ordered = React.useMemo(() => {
+    if (!profOn) return list
+    const by = new Map(list.map((s) => [s.id, s]))
+    return ordreProfil(pts, az).map((id) => by.get(id)!).filter(Boolean)
+  }, [profOn, list, pts, az])
 
   if (!project.sondages.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Rien à afficher" description="Créez des sondages et des strates, ou chargez la démonstration depuis le menu Fichier." /></div>
   if (!active) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<LayersIcon />} title="Aucun sondage dans ce groupe" /></div>
@@ -74,12 +88,13 @@ export function CoupePage() {
       <div className={cn('relative grid min-h-0 flex-1 grid-cols-1', !multi && 'lg:grid-cols-[minmax(0,1fr)_300px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto scroll-thin bg-muted/20">
           {multi
-            ? <MultiView availW={wrapW} availH={wrapH} project={project} list={list} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
+            ? <MultiView availW={wrapW} availH={wrapH} project={project} list={ordered} locked={profOn} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />
             : <SingleView avail={wrapW} project={project} sd={active} svgRef={svgRef} hoverZ={hoverZ} setHoverZ={setHoverZ} selId={selId} setSelId={setSelId} />}
         </div>
         {multi
           ? selId && <div className="absolute right-3 top-3 z-10 w-72 rounded-xl shadow-lg"><Inspector floating project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi /></div>
           : <Inspector project={project} sd={active} hoverZ={hoverZ} selId={selId} setSelId={setSelId} multi={false} />}
+        {profOn && prof.encart !== false && <div className="absolute bottom-3 left-3 z-10"><ProfilInset project={project} list={list} az={az} auto={prof.az === null} setAz={(a) => ui.set({ coupeProfil: { ...prof, az: a } })} onClose={() => ui.set({ coupeProfil: { ...prof, encart: false } })} /></div>}
       </div>
     </div>
   )
@@ -140,6 +155,17 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
             <SelectItem value="same">Limites liées : même cote</SelectItem>
           </SelectContent>
         </Select>
+      )}
+      {multi && (
+        <Tip label={ui.coupeProfil?.on ? 'Désactiver le profil : retour à l’ordre initial des sondages' : 'Ranger les sondages le long d’un profil tracé sur le plan d’implantation'}>
+          <Button variant={ui.coupeProfil?.on ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={!!ui.coupeProfil?.on}
+            onClick={() => ui.set({ coupeProfil: { az: ui.coupeProfil?.az ?? null, on: !ui.coupeProfil?.on, encart: true } })}><Compass /> Profil sur le plan</Button>
+        </Tip>
+      )}
+      {multi && ui.coupeProfil?.on && ui.coupeProfil.encart === false && (
+        <Tip label="Rouvrir l’encart du plan (l’ordre du profil est conservé)">
+          <Button variant="outline" size="sm" className="h-8" onClick={() => ui.set({ coupeProfil: { ...ui.coupeProfil, encart: true } })}><MapIcon /> Afficher le plan</Button>
+        </Tip>
       )}
       {multi && (
         <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Lithologies">
@@ -341,7 +367,7 @@ function CurvePlot({ c, x0, w, y, labels }: { c: CurveData; x0: number; w: numbe
 }
 
 /* ---------------------------------------------------------------- multi-sondages */
-function MultiView({ availW, availH, project, list, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void; availW?: number; availH?: number }) {
+function MultiView({ availW, availH, project, list, locked = false, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; locked?: boolean; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void; availW?: number; availH?: number }) {
   const ui = useUI()
   const pxm = ui.coupeScale
   const unit = availW ? (availW - AXW - 30) / list.length : 130
@@ -424,15 +450,15 @@ function MultiView({ availW, availH, project, list, svgRef, hoverZ, setHoverZ, s
           <g key={sd.id}>
             <g onPointerEnter={() => setHovCol(sd.id)} onPointerLeave={() => setHovCol((h) => (h === sd.id ? null : h))}>
               <rect x={x} y={yTop - 46} width={CW} height={24} fill="transparent" />
-              {list.length > 1 && hovCol === sd.id && !dragCol && <>
+              {list.length > 1 && !locked && hovCol === sd.id && !dragCol && <>
                 {i > 0 && <text x={x + 2} y={yTop - 28} fontSize={13} fill="hsl(var(--muted-foreground))" style={{ cursor: 'pointer' }} onClick={() => actions.moveSondage(sd.id, list[i - 1].id)}><title>Déplacer vers la gauche</title>◀</text>}
                 {i < list.length - 1 && <text x={x + CW - 14} y={yTop - 28} fontSize={13} fill="hsl(var(--muted-foreground))" style={{ cursor: 'pointer' }} onClick={() => actions.moveSondage(sd.id, list[i + 1].id)}><title>Déplacer vers la droite</title>▶</text>}
               </>}
-              <text x={x + CW / 2 + (dragCol?.id === sd.id ? dragCol.dx : 0)} y={yTop - 28} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--foreground))" style={{ cursor: list.length > 1 ? 'grab' : 'default', touchAction: 'none' }} opacity={dragCol?.id === sd.id ? 0.7 : 1}
-                onPointerDown={(e) => { if (list.length < 2) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragCol({ id: sd.id, x0: e.clientX, dx: 0 }) }}
+              <text x={x + CW / 2 + (dragCol?.id === sd.id ? dragCol.dx : 0)} y={yTop - 28} textAnchor="middle" fontSize={12} fontWeight={700} fill="hsl(var(--foreground))" style={{ cursor: list.length > 1 && !locked ? 'grab' : 'default', touchAction: 'none' }} opacity={dragCol?.id === sd.id ? 0.7 : 1}
+                onPointerDown={(e) => { if (list.length < 2 || locked) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragCol({ id: sd.id, x0: e.clientX, dx: 0 }) }}
                 onPointerMove={(e) => { setDragCol((d) => (d && d.id === sd.id ? { ...d, dx: e.clientX - d.x0 } : d)) }}
                 onPointerUp={() => { const d = dragCol; setDragCol(null); if (d && d.id === sd.id && Math.abs(d.dx) > 6) { const t = list[targetOf(sd.id, d.dx)]; if (t && t.id !== sd.id) actions.moveSondage(sd.id, t.id) } }}
-                onPointerCancel={() => setDragCol(null)}><title>Glisser pour réordonner</title>{sd.name}</text>
+                onPointerCancel={() => setDragCol(null)}><title>{locked ? 'Ordre fixé par le profil sur le plan' : 'Glisser pour réordonner'}</title>{sd.name}</text>
               {dragCol?.id === sd.id && Math.abs(dragCol.dx) > 6 && (() => { const t = targetOf(sd.id, dragCol.dx), xt = xOf(t) + (t > i ? CW + 6 : -6); return <line x1={xt} x2={xt} y1={yTop - 40} y2={yTop + 10} stroke="hsl(var(--primary))" strokeWidth={3} strokeLinecap="round" /> })()}
             </g>
             <circle cx={x + 5} cy={yTop - 38} r={0} />

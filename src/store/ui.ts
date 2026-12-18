@@ -43,6 +43,8 @@ interface Prefs {
   coupeAxis: 'depth' | 'ngf'
   coupeScale: number // px par mètre
   coupeValues: boolean
+  /** Coupe multi-sondages ordonnée le long d'un profil tracé sur le plan : az = direction du profil (°, 0 = nord, 90 = est), null = axe principal des sondages */
+  coupeProfil: { on: boolean; az: number | null; /** encart du plan affiché (le fermer garde l'ordre du profil) */ encart?: boolean }
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean
   planLabels: boolean
@@ -78,7 +80,7 @@ interface Prefs {
 }
 const defaults: Prefs = {
   labHideCols: [], labOffTests: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, coupeProfil: { on: false, az: null }, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }
