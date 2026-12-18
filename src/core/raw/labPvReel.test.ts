@@ -57,18 +57,31 @@ describe('PV réel EM1 : fiche d\'identification + analyse granulométrique + VB
   })
 })
 
-describe('PV réel EM2 : indice portant immédiat', () => {
+describe('PV réels EM2 et EM3 : indice portant immédiat', () => {
   it('IPI du PV (12) retenu à la place du recalcul sur la courbe (11,5)', () => {
     const pv = parseLabPV(pages('EM2_1.00'), 'EM2_1.00.pdf')
     const c = labCandidates(pv.samples[0], proj())[0]
     expect(c.key).toBe('cbr')
     expect(c.out.IPI).toBeCloseTo(11.54, 1)
     expect(c.ovr).toEqual({ IPI: 12 })
-    expect(c.pvLu).toEqual({ i25: 7, i50: 12, rhod: 1.814, wConf: 2.6, mode: 'OPN' })
+    expect(c.pvLu).toEqual({ ipi: 12, i25: 7, i50: 12, rhod: 1.814, wConf: 2.6, mode: 'OPN' })
     const { a, p } = applied('EM2_1.00')
     const e = a.essais.find((x) => x.key === 'cbr')!
     expect(e.ovr).toEqual({ IPI: 12 }); expect((e as any).pvOvr).toEqual(['IPI'])
     const R = computeEssai(p, e)
     expect(R.out.IPI).toBe(12); expect((R as any).raw.IPI).toBeCloseTo(11.54, 1)
+
+    expect(R.kpis!.map((k) => k.v)).toEqual(['12,0', '7,0', '12,0', expect.any(String)])
+  })
+  it('EM3 : IPI recalculé égal à celui du PV, rien à remplacer, mais I(2,5) et I(5) repris du PV', () => {
+    const pv = parseLabPV(pages('EM3_1.00'), 'EM3_1.00.pdf')
+    const c = labCandidates(pv.samples[0], proj())[0]
+    expect(c.ovr).toEqual({}); expect(c.pvLu).toMatchObject({ ipi: 11, i25: 1, i50: 11 })
+    const { a, p } = applied('EM3_1.00')
+    const e = a.essais.find((x) => x.key === 'cbr')!
+    expect(e.ovr).toBeUndefined()
+    const R = computeEssai(p, e) as any
+    expect(R.pvI).toBe(true); expect(R.out.IPI).toBeCloseTo(11, 6)
+    expect(R.kpis.map((k: any) => k.v).slice(0, 3)).toEqual(['11,0', '1,0', '11,0'])
   })
 })

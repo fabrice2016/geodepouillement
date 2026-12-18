@@ -192,7 +192,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     const corr = dN !== null && (dA === null || dN < dA) ? 'non' : 'auto', par = { ...base, corr }, o = corr === 'non' ? on : oa
     if (ok(x.ipi) && ok(o.IPI) && Math.abs((o.IPI as number) - x.ipi) > 1) cks.push({ l: 'warn', t: `IPI recalculé ${fx(o.IPI, 1)} ≠ ${fx(x.ipi, 0)} du PV : valeur du PV retenue.` })
     if (x.rows.length < 6) cks.push({ l: 'info', t: `${x.rows.length} points seulement sur la courbe effort – enfoncement.` })
-    c.push({ key: 'cbr', label: 'IPI (indice portant immédiat)', par, brut: x.rows, cks, out: o, ovr: ovrOf(o, { IPI: x.ipi }), pvLu: compact({ i25: x.i25, i50: x.i50, rhod: x.rhod, wConf: x.w, mode: x.mode }),
+    c.push({ key: 'cbr', label: 'IPI (indice portant immédiat)', par, brut: x.rows, cks, out: o, ovr: ovrOf(o, { IPI: x.ipi }), pvLu: compact({ ipi: x.ipi, i25: x.i25, i50: x.i50, rhod: x.rhod, wConf: x.w, mode: x.mode }),
       lu: [`${x.rows.length} points effort – enfoncement`, ok(x.ipi) ? `IPI ${fx(x.ipi, 0)} %` : null, ok(x.i25) && ok(x.i50) ? `I(2,5) ${fx(x.i25, 0)} · I(5) ${fx(x.i50, 0)}` : null].filter(Boolean).join(' · '),
       com: com([x.mode ? 'compactage ' + x.mode : '', ok(x.rhod) ? 'ρd ' + fx(x.rhod, 3) + ' Mg/m³' : '', ok(x.w) ? 'w de confection ' + fx(x.w, 1) + ' %' : ''].filter(Boolean).join(', '), x.date) })
   }

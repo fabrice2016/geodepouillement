@@ -48,7 +48,7 @@ export function CbrViz({ e, R }: { e: Essai; R: RawResult }) {
   const D = (R.det ?? {}) as { i25?: number; i50?: number; f25?: number; f50?: number }
   const v = (ipi ? R.out?.IPI : R.out?.CBR) ?? null
   // indice du PV retenu à la place du calcul : I(2,5) et I(5) du PV aussi, le calcul sur la courbe en rappel
-  const pvL = (e as any).pvLu as { i25?: number; i50?: number } | undefined, pvI = !!R.adj && ok(e.ovr?.[ipi ? 'IPI' : 'CBR']) && ok(pvL?.i25) && ok(pvL?.i50)
+  const pvL = (e as any).pvLu as { i25?: number; i50?: number } | undefined, pvI = !!(R as any).pvI && ok(pvL?.i25) && ok(pvL?.i50)
   const i25 = pvI ? pvL!.i25 : D.i25, i50 = pvI ? pvL!.i50 : D.i50
   const W = 760, H = 300
   // schéma : moule, sol, disques de surcharge, poinçon, comparateur ; eau si immersion
