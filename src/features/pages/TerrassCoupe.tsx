@@ -41,6 +41,8 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const setPhOn = (v: boolean) => { setPhOn0(v); garde('gd.terrass.phasage', v ? '1' : '0') }
   const setPh = (v: number) => { setPh0(v); garde('gd.terrass.phase', String(v)) }
   const [vides, setVides0] = React.useState(() => localStorage.getItem('gd.terrass.vides') !== '0') // volumes retirés (hachures de déblai) montrés pendant le phasage
+  const [vs, setVs0] = React.useState(() => localStorage.getItem('gd.terrass.vs') === '1') // plancher porté sur vide sanitaire (au lieu d'un dallage sur couche de forme)
+  const setVs = (v: boolean) => { setVs0(v); garde('gd.terrass.vs', v ? '1' : '0') }
   const setVides = (v: boolean) => { setVides0(v); garde('gd.terrass.vides', v ? '1' : '0') }
   const phase = phOn ? ph : 0
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
@@ -300,6 +302,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
         <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
         {segAssise.length > 1 && <span className="inline-flex items-center gap-1.5" title="Relie les cotes d’assise (calculées ou forcées) d’un sondage au suivant, en ligne droite. Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise."><svg width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" /></svg>Assise des fondations <span className="text-muted-foreground">(interpolée entre sondages)</span></span>}
+        {vis(6) && L.some((l) => l.zFini !== null && l.zFF !== null) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="0" y="0" width="18" height="3.5" fill="#e2e8f0" stroke={FDN} strokeWidth={0.8} />{vs ? <rect x="0" y="3.5" width="18" height="8" fill="#fff" stroke="#94a3b8" strokeDasharray="2 2" /> : <rect x="0" y="3.5" width="18" height="8" fill="url(#tr-cf)" stroke="#94a3b8" strokeWidth={0.6} />}</svg>{vs ? 'Plancher porté · vide sanitaire' : 'Dallage · couche de forme'}</span>}
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
@@ -307,6 +310,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
+        <label className="flex cursor-pointer items-center gap-1.5" title="Plancher porté sur vide sanitaire : pas de couche de forme, un vide sous le plancher (hauteur = épaisseur de structure de la plateforme)"><Switch checked={vs} onCheckedChange={setVs} />Vide sanitaire</label>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
@@ -333,6 +337,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
                 <rect width="7" height="7" fill={c} fillOpacity={0.22} /><line x1="0" y1="0" x2="0" y2="7" stroke={c} strokeWidth={1.4} strokeOpacity={0.8} />
               </pattern>
             ))}
+            <pattern id="tr-cf" width="7" height="6" patternUnits="userSpaceOnUse"><rect width="7" height="6" fill="#f1f5f9" /><circle cx="1.8" cy="1.8" r="1.1" fill="none" stroke="#94a3b8" strokeWidth={0.7} /><circle cx="5.2" cy="4.4" r="0.9" fill="#94a3b8" /></pattern>
             <pattern id="tr-s" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#e7e5e4" /><circle cx="3" cy="3" r="0.9" fill="#78716c" /></pattern>
             {phase >= 2 && <mask id="tr-exc" maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H}>
               <rect x={0} y={0} width={W} height={H} fill="#fff" />
@@ -393,6 +398,21 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             {nPts.length > 0 && (nProj ?? nPts[nPts.length - 1][1]) >= zBot && <text x={xD - 4} y={Y(nProj ?? nPts[nPts.length - 1][1]) - 4} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(nProj ?? nPts[nPts.length - 1][1])}`}</text>}
           </g>
           {(() => { const zn = nProj ?? (nPts.length ? Math.max(...nPts.map((q) => q[1])) : null); return zn !== null && zn < zBot && <text x={xD - 4} y={Y(zBot) - 5} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(zn)} NGF ↓ (sous la coupe)`}</text> })()}
+          {vis(6) && L.map((l, k) => { // dallage (ou plancher porté) et couche de forme (ou vide sanitaire), poteaux reliant les fondations au dallage
+            if (l.zFini === null || l.zFF === null || l.zFini - l.zFF < 0.02) return null
+            const st = l.zFini - l.zFF, ed = Math.max(3 / pxm, Math.min(0.15, 0.35 * st)), sous = l.zFini - ed
+            const xa = gL(k), xb = gR(k), N = 16, haut: string[] = [], bas: string[] = []
+            for (let i = 0; i <= N; i++) { const x = xa + ((xb - xa) * i) / N; haut.push(`${x},${Y(sous)}`); bas.unshift(`${x},${Y(Math.min(sous, fondAt(k, x)))}`) }
+            const z = zA(l), poteau = z !== null && l.zFF > z
+            return <g key={'dl' + l.sd.id}>
+              <polygon points={[...haut, ...bas].join(' ')} fill={vs ? '#fff' : 'url(#tr-cf)'} />
+              {vs && xb - xa > 60 && st * pxm > 14 && !(k > 0 && L[k - 1].pl?.id === l.pl?.id) && <text x={(xa + xb) / 2} y={(Y(sous) + Y(l.zFF)) / 2 + 3.5} textAnchor="middle" fontSize={9} fill="#64748b">vide sanitaire</text>}
+              <rect x={xa} y={Y(l.zFini)} width={xb - xa} height={ed * pxm} fill="#e2e8f0" />
+              <line x1={xa} x2={xb} y1={Y(sous)} y2={Y(sous)} stroke={FDN} strokeWidth={0.8} />{/* sans joints verticaux : dallage continu d'une bande à l'autre */}
+              {poteau && <rect x={xc(k) - 4} y={Y(sous)} width={8} height={(sous - l.zFF) * pxm} fill="#94a3b8" fillOpacity={0.8} stroke={FDN} strokeWidth={0.8} />}
+              <title>{`${l.sd.name} : ${vs ? 'plancher porté sur vide sanitaire' : 'dallage sur couche de forme'} de ${f2(st)} m (fond de forme ${f2(l.zFF)} → niveau fini ${f2(l.zFini)})${poteau ? ', relié à la fondation' : ''}`}</title>
+            </g>
+          })}
           {L.map((l, k) => l.zFini !== null && l.zFF !== null && (
             <g key={'n' + l.sd.id}>
               {vis(6) ? <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
