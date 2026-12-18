@@ -34,7 +34,7 @@ export function ChemSection({ m, sondages, onRows }: { m: ChemModel; sondages: S
                 <td className="px-2"><NumInput className="h-8 w-16 border-input" value={r.z1 ?? null} decimals={2} onCommit={(v) => upd({ z1: v ?? undefined })} /></td>
                 <td className="px-2 text-xs">{Object.entries(r.vals).map(([k, v]) => <span key={k} className="mr-2 whitespace-nowrap"><span className="text-muted-foreground">{k}</span> {v.lt ? '<' : ''}{fmtNum(v.v, 2)}</span>)}</td>
                 <td className="px-2"><XaBadge k={q.n ? q.cls : null} /></td>
-                <td className="px-2 text-xs">{r.xaLabTxt ?? '—'}{r.xaLab !== null && q.n && r.xaLab !== q.cls ? <div className="text-warning">écart avec le calcul</div> : null}</td>
+                <td className="px-2 text-xs">{r.xaLabTxt ?? '—'}{r.xaLab !== null && q.n && r.xaLab !== q.calc ? <div className="text-warning">écart avec le calcul : classe du laboratoire retenue</div> : null}</td>
               </tr>
             )
           })}

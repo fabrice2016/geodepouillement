@@ -89,6 +89,7 @@
             "ip": 18,
             "wn": 12.4,
             "ic": null,
+            "cu": null,
             "cls": "A2",
             "etat": "h",
             "lib": "Argiles peu plastiques"
@@ -357,7 +358,9 @@
             "sv0": 35,
             "vit": 4
           },
-          "ovr": {},
+          "ovr": {
+            "phi": 31
+          },
           "lu": "3 éprouvettes (σ' 100 / 200 / 300 kPa) · c'p 10 kPa · φ'p 31°",
           "out": {
             "c": 10,
@@ -410,7 +413,8 @@
             "vit": 4
           },
           "ovr": {
-            "c": 5
+            "c": 5,
+            "phi": 28.81
           },
           "lu": "3 éprouvettes (σ' 100 / 200 / 300 kPa) · c'p 5 kPa · φ'p 29°",
           "out": {

@@ -106,8 +106,8 @@ function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: 
                   <td className="px-3 py-1.5">{L ? <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border" style={{ background: L.color }} />{L.name}</span> : '—'}</td>
                   {q.per.map((p) => <td key={p.c.k} className="num px-3 py-1.5 text-center"><div>{p.lt ? '< ' : ''}{fx(p.v, p.c.d)}</div>{p.k !== null && p.k > 0 && <XaBadge k={p.k} small />}</td>)}
                   {m === 'sol' && <td className="num px-3 py-1.5 text-center text-muted-foreground">{fx(r.MS, 1)}</td>}
-                  <td className="px-3 py-1.5 text-center"><XaBadge k={q.n ? q.cls : null} />{q.bumped && <div className="text-[11px] text-muted-foreground">2 critères en {XA_LABEL[q.cls - 1]} : classe supérieure</div>}</td>
-                  <td className="px-3 py-1.5 text-center">{ok(r.xaLab) ? <XaBadge k={r.xaLab as number} small /> : '—'}{ok(r.xaLab) && q.n && r.xaLab !== q.cls ? <div className="text-[11px] text-warning">écart</div> : null}</td>
+                  <td className="px-3 py-1.5 text-center"><XaBadge k={q.n ? q.cls : null} />{q.lab ? <div className="text-[11px] text-muted-foreground">classe du laboratoire{q.calc !== q.cls ? ` (calcul : ${XA_LABEL[q.calc]})` : ''}</div> : q.bumped && <div className="text-[11px] text-muted-foreground">2 critères en {XA_LABEL[q.cls - 1]} : classe supérieure</div>}</td>
+                  <td className="px-3 py-1.5 text-center">{ok(r.xaLab) ? <XaBadge k={r.xaLab as number} small /> : '—'}{ok(r.xaLab) && r.xaLab !== q.calc ? <div className="text-[11px] text-warning">écart avec le calcul</div> : null}</td>
                   <td className="px-1"><Button variant="ghost" size="icon-sm" aria-label="Supprimer l’échantillon" onClick={() => del(sd.id, i)}><Trash2 /></Button></td>
                 </tr>
               )

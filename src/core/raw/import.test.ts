@@ -204,13 +204,13 @@ describe('PV de laboratoire (PDF)', () => {
     const a = applyLabPlan(p0, M, defaultLabForm(M))
     const gra = a.essais.find((e) => e.key === 'granulo')!, bo = a.essais.filter((e) => e.key === 'boite')
     expect(gra.par).toMatchObject({ dmax: 80, clsPv: 'A2 h' }); expect(gra.pvLu).toMatchObject({ ip: 18, wn: 12.4 })
-    expect(bo[0].ovr).toBeUndefined() // le calcul retrouve la valeur du PV : rien à remplacer
-    expect(bo[1].ovr).toEqual({ c: 5 }) // le PV (c' = 5 kPa) diffère du calcul sur 3 éprouvettes (16,7 kPa) : valeur du PV retenue
+    expect(bo[0].ovr).toEqual({ phi: 31 }) // φ' du PV (31°) retenu, même si le calcul en est proche : le calcul ne sert que pour ce que le PV ne donne pas
+    expect(bo[1].ovr).toEqual({ c: 5, phi: 28.81 }) // c' et φ' du PV retenus (le calcul sur 3 éprouvettes donne c' = 16,7 kPa)
     const pa = { ...p0, sondages: a.sondages, depouillement: { essais: a.essais, sondes: a.sondes } } as Project
     const G = gtrOf(pa, gra)!
     expect(G).toMatchObject({ dmax: 80, ip: 18 })
     const b = applyLabPlan(pa, M, defaultLabForm(M)); expect(b).toMatchObject({ new: 0, rep: 4 })
-    expect(b.essais.filter((e) => e.key === 'boite')[1].ovr).toEqual({ c: 5 })
+    expect(b.essais.filter((e) => e.key === 'boite')[1].ovr).toEqual({ c: 5, phi: 28.81 })
   })
   it('le schéma de granulométrie affiche les valeurs du PV (Dmax, Cu, classe) à la place du calcul', () => {
     const P = normalizeProject(JSON.parse(readFileSync('public/demo-project.json', 'utf8')))!

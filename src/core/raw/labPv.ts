@@ -67,7 +67,10 @@ function pvVbs(Ls: L[]) {
   return { vbs: null, date: '' }
 }
 function pvFiche(Ls: L[]) {
-  const o = { ip: pvVal(Ls, /^indice de plasticite ip/), wn: pvVal(Ls, /^teneur en eau wn/), ic: pvVal(Ls, /^indice de consistance ic/), cls: '', etat: '', lib: '' }
+  const o = { ip: pvVal(Ls, /^indice de plasticite ip/), wn: pvVal(Ls, /^teneur en eau wn/), ic: pvVal(Ls, /^indice de consistance ic/), cu: null as number | string | null, cls: '', etat: '', lib: '' }
+  // Cu de la fiche (« > 6 » quand le laboratoire ne donne qu'une borne) : nombre, sinon texte conservé tel quel
+  const fc = pvFind(Ls, /coefficient d.uniformite/)
+  if (fc) { const v = fc.l.items.slice(fc.i + 1).map((i) => i.s.trim()).filter((t) => /^[<>≤≥]?\s*\d+(?:[.,]\d+)?$/.test(t)).pop(); if (v) o.cu = pvN(v) ?? v.replace(/\s+/g, ' ') }
   const k = Ls.findIndex((l) => /classe du sol/.test(pvNorm(pvTxt(l))))
   if (k >= 0) Ls.slice(k + 1, k + 5).forEach((l) => l.items.forEach((i, n) => { const cm = !o.cls ? /^([A-Z]{1,2}\d{1,2}(?:[A-Z]\d{1,2})?[a-z]?)(?:\s+([a-z]{1,3}))?$/.exec(i.s.trim()) : null // « G1 », « F2 th », « VC2G1 ins »
       if (cm) { o.cls = cm[1]; const nx = l.items[n + 1]; if (cm[2]) o.etat = cm[2]; else if (nx && /^[a-z]{1,3}$/.test(nx.s)) o.etat = nx.s } else if (!o.lib && /^[A-Z]{1,2}\d{1,2}[a-z]?_/.test(i.s)) o.lib = i.s.replace(/^[^_]*_/, '') }))
@@ -144,7 +147,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     for (let i = 1; i < rows.length; i++) if (rows[i].d < rows[i - 1].d && rows[i].pas > rows[i - 1].pas + 0.05) { cks.push({ l: 'warn', t: `Passant qui augmente quand le tamis diminue (${fx(rows[i - 1].d, 3)} → ${fx(rows[i].d, 3)} mm).` }); break }
     if (rows.length && rows.length < 8) cks.push({ l: 'info', t: `${rows.length} tamis seulement.` })
     c.push({ key: 'granulo', label: 'Granulométrie', par, brut: rows, cks, com: com((d.fic && d.fic.cls ? 'classe GTR du PV : ' + d.fic.cls + (d.fic.etat ? ' ' + d.fic.etat : '') + (d.fic.lib ? ' (' + d.fic.lib + ')' : '') : '') + (d.gra && ok(d.gra.dmax) ? ' · Dmax ' + fx(d.gra.dmax, 1) + ' mm' : ''), (d.gra || d.vbs).date),
-      pvLu: compact({ lmax: d.gra && d.gra.lmax, d10: d.gra && d.gra.d10, d30: d.gra && d.gra.d30, d60: d.gra && d.gra.d60, cu: d.gra && d.gra.cu, cc: d.gra && d.gra.cc, ip: d.fic && d.fic.ip, wn: d.fic && d.fic.wn, ic: d.fic && d.fic.ic }), // Dmax et classe GTR : dans par (dmax, clsPv)
+      pvLu: compact({ lmax: d.gra && d.gra.lmax, d10: d.gra && d.gra.d10, d30: d.gra && d.gra.d30, d60: d.gra && d.gra.d60, cu: d.gra && ok(d.gra.cu) ? d.gra.cu : d.fic && d.fic.cu, cc: d.gra && d.gra.cc, ip: d.fic && d.fic.ip, wn: d.fic && d.fic.wn, ic: d.fic && d.fic.ic }), // Dmax et classe GTR : dans par (dmax, clsPv)
       lu: [rows.length ? `${rows.length} tamis, de ${fx(rows[0].d, rows[0].d < 1 ? 3 : 0)} à ${fx(rows[rows.length - 1].d, 3)} mm` : null, rows.length ? `${fx(rows[rows.length - 1].pas, 1)} % à ${fx(rows[rows.length - 1].d * 1000, 0)} µm` : null, ok(par.vbs) ? `VBS ${fx(par.vbs, 2)}` : null].filter(Boolean).join(' · '), out: o })
   }
   const a = d.att, rt = d.ret && ok(d.ret.wR) ? d.ret.wR : null
@@ -161,7 +164,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
       if (reg && ok(a.wL)) { const best = [17, 20].map((p) => ({ p, e: Math.abs(reg.a + reg.b * p - a.wL) })).sort((x, y) => x.e - y.e)[0]; if (best.e <= 0.3) par.penL = best.p; else cks.push({ l: 'warn', t: `wL du PV (${fx(a.wL, 1)} %) ne correspond ni à la lecture à 17 mm (${fx(reg.a + reg.b * 17, 1)}) ni à 20 mm (${fx(reg.a + reg.b * 20, 1)}) : vérifier.` }) }
     } else if (a && ok(a.wL)) { par.meth = 'direct'; par.wLd = a.wL }
     const o = calcTmp('atterberg', par, rows)
-    const ovr = a ? ovrOf(o, { wL: a.wL, wP: a.wP, IP: a.IP }, { wL: 0.05, wP: 0.05, IP: 0.05 }) : {}
+    const ovr = a ? ovrOf(o, { wL: a.wL, wP: a.wP, IP: a.IP }) : {}
     if (a && ok(a.wL) && ok(o.wL) && Math.abs(o.wL - a.wL) > 0.3) cks.push({ l: 'warn', t: `wL recalculée ${fx(o.wL, 1)} % ≠ ${fx(a.wL, 1)} % du PV : valeur du PV retenue.` })
     if (a && ok(a.IP) && ok(o.IP) && Math.abs(o.IP - a.IP) > 0.3) cks.push({ l: 'warn', t: `IP recalculé ${fx(o.IP, 1)} ≠ ${fx(a.IP, 1)} du PV : valeur du PV retenue.` })
     if (a && ok(a.wP) && ok(o.wP) && Math.abs(o.wP - a.wP) > 0.3) cks.push({ l: 'warn', t: `wP recalculée ${fx(o.wP, 1)} % ≠ ${fx(a.wP, 1)} % du PV : valeur du PV retenue.` })
@@ -187,9 +190,9 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     const oa = calcTmp('cbr', { ...base, corr: 'auto' }, x.rows), on = calcTmp('cbr', { ...base, corr: 'non' }, x.rows)
     const dA = ok(x.ipi) && ok(oa.IPI) ? Math.abs((oa.IPI as number) - x.ipi) : null, dN = ok(x.ipi) && ok(on.IPI) ? Math.abs((on.IPI as number) - x.ipi) : null
     const corr = dN !== null && (dA === null || dN < dA) ? 'non' : 'auto', par = { ...base, corr }, o = corr === 'non' ? on : oa
-    if (ok(x.ipi) && ok(o.IPI) && Math.abs((o.IPI as number) - x.ipi) > 1) cks.push({ l: 'warn', t: `IPI recalculé ${fx(o.IPI, 1)} ≠ ${fx(x.ipi, 0)} du PV.` })
+    if (ok(x.ipi) && ok(o.IPI) && Math.abs((o.IPI as number) - x.ipi) > 1) cks.push({ l: 'warn', t: `IPI recalculé ${fx(o.IPI, 1)} ≠ ${fx(x.ipi, 0)} du PV : valeur du PV retenue.` })
     if (x.rows.length < 6) cks.push({ l: 'info', t: `${x.rows.length} points seulement sur la courbe effort – enfoncement.` })
-    c.push({ key: 'cbr', label: 'IPI (indice portant immédiat)', par, brut: x.rows, cks, out: o,
+    c.push({ key: 'cbr', label: 'IPI (indice portant immédiat)', par, brut: x.rows, cks, out: o, ovr: ovrOf(o, { IPI: x.ipi }), pvLu: compact({ i25: x.i25, i50: x.i50, rhod: x.rhod, wConf: x.w, mode: x.mode }),
       lu: [`${x.rows.length} points effort – enfoncement`, ok(x.ipi) ? `IPI ${fx(x.ipi, 0)} %` : null, ok(x.i25) && ok(x.i50) ? `I(2,5) ${fx(x.i25, 0)} · I(5) ${fx(x.i50, 0)}` : null].filter(Boolean).join(' · '),
       com: com([x.mode ? 'compactage ' + x.mode : '', ok(x.rhod) ? 'ρd ' + fx(x.rhod, 3) + ' Mg/m³' : '', ok(x.w) ? 'w de confection ' + fx(x.w, 1) + ' %' : ''].filter(Boolean).join(', '), x.date) })
   }
@@ -214,16 +217,16 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
       cks.push({ l: 'warn', mm: true, t: `Droite de pic recalculée : c' ${fx(o.c, 1)} kPa, φ' ${fx(o.phi, 1)}° ; PV : c' ${fx(x.cp, 0)} kPa, φ' ${fx(x.phip, 0)}°.${why}` })
     }
     if (ok(o.c) && (o.c as number) < 0) cks.push({ l: 'info', t: 'c\' négative.' })
-    c.push({ key: 'boite', label: 'Cisaillement à la boîte (CD, pic)', par: {}, brut: rows, cks, suggest, pvLu: compact({ cp: x.cp, phip: x.phip, cf: x.cf, phif: x.phif, sv0: x.sv0, vit: x.vit }), ovr: ovrOf(o, { c: x.cp, phi: x.phip }, { c: 1.5, phi: 1 }), lu: [`${rows.length} éprouvettes (σ' ${rows.map((r: any) => fx(r.sn, 0)).join(' / ')} kPa)`, ok(x.cp) ? `c'p ${fx(x.cp, 0)} kPa` : null, ok(x.phip) ? `φ'p ${fx(x.phip, 0)}°` : null].filter(Boolean).join(' · '), out: o,
+    c.push({ key: 'boite', label: 'Cisaillement à la boîte (CD, pic)', par: {}, brut: rows, cks, suggest, pvLu: compact({ cp: x.cp, phip: x.phip, cf: x.cf, phif: x.phif, sv0: x.sv0, vit: x.vit }), ovr: ovrOf(o, { c: x.cp, phi: x.phip }), lu: [`${rows.length} éprouvettes (σ' ${rows.map((r: any) => fx(r.sn, 0)).join(' / ')} kPa)`, ok(x.cp) ? `c'p ${fx(x.cp, 0)} kPa` : null, ok(x.phip) ? `φ'p ${fx(x.phip, 0)}°` : null].filter(Boolean).join(' · '), out: o,
       com: com(`résistance finale : c'f = ${ok(x.cf) ? fx(x.cf, 0) : '?'} kPa, φ'f = ${ok(x.phif) ? fx(x.phif, 0) : '?'}° · σ'v0 ${ok(x.sv0) ? fx(x.sv0, 0) + ' kPa' : '?'} · vitesse ${ok(x.vit) ? fx(x.vit, 0) + ' µm/min' : '?'}`, x.date) })
   }
   return c
 }
 const compact = (o: Record<string, any>) => { const r: Record<string, any> = {}; Object.keys(o).forEach((k) => { const v = o[k]; if (typeof v === 'string' ? v !== '' : ok(v)) r[k] = v }); return r }
-/** Sorties pour lesquelles le PV donne une valeur qui s'écarte du calcul de plus de `tol` : la valeur du PV est retenue */
-const ovrOf = (out: Record<string, number | null>, pv: Record<string, number | null | undefined>, tol: Record<string, number>) => {
+/** Sorties que le PV donne : la valeur du PV est retenue dès qu'elle diffère du calcul (le calcul ne sert que pour ce que le PV ne donne pas) */
+const ovrOf = (out: Record<string, number | null>, pv: Record<string, number | null | undefined>) => {
   const r: Record<string, number> = {}
-  Object.keys(pv).forEach((k) => { const v = pv[k]; if (ok(v) && (!ok(out[k]) || Math.abs((out[k] as number) - (v as number)) > (tol[k] ?? 0.05))) r[k] = v as number })
+  Object.keys(pv).forEach((k) => { const v = pv[k]; if (ok(v) && (!ok(out[k]) || Math.abs((out[k] as number) - (v as number)) > 1e-6)) r[k] = v as number })
   return r
 }
 const labCom = (old: unknown, line: string) => { const base = String(old || '').replace(/(?:^|\s*\|\s*)Import PV [^|]*$/, '').trim(); return base ? base + ' | ' + line : line }
@@ -249,7 +252,7 @@ export function buildLabPlan(M: LabModel, F: LabForm, project: Project, ctx: Imp
     const nm = String(F['sd_' + gi] == null ? g.s.h.sondage : F['sd_' + gi]).trim(), z = num(F['z_' + gi])
     const en: any = Object.assign({ id: gi + '.' + n, g: gi, nm, z, status: 'new', note: '', same: false, cks: c.cks.slice(), brut: c.brut, out: c.out, ovr: c.ovr ?? {} }, { c })
     if (c.suggest && F['exc_' + gi]) {
-      en.brut = c.brut.map((r) => (c.suggest!.sn.includes(r.sn) ? Object.assign({}, r, { excl: true, motif: c.suggest!.motif }) : r)); en.out = calcTmp('boite', {}, en.brut); en.cks = en.cks.filter((k: any) => !k.mm); en.ovr = ovrOf(en.out, { c: c.pvLu?.cp as number, phi: c.pvLu?.phip as number }, { c: 1.5, phi: 1 })
+      en.brut = c.brut.map((r) => (c.suggest!.sn.includes(r.sn) ? Object.assign({}, r, { excl: true, motif: c.suggest!.motif }) : r)); en.out = calcTmp('boite', {}, en.brut); en.cks = en.cks.filter((k: any) => !k.mm); en.ovr = ovrOf(en.out, { c: c.pvLu?.cp as number, phi: c.pvLu?.phip as number })
       en.cks.push({ l: 'info', t: `Exclusion reprise du PV, avec son motif : c' ${fx(en.out.c, 1)} kPa, φ' ${fx(en.out.phi, 1)}° (2 éprouvettes retenues, pas de R²).` })
     }
     if (!ok(z) || z <= 0) { en.status = 'ign'; en.note = 'profondeur absente'; en.cks = [{ l: 'err', t: 'Profondeur absente : l\'essai ne peut pas être placé dans le sondage.' }] }

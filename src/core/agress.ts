@@ -37,13 +37,15 @@ export function critClass(c: Crit, v: number | null | undefined, lt = false): nu
   return x < c.t[2] ? 3 : x < c.t[1] ? 2 : x <= c.t[0] ? 1 : 0
 }
 
-export interface XaRes { cls: number; per: { c: Crit; v: number | null; lt: boolean; k: number | null }[]; bumped: boolean; n: number }
+/** cls : classe retenue (celle du laboratoire quand le rapport la donne, sinon le calcul) ; calc : classe recalculée d'après les teneurs ; lab : classe reprise du rapport */
+export interface XaRes { cls: number; calc: number; lab: boolean; per: { c: Crit; v: number | null; lt: boolean; k: number | null }[]; bumped: boolean; n: number }
 export function classify(m: Milieu, r: Row): XaRes {
   const per = CRIT[m].map((c) => { const v = ok(r[c.k]) ? (r[c.k] as number) : null, lt = r['lt_' + c.k] === 1; return { c, v, lt, k: critClass(c, v, lt) } })
   const ks = per.map((p) => p.k).filter((k): k is number => k !== null)
   const mx = ks.length ? Math.max(...ks) : 0
   const same = ks.filter((k) => k === mx && k > 0).length
   const bumped = mx > 0 && mx < 3 && same >= 2
-  return { cls: bumped ? mx + 1 : mx, per, bumped, n: ks.length }
+  const calc = bumped ? mx + 1 : mx, lab = ok(r.xaLab) && (r.xaLab as number) >= 0 && (r.xaLab as number) <= 3
+  return { cls: lab ? (r.xaLab as number) : calc, calc, lab, per, bumped, n: ks.length || (lab ? 1 : 0) }
 }
 export const xaOfRow = (m: Milieu) => (r: Row) => { const q = classify(m, r); return q.n ? q.cls : null }
