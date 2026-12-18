@@ -27,7 +27,7 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
   const [drag, setDrag] = React.useState<{ id: string; z: number; y0: number; bouge: boolean } | null>(null)
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const CW = 24, ML = 64, MR = 24, MT = 74, MB = 30, n = L.length
+  const CW = 24, ML = 64, MR = 92, MT = 74, MB = 30, n = L.length
   const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
   const W = ML + n * COL + MR
   const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
@@ -80,6 +80,7 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeDasharray="4 3" /></svg>Fond de forme</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
         <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
+        {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
@@ -132,7 +133,11 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
                 {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
                 {z !== null
                   ? <text x={x0 + w + 6} y={Y(z) + 3.5} fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}{hF !== null && <tspan fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{` · h ${f2(hF)}`}</tspan>}</text>
-                  : <text x={x0 + w + 6} y={Y(l.zFF) + 12} fontSize={9} fill={DEB} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{l.noteAssise ?? 'assise ?'}</text>}
+                  : <g style={{ cursor: 'help' }}>{/* assise non définie : bloc en tirets et pictogramme, le motif au survol */}
+                    <rect x={x0} y={Y(l.zFF)} width={w} height={Math.max(14, 0.4 * pxm)} fill="#fff7ed" fillOpacity={0.7} stroke={DEB} strokeWidth={1.2} strokeDasharray="4 3" />
+                    <path d={`M${xc(k)},${Y(l.zFF) + Math.max(14, 0.4 * pxm) / 2 - 6} l6.5,11 h-13 z`} fill={DEB} />
+                    <text x={xc(k)} y={Y(l.zFF) + Math.max(14, 0.4 * pxm) / 2 + 4} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#fff">!</text>
+                    <title>{`${l.sd.name} : assise non définie · ${l.noteAssise ?? 'couche d’ancrage absente'}`}</title></g>}
                 <rect x={x0 - 6} y={Y(zh) - 6} width={w + 12} height={12} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
                   onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: l.sd.id, z: zh, y0: e.clientY, bouge: false }) }}
                   onPointerMove={(e) => { if (drag?.id === l.sd.id && (drag.bouge || Math.abs(e.clientY - drag.y0) > 3)) setDrag({ ...drag, z: borne(l, zDe(e)), bouge: true }) }}
