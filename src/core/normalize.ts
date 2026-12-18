@@ -139,5 +139,6 @@ function normTerrass(t: unknown): Project['terrass'] | undefined {
   const assise: Record<string, number> = {}
   if (a.assise && typeof a.assise === 'object') Object.entries(a.assise as Record<string, unknown>).forEach(([k, v]) => { const z = num(v); if (z !== null) assise[k] = z })
   const hMax = num(a.hMax)
-  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}) }
+  const b = o as { nappeProj?: unknown; talus?: unknown; blind?: unknown }, nappeProj = num(b.nappeProj), talus = num(b.talus), blind = num(b.blind)
+  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}), ...(nappeProj !== null ? { nappeProj } : {}), ...(talus !== null && talus > 0 ? { talus } : {}), ...(blind !== null && blind > 0 ? { blind } : {}) }
 }

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EmptyState, NumInput, PageHeader, Swatch } from '@/components/common'
 import { groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
-import { H_MAX, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
+import { BLIND, H_MAX, TALUS, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
@@ -53,6 +53,11 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Hauteur de fondation sous fond de forme (m)', (l) => l.hFond ?? ''],
   ['Marge assise / nappe (m)', (l) => l.margeNappeAssise ?? ''],
   ['Assise forcée', (l) => (l.assiseForcee ? 'oui' : '')],
+  ['Nappe retenue', (l) => (l.nappeSrc === 'projet' ? 'de projet' : l.nappeSrc === 'mesuree' ? 'mesurée' : '')],
+  ['Profondeur de fouille /TN (m)', (l) => l.fouille ?? ''],
+  ['Emprise du talus (m)', (l) => l.emprise ?? ''],
+  ['Travaux sous la nappe (m)', (l) => l.sousNappe ?? ''],
+  ['Blindage', (l) => l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée de fondation')).join(', ')],
   ['Remarque', (l) => [l.manque, l.noteAssise].filter(Boolean).join(' · ')],
 ]
 
@@ -175,6 +180,15 @@ export function TerrassPage() {
           <NumInput className="h-8 w-16 border-input" value={hMax} decimals={2} min={0} ariaLabel="Seuil de hauteur de fondation (m)" onCommit={(z) => editT((x) => { if (z === null) delete x.hMax; else x.hMax = z })} /><span>m</span>
           {Object.keys(t.assise ?? {}).length > 0 && <Button variant="ghost" size="sm" className="ml-auto h-8" onClick={() => editT((x) => { delete x.assise })}><X /> Effacer les {Object.keys(t.assise ?? {}).length} assise(s) forcée(s)</Button>}
         </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-t px-4 py-3 text-xs">
+          <span className="font-medium">Nappe et fouilles</span>
+          <span className="ml-2 text-muted-foreground">nappe de projet</span>
+          <NumInput className="h-8 w-24 border-input" value={t.nappeProj ?? null} decimals={2} placeholder="mesurée" ariaLabel="Cote de nappe de projet (NGF)" title="Ex. niveau des plus hautes eaux : remplace la nappe mesurée dans les sondages. Vide = nappe mesurée." onCommit={(z) => editT((x) => { if (z === null) delete x.nappeProj; else x.nappeProj = z })} /><span>NGF</span>
+          <span className="ml-3 text-muted-foreground">talus de fouille</span>
+          <NumInput className="h-8 w-16 border-input" value={t.talus ?? TALUS} decimals={2} min={0.1} ariaLabel="Pente des talus (horizontal pour 1 vertical)" title="Horizontal pour 1 m de hauteur : 1,5 = talus à 3/2, 1 = 45°" onCommit={(z) => editT((x) => { if (z === null || z === TALUS) delete x.talus; else x.talus = z })} /><span>H pour 1 V</span>
+          <span className="ml-3 text-muted-foreground">alerte blindage au-delà de</span>
+          <NumInput className="h-8 w-16 border-input" value={t.blind ?? BLIND} decimals={2} min={0} ariaLabel="Seuil d’alerte de blindage (m)" title="Profondeur de fouille ou de tranchée de fondation au-delà de laquelle on signale : talus, blindage ou étaiement à prévoir" onCommit={(z) => editT((x) => { if (z === null || z === BLIND) delete x.blind; else x.blind = z })} /><span>m</span>
+        </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 text-xs">
           <span className="text-muted-foreground">Couches à purger sous le fond de forme :</span>
           {couches.map((l) => (
@@ -195,7 +209,7 @@ export function TerrassPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe', 'Couche d’ancrage', 'Toit (m/TN)', 'Assise (NGF)', 'Prof. assise /TN', 'Fondation /FF', 'Assise / nappe'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe', 'Couche d’ancrage', 'Toit (m/TN)', 'Assise (NGF)', 'Prof. assise /TN', 'Fondation /FF', 'Assise / nappe', 'Fouille /TN', 'Talus (m)', 'Sous nappe', 'Blindage'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {lignes.map((l) => {
@@ -213,13 +227,13 @@ export function TerrassPage() {
                           </SelectContent>
                         </Select>
                       </td>
-                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={17} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={21} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
                         <td className="num px-3 py-1.5">{f2(l.tn)}</td>
                         <td className="num px-3 py-1.5">{f2(l.zFini)}</td>
                         <td className="num px-3 py-1.5">{f2(l.profFini)}</td>
                         <td className="num px-3 py-1.5">{f2(l.zFF)}</td>
                         <td className="num px-3 py-1.5">{f2(l.profFF)}</td>
-                        {l.manque ? <td colSpan={12} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                        {l.manque ? <td colSpan={16} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
                           <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>
                           <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>
                           <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>
@@ -238,6 +252,10 @@ export function TerrassPage() {
                             <td className={cn('num px-3 py-1.5', l.hFond !== null && l.hFond > hMax && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.hFond !== null && l.hFond > hMax ? `Plus de ${f2(hMax)} m sous le fond de forme : puits, gros béton ou fondations profondes ?` : undefined}>{f2(l.hFond)}</td>
                             <td className={cn('num px-3 py-1.5', l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 ? 'Assise à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappeAssise !== null ? `${l.margeNappeAssise >= 0 ? '+' : ''}${f2(l.margeNappeAssise)}` : '—'}</td>
                           </>}
+                          <td className="num px-3 py-1.5">{(l.fouille ?? 0) > 0 ? f2(l.fouille) : '—'}</td>
+                          <td className="num px-3 py-1.5" title={(l.emprise ?? 0) > 0 ? 'Emprise horizontale du talus depuis le pied de fouille' : undefined}>{(l.emprise ?? 0) > 0 ? f2(l.emprise) : '—'}</td>
+                          <td className={cn('num px-3 py-1.5', (l.sousNappe ?? 0) > 0 && 'font-semibold text-[#1d4ed8] dark:text-blue-400')} title={(l.sousNappe ?? 0) > 0 ? `Travaux ${f2(l.sousNappe)} m sous la nappe${l.nappeSrc === 'projet' ? ' de projet' : ''} : rabattement ou épuisement à prévoir` : undefined}>{l.sousNappe === null ? '—' : l.sousNappe > 0 ? f2(l.sousNappe) : 'hors d’eau'}</td>
+                          <td className="whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-[#c2410c] dark:text-orange-400">{l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée')).join(' · ') || <span className="font-normal text-muted-foreground">—</span>}</td>
                         </>}
                       </>}
                     </tr>

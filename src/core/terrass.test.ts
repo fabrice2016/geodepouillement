@@ -90,4 +90,22 @@ describe('terrassements', () => {
     expect(r?.terrass?.assise?.S1).toBe(21)
     expect(r?.terrass?.plats[0].ancLayer).toBe('al')
   })
+  it('fouille, talus, blindage et nappe de projet', () => {
+    const p = projet()
+    let l = ligneTerrass(p, p.sondages[1]) // sous-sol : FF à 20,70 sous un TN à 23,00
+    expect(l.fouille).toBeCloseTo(2.3)
+    expect(l.emprise).toBeCloseTo(3.45) // talus 3/2 par défaut
+    expect(l.blindage).toEqual(['fouille'])
+    expect(l.zNappe).toBeNull()
+    expect(l.sousNappe).toBeNull()
+    p.terrass!.nappeProj = 21; p.terrass!.talus = 1; p.terrass!.blind = 3
+    l = ligneTerrass(p, p.sondages[1])
+    expect(l.nappeSrc).toBe('projet')
+    expect(l.emprise).toBeCloseTo(2.3)
+    expect(l.blindage).toEqual([])
+    expect(l.sousNappe).toBeCloseTo(0.3) // fond de fouille 0,30 m sous la nappe : rabattement
+    expect(ligneTerrass(p, p.sondages[0]).zNappe).toBe(21) // la nappe de projet remplace la nappe mesurée
+    const q = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
+    expect([q?.terrass?.nappeProj, q?.terrass?.talus, q?.terrass?.blind]).toEqual([21, 1, 3])
+  })
 })

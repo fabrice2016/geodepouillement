@@ -44,6 +44,15 @@ export interface LigneTerrass {
   profAssise: number | null
   hFond: number | null
   margeNappeAssise: number | null
+  /** origine de la nappe retenue : mesurée dans le sondage ou nappe de projet */
+  nappeSrc: 'mesuree' | 'projet' | null
+  /** fouille générale : profondeur du fond de fouille (fond de forme − purge) sous le TN (m) et emprise horizontale du talus (m) */
+  fouille: number | null
+  emprise: number | null
+  /** profondeur des travaux sous la nappe (fond de fouille ou assise), m > 0 : rabattement à prévoir */
+  sousNappe: number | null
+  /** alertes de blindage : fouille générale ou tranchée de fondation plus profonde que le seuil */
+  blindage: ('fouille' | 'tranchee')[]
   /** cote d'assise forcée par glissement sur la coupe */
   assiseForcee: boolean
   /** remarque sur l'assise (couche non reconnue, ancrage hors couche…) */
@@ -54,6 +63,9 @@ export interface LigneTerrass {
 
 /** Seuil d'alerte par défaut sur la hauteur de fondation sous le fond de forme (m) */
 export const H_MAX = 1.5
+/** Pente de talus par défaut (H/V : 3/2) et seuil de profondeur au-delà duquel on alerte sur le blindage (m) */
+export const TALUS = 1.5
+export const BLIND = 1.3
 
 /** Couche et hauteur d'ancrage retenues pour une plateforme (valeurs propres, sinon globales) */
 export function ancrageDe(t: Terrass, pl: Plateforme | null): { layerId: string; h: number } | null {
@@ -68,7 +80,10 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000
 export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const pl = plateformeDe(p, sd)
   const tn = ok(sd.zt) ? (sd.zt as number) : null
-  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe: tn !== null && ok(sd.nappe) ? r3(tn - (sd.nappe as number)) : null, margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
+  const t = terrassOf(p)
+  const zMes = tn !== null && ok(sd.nappe) ? r3(tn - (sd.nappe as number)) : null
+  const zNappe = ok(t.nappeProj) ? (t.nappeProj as number) : zMes
+  const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe, nappeSrc: ok(t.nappeProj) ? 'projet' : zMes !== null ? 'mesuree' : null, fouille: null, emprise: null, sousNappe: null, blindage: [], margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
   if (!pl) return { ...vide, manque: 'aucune plateforme' }
   if (!ok(pl.zFini)) return { ...vide, manque: 'cote finie à saisir' }
   const zFini = pl.zFini as number, zFF = r3(zFini - (ok(pl.ep) ? pl.ep : 0))
@@ -87,7 +102,7 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
     purge = r3(fin - Math.max(0, dh))
   }
   // fondation : toit de la couche d'ancrage (ou fond de forme s'il est déjà dans la couche) + ancrage ; cote forcée prioritaire
-  const t = terrassOf(p), anc = ancrageDe(t, pl)
+  const anc = ancrageDe(t, pl)
   const fond: Partial<LigneTerrass> = {}
   if (anc) {
     const L = p.layers.find((l) => l.id === anc.layerId)
@@ -108,8 +123,17 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
     fond.hFond = r3(zFF - (fond.zAssise as number))
     if (vide.zNappe !== null) fond.margeNappeAssise = r3((fond.zAssise as number) - vide.zNappe)
   }
+  // fouille générale (jusqu'au fond de purge), talus, blindage et nappe
+  const zFouille = r3(zFF - (purge ?? 0))
+  const fouille = r3(Math.max(0, tn - zFouille)), seuil = ok(t.blind) ? (t.blind as number) : BLIND
+  const blindage: LigneTerrass['blindage'] = []
+  if (fouille > seuil + 1e-9) blindage.push('fouille')
+  if (ok(fond.hFond) && (fond.hFond as number) > seuil + 1e-9) blindage.push('tranchee')
+  const bas = Math.min(zFouille, ok(fond.zAssise) ? (fond.zAssise as number) : Infinity)
   return {
     ...vide, ...fond, zFini, zFF,
+    fouille, emprise: r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage,
+    sousNappe: zNappe !== null ? r3(Math.max(0, zNappe - bas)) : null,
     profFini: r3(tn - zFini), profFF: dh,
     deblai: Math.max(0, dh), remblai: r3(Math.max(0, -dh)),
     couche: lay?.name ?? (st.length && d >= st[st.length - 1].base ? 'sous le fond du sondage' : null), coucheId: lay?.id ?? null,

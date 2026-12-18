@@ -27,7 +27,7 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
   const [drag, setDrag] = React.useState<{ id: string; z: number; y0: number; bouge: boolean } | null>(null)
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const CW = 24, ML = 64, MR = 92, MT = 74, MB = 30, n = L.length
+  const CW = 24, ML = 64, MR = 92, MT = 88, MB = 30, n = L.length
   const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
   const W = ML + n * COL + MR
   const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
@@ -68,6 +68,33 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
   const borne = (l: LigneTerrass, z: number) => Math.round(Math.max(zBot, Math.min(Math.min(l.zFF ?? Infinity, l.tn as number), z)) * 20) / 20
   const segAssise: string[] = []
   L.forEach((l, k) => { const z = zA(l); if (z === null) return; const prev = k > 0 ? zA(L[k - 1]) : null; segAssise.push(`${prev !== null ? 'L' : 'M'}${xc(k)},${Y(z)}`) })
+  // nappe continue : de projet (horizontale), sinon reliée entre les sondages où elle est mesurée, prolongée à plat en tirets
+  const NAP = '#2563eb'
+  const nProj = L.find((l) => l.nappeSrc === 'projet')?.zNappe ?? null
+  const nPts = L.map((l, k) => (l.zNappe !== null ? ([xc(k), l.zNappe] as [number, number]) : null)).filter((q): q is [number, number] => !!q)
+  const xG = xc(0) - COL / 2, xD = xc(n - 1) + COL / 2
+  // talus : aux bords de chaque suite de sondages sur la même plateforme, du fond de fouille jusqu'au TN (ou au fond de la plateforme voisine)
+  const talus: React.ReactNode[] = [], pentes = new Set<string>()
+  const penteTxt = (pen: number) => (Math.abs(pen - 1.5) < 1e-6 ? '3/2' : Math.abs(pen - 1) < 1e-6 ? '1/1' : Math.abs(pen - 2) < 1e-6 ? '2/1' : `${fmtNum(pen, 2)}/1`)
+  L.forEach((l, k) => {
+    if (l.zFF === null || !l.fouille || l.emprise === null) return
+    const zf = l.zFF - (l.purge ?? 0), pen = l.emprise / l.fouille
+    for (const side of [-1, 1] as const) {
+      const nb = L[k + side]
+      if (nb && nb.pl?.id === l.pl?.id && nb.zFF !== null) continue // même plateforme : pas de bord
+      const fNb = nb && nb.zFF !== null ? nb.zFF - (nb.purge ?? 0) : null
+      if (fNb !== null && fNb <= zf + 1e-6) continue // la plateforme voisine est plus basse : c'est elle qui porte le talus
+      const xe = xc(k) + (side * COL) / 2, zTop = fNb !== null ? Math.min(tnAt(xe), fNb) : tnAt(xe), hh = zTop - zf
+      if (hh < 0.05) continue
+      const xb = xe + side * hh * pen * pxm
+      pentes.add(penteTxt(pen))
+      talus.push(<g key={`t${k}${side}`}>
+        <polygon points={`${xe},${Y(zf)} ${xb},${Y(zTop)} ${xe},${Y(zTop)}`} fill="url(#tr-d)" opacity={0.6} />
+        <line x1={xe} y1={Y(zf)} x2={xb} y2={Y(zTop)} stroke={DEB} strokeWidth={1.6} />
+        <title>{`${l.sd.name} : talus ${penteTxt(pen)} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
+      </g>)
+    }
+  })
   const etiq = L.map((l, k) => (l.zFini !== null && (k === 0 || L[k - 1].pl?.id !== l.pl?.id || L[k - 1].zFini === null) ? k : -1)).filter((k) => k >= 0)
 
   return (
@@ -81,6 +108,9 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
         <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
+        {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
+        {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
+        {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {[...pentes].join(', ')}</span>}
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
@@ -102,7 +132,7 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
             <g key={l.sd.id}>
               <g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}</g>
               {!entier && (l.tn as number) - depthMax(l.sd) < zBot && <path d={`M${xc(k) - CW / 2 - 3},${Y(zBot) - 3} l${CW / 2 + 3},6 l${CW / 2 + 3},-6`} fill="none" stroke="#475569" strokeWidth={1} />}
-              {l.zNappe !== null && l.zNappe < zBot ? null : l.zNappe !== null && <path d={`M${xc(k) + CW / 2 + 2},${Y(l.zNappe) - 7} l10,0 l-5,7 z`} fill="#2563eb"><title>{`Nappe ${f2(l.zNappe)} NGF`}</title></path>}
+              {l.nappeSrc !== 'mesuree' || l.zNappe === null || l.zNappe < zBot ? null : <path d={`M${xc(k) + CW / 2 + 2},${Y(l.zNappe) - 7} l10,0 l-5,7 z`} fill="#2563eb"><title>{`Nappe ${f2(l.zNappe)} NGF`}</title></path>}
               <text x={xc(k)} y={22} textAnchor="middle" fontSize={12} fontWeight={600} fill="hsl(var(--foreground))">{l.sd.name}</text>
               <text x={xc(k)} y={35} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">TN {f2(l.tn as number)}</text>
               {l.deblai !== null && (l.deblai > 0
@@ -110,10 +140,26 @@ export function TerrassCoupe({ project, lignes, hMax, onAssise }: { project: Pro
                 : (l.remblai ?? 0) > 0 ? <text x={xc(k)} y={50} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={REM}>Remblai {f2(l.remblai as number)} m</text>
                   : <text x={xc(k)} y={50} textAnchor="middle" fontSize={10.5} fill="hsl(var(--muted-foreground))">au niveau</text>)}
               {(l.purge ?? 0) > 0 && <text x={xc(k)} y={62} textAnchor="middle" fontSize={9.5} fill={DEB}>+ purge {f2(l.purge as number)} m</text>}
+              {l.blindage.length > 0 && <text x={xc(k)} y={76} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={DEB}>{`⚠ blindage${l.blindage.includes('tranchee') && !l.blindage.includes('fouille') ? ' (tranchée)' : ''}`}<title>{l.blindage.map((b) => (b === 'fouille' ? `fouille de ${f2(l.fouille as number)} m` : `tranchée de fondation de ${f2(l.hFond as number)} m`)).join(' et ') + ' : au-delà du seuil, talus, blindage ou étaiement à prévoir'}</title></text>}
               {l.manque && l.zFF === null && <text x={xc(k)} y={50} textAnchor="middle" fontSize={9.5} fill="hsl(var(--muted-foreground))">{l.manque}</text>}
             </g>
           ))}
           <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} />
+          <g clipPath="url(#tr-clip)">{talus}</g>
+          {L.map((l, k) => { // travaux sous la nappe
+            if (!(l.sousNappe && l.sousNappe > 0) || l.zNappe === null || l.zFF === null) return null
+            const bas = l.zNappe - l.sousNappe
+            return <rect key={'rn' + l.sd.id} x={xc(k) - CW / 2 - 12} y={Y(l.zNappe)} width={CW + 24} height={l.sousNappe * pxm} fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2"><title>{`${l.sd.name} : travaux jusqu’à ${f2(bas)} NGF, ${f2(l.sousNappe)} m sous la nappe : rabattement ou épuisement à prévoir`}</title></rect>
+          })}
+          <g clipPath="url(#tr-clip)" pointerEvents="none">
+            {nProj !== null ? <line x1={xG} x2={xD} y1={Y(nProj)} y2={Y(nProj)} stroke={NAP} strokeWidth={1.6} />
+              : nPts.length > 0 && <>
+                {nPts.length > 1 && <polyline points={nPts.map(([x, z]) => `${x},${Y(z)}`).join(' ')} fill="none" stroke={NAP} strokeWidth={1.6} />}
+                <line x1={xG} x2={nPts[0][0]} y1={Y(nPts[0][1])} y2={Y(nPts[0][1])} stroke={NAP} strokeWidth={1.2} strokeDasharray="5 4" />
+                <line x1={nPts[nPts.length - 1][0]} x2={xD} y1={Y(nPts[nPts.length - 1][1])} y2={Y(nPts[nPts.length - 1][1])} stroke={NAP} strokeWidth={1.2} strokeDasharray="5 4" />
+              </>}
+            {nPts.length > 0 && <text x={xD - 4} y={Y(nProj ?? nPts[nPts.length - 1][1]) - 4} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(nProj ?? nPts[nPts.length - 1][1])}`}</text>}
+          </g>
           {L.map((l, k) => l.zFini !== null && l.zFF !== null && (
             <g key={'n' + l.sd.id}>
               <line x1={xc(k) - COL / 2} x2={xc(k) + COL / 2} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} />
