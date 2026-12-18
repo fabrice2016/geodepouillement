@@ -172,6 +172,7 @@ export function IsoPage() {
                 <Sw label="Courbes des valeurs" v={cfg.curves} on={(b) => set({ curves: b })} />
               </>}
               {view === 'coupe' && <Sw label="Points de mesure" v={cfg.pts} on={(b) => set({ pts: b })} />}
+              {view === 'coupe' && <Sw label="Étiquettes des valeurs" v={!!cfg.ptVal} on={(b) => set({ ptVal: b, ...(b && !cfg.pts ? { pts: true } : {}) })} />}
             </Sec>
 
             <Sec id="tranche" title="Tranche de profondeur" cfg={cfg} set={set} hint="Ne retient que les mesures situées à une profondeur donnée (z ± h). En 3D : plan de coupe horizontal.">

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ValLabels, espaces } from './StratiView'
 import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
@@ -59,6 +60,7 @@ export const CoupeView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(f
             {s.strata.map((t) => <rect key={t.id} x={x - 4} y={y(t.top)} width={8} height={Math.max(1, y(t.base) - y(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.5)" strokeWidth={0.6} opacity={cfg.layer && t.layerId !== cfg.layer ? 0.35 : 1} />)}
             {cfg.curves && vv.length > 1 && <polyline fill="none" stroke="hsl(var(--foreground))" strokeWidth={1.2} points={vv.map((p) => `${x + 8 + (log ? (Math.log10(p.v) - Math.log10(lo)) * (COLW * 0.42) / (Math.log10(hi) - Math.log10(lo) || 1) : (p.v - lo) * sc)},${y(p.z)}`).join(' ')} />}
             {cfg.pts && vv.map((p, k) => <circle key={k} cx={x + 11} cy={y(p.z)} r={2.4} fill={rampCss(tOf(p.v, lo, hi, log))} stroke="hsl(var(--background))" strokeWidth={0.8}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>)}
+            {cfg.pts && cfg.ptVal && <ValLabels pts={espaces(vv, y, 10)} x={x + 16} />}
             {ok(s.nappe) && <line x1={x - 9} x2={x + 9} y1={y(s.nappe)} y2={y(s.nappe)} stroke="#2563eb" strokeWidth={2} />}
           </g>
         )

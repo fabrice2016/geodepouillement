@@ -45,6 +45,19 @@ function corr(a: Sondage, ha: number, b: Sondage, hb: number, wm: 'hatch' | 'wed
 }
 
 /** Coupe stratigraphique corrélée : panneaux de lithologie entre sondages voisins, avec le champ du paramètre interpolé couche par couche */
+/** Points dont les étiquettes ne se chevauchent pas (au moins gap px entre deux étiquettes) */
+export function espaces(pts: { z: number; v: number }[], y: (z: number) => number, gap: number) {
+  const out: { y: number; v: number }[] = []
+  for (const p of [...pts].sort((a, b) => a.z - b.z)) { const yy = y(p.z); if (!out.length || yy - out[out.length - 1].y >= gap) out.push({ y: yy, v: p.v }) }
+  return out
+}
+/** Étiquettes des valeurs, à droite de la colonne, avec un liseré blanc pour rester lisibles sur le champ coloré */
+export const ValLabels = ({ pts, x }: { pts: { y: number; v: number }[]; x: number }) => (
+  <g fontSize={8.5} fontWeight={600} fill="#1f2937" stroke="#fff" strokeWidth={2.4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} pointerEvents="none">
+    {pts.map((p, i) => <text key={i} x={x} y={p.y + 3}>{fmtV(p.v)}</text>)}
+  </g>
+)
+
 export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(function StratiView({ project, list, opt, cfg, fitW, fitH }, ref) {
   const log = !!opt.param.log, n = list.length
   const COLW = 110, hw = 16, L = 70, T = 70, B = 40, R = 170
@@ -157,6 +170,7 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
           {cfg.pts && (raw[k].length > 40
             ? dense[k]
             : raw[k].map((p, i) => <circle key={i} cx={xs[k]} cy={Y(h[k] - p.z)} r={3} fill={fT(p.v)} stroke="#fff" strokeWidth={1.2}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>))}
+          {cfg.pts && cfg.ptVal && <ValLabels pts={espaces(raw[k], (z) => Y(h[k] - z), 10)} x={xs[k] + hw + 3} />}
           {wl[k] && <polygon points={`${xs[k] - hw - 6},${wl[k]![1] - 9} ${xs[k] - hw + 4},${wl[k]![1] - 9} ${xs[k] - hw - 1},${wl[k]![1]}`} fill="#1d7fd1" />}
         </g>
       ))}

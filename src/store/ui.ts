@@ -19,7 +19,7 @@ export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false
 export interface IsoCfg {
   view: 'plan' | 'coupe' | '3d' | 'piezo'; rep: 'strati' | 'champ'; wm: 'hatch' | 'wedge' | 'off'; param: string; layer: string
   fop: number; fdist: number; rxf: number; fmode: 'smooth' | 'bands' | 'layer'; nlev: number; fint: 'lin' | 'idw'
-  real: boolean; pxm: number; pts: boolean; lines: boolean; curves: boolean; pa: string; pb: string
+  real: boolean; pxm: number; pts: boolean; /** étiquettes des valeurs à côté des points de mesure (coupes) */ ptVal?: boolean; lines: boolean; curves: boolean; pa: string; pb: string
   slice: boolean; sz: number; sh: number
   /** ne garder que les sondages d'un même type (préfixe du nom : SP, RT, EM…) ; '' = tous */
   typ?: string
