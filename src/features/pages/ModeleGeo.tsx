@@ -80,8 +80,9 @@ export function ModeleGeoCard({ project, list }: { project: Project; list: Sonda
     return [...m.entries()] as [string, string][]
   }, [project, list])
   const rows = React.useMemo(() => modelRows(project, list), [project, list])
-  const agr = React.useMemo(() => agressByLayer(project, list, 'sol'), [project, list])
-  const agrEau = React.useMemo(() => { const m = agressByLayer(project, list, 'eau'); return m.size ? Math.max(...[...m.values()].map((q) => q.cls)) : null }, [project, list])
+  const agOff = useUI((u) => u.agOff) // échantillons exclus sur la page Essais au laboratoire
+  const agr = React.useMemo(() => agressByLayer(project, list, 'sol', agOff), [project, list, agOff])
+  const agrEau = React.useMemo(() => { const m = agressByLayer(project, list, 'eau', agOff); return m.size ? Math.max(...[...m.values()].map((q) => q.cls)) : null }, [project, list, agOff])
   const gtrC = React.useMemo(() => gtrParCouche(project, list), [project, list])
   const interp = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups.filter((t) => !off.includes(t.key)), g.clsPvs, gtrC.get(g.name.trim().toLowerCase()))])), [project, list, off, gtrC])
   const guide = React.useMemo(() => gdSynthese(project, list), [project, list])
