@@ -201,7 +201,7 @@ function LabDialog({ model: M, resolve }: { model: LabModel; resolve: (f: Record
                           <td className="px-2 py-1.5">{en.c.label}</td>
                           <td className="px-2 py-1.5">{en.nm || '—'}{en.status !== 'ign' && !en.sd ? <> <Chip cls="bg-emerald-500/15">à créer</Chip></> : null}</td>
                           <td className="px-2 py-1.5 tabular-nums">{ok(en.z) && en.z > 0 ? fx(en.z, 2) : '—'}</td>
-                          <td className="px-2 py-1.5 text-xs">{c.lu || '—'}</td>
+                          <td className="px-2 py-1.5 text-xs">{c.lu || '—'}{(() => { const L = en.c.pvLu ?? {}, ks = Object.keys(L), o = Object.keys(en.ovr ?? {}); return ks.length || o.length ? <div className="mt-0.5 text-muted-foreground">Lu dans le PV : {[...ks.map((k) => `${k} ${L[k]}`), ...o.map((k) => `${k} ${en.ovr[k]} (retenue)`)].join(' · ')}</div> : null })()}</td>
                           <td className="px-2 py-1.5 text-xs">{en.out && Object.keys(en.out).length && OUT[en.c.key] ? OUT[en.c.key](en.out) : '—'}</td>
                           <td className="px-2 py-1.5"><Checks cks={en.cks} status={en.status} /></td>
                         </tr>

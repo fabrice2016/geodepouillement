@@ -8,7 +8,7 @@ const fmtNum = (v: number, d: number) => v.toLocaleString('fr-FR', { minimumFrac
  * classes et qualificatifs repris des classifications courantes (GTR 2024, LPC, Terzaghi, ISRM).
  * Les phrases sont indicatives et destinées aux commentaires du modèle géotechnique.
  */
-export function labInterp(groups: TestGroup[], clsPvs?: string[]): string[] {
+export function labInterp(groups: TestGroup[], clsPvs?: string[], raw?: { p2m: number | null; dmax: number | null; cu: number | null } | null): string[] {
   const M = (k: string, id: string) => { const p = groups.find((g) => g.key === k)?.params.find((q) => q.id === id); return p ? p.s : null }
   const m = (k: string, id: string) => M(k, id)?.mean ?? null
   const n = (v: number, d = 1) => fmtNum(v, Math.abs(v) >= 100 ? 0 : d)
@@ -17,7 +17,7 @@ export function labInterp(groups: TestGroup[], clsPvs?: string[]): string[] {
   // identification
   const w = m('w', 'w') ?? m('gamma', 'w'), rhod = m('w', 'rhod') ?? m('gamma', 'rhod')
   const ip = m('atterberg', 'IPc'), wl = m('atterberg', 'wL'), ic = m('atterberg', 'IC')
-  const vbs = m('vbs', 'VBS'), es = m('vbs', 'ES'), p80 = m('granulo', 'p80'), p2 = m('granulo', 'p2')
+  const vbs = m('vbs', 'VBS'), es = m('vbs', 'ES'), p80 = m('granulo', 'p80'), p2 = raw?.p2m ?? null // « < 2 µm » du tableau n'est pas le passant à 2 mm : celui-ci vient de la courbe (essais bruts)
   if (ok(w) || ok(rhod)) out.push([ok(w) ? `Teneur en eau naturelle moyenne w ≈ ${n(w)} %` : '', ok(rhod) ? `ρd ≈ ${n(rhod, 2)} Mg/m³` : ''].filter(Boolean).join(', '))
   if (ok(ip)) {
     const pl = ip <= 12 ? 'peu plastique' : ip <= 25 ? 'moyennement plastique' : ip <= 40 ? 'plastique' : 'très plastique'
@@ -29,10 +29,10 @@ export function labInterp(groups: TestGroup[], clsPvs?: string[]): string[] {
     out.push(`VBS ≈ ${n(vbs, 2)} g/100 g : ${t}${ok(es) ? ` (ES ≈ ${n(es, 0)})` : ''}`)
   }
   if (ok(p80)) out.push(`Passant à 80 µm ≈ ${n(p80, 0)} %${ok(p2) ? `, à 2 mm ≈ ${n(p2, 0)} %` : ''}${p80 > 35 ? ' : sol fin' : p80 > 12 ? ' : sol sableux ou graveleux avec fines' : ' : sol sableux ou graveleux pauvre en fines'}`)
-  const K = gtrClass(p80, p2, null, ip, vbs, null) // p80 ≈ passant à 63 µm ; Cu et Dmax non disponibles en synthèse
+  const K = gtrClass(p80, p2, raw?.dmax ?? null, ip, vbs, raw?.cu ?? null) // p80 ≈ passant à 63 µm ; Dmax, Cu et passant à 2 mm lus sur les courbes granulométriques quand elles existent
   // classe inscrite sur le PV du laboratoire : lue d'abord, le calcul n'est qu'un repli
   if (clsPvs?.length) out.push(`Classe${clsPvs.length > 1 ? 's' : ''} GTR 2024 lue${clsPvs.length > 1 ? 's' : ''} sur le${clsPvs.length > 1 ? 's' : ''} PV du laboratoire : ${clsPvs.join(', ')}`)
-  else if (K.cls && ok(p80)) out.push(`Classe GTR 2024 indicative : ${K.cls}${GTR_NOM[K.cls] ? ` (${GTR_NOM[K.cls].toLowerCase()})` : ''}${K.miss?.length ? ` ; à préciser : ${K.miss.join(', ')}` : ''}`)
+  else if (K.cls && ok(p80)) out.push(`Classe GTR 2024 indicative : ${K.cls}${GTR_NOM[K.cls] ? ` (${GTR_NOM[K.cls].toLowerCase()})` : ''}${raw && (ok(raw.dmax) || ok(raw.cu)) ? ` (courbe : ${[ok(raw.dmax) ? `Dmax ≈ ${n(raw.dmax, 0)} mm` : '', ok(raw.cu) ? `Cu ≈ ${n(raw.cu, 1)}` : ''].filter(Boolean).join(', ')})` : ''}${K.miss?.length ? ` ; à préciser : ${K.miss.join(', ')}` : ''}`)
   const wopt = m('proctor', 'wopt')
   if (ok(w) && ok(wopt) && wopt > 0) {
     const r = w / wopt, st = r > 1.3 ? 'très humide (th)' : r > 1.1 ? 'humide (h)' : r >= 0.9 ? 'moyen (m)' : r >= 0.7 ? 'sec (s)' : 'très sec (ts)'

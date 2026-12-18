@@ -9,6 +9,9 @@ import { blankProject } from '../normalize'
 import type { Project } from '../types'
 import { applyDevPlan, buildDevPlan, ctxOf, defaultDevForm, prepareDeviceImport, summarizePlan } from './devImport'
 import { expandArchives, lonLatToCrs, parseForageCsv, parseForageTxt, parsePressioTxt, parseReleves, readDeviceBytes, readNc, rowFromVals, unzipLim, type DeviceItem, type RawFile } from './devices'
+import { gtrOf } from '@/features/raw/gtr'
+import { normalizeProject } from '../normalize'
+import { depOf, labVizOf } from './api'
 import { applyLabPlan, buildLabPlan, defaultLabForm, labCandidates, parseLabPV, prepareLabImport, pvZ, summarizeLabPlan } from './labPv'
 
 const FX = join(__dirname, '__fixtures__/import')
@@ -195,5 +198,27 @@ describe('PV de laboratoire (PDF)', () => {
     expect(plan.filter((en: any) => en.status === 'ign' && en.cks[0]?.l === 'err')).toHaveLength(2)
     plan = buildLabPlan(M, { ...F, cr: false }, p0)
     expect(summarizeLabPlan(plan).n).toBe(0)
+  })
+  it('valeurs imprimées dans le PV : conservées, prioritaires sur le calcul, transmises à la classification GTR', () => {
+    const p0 = proj(), pv = parseLabPV(pages('synthetique'), 's.pdf'), M = prepareLabImport([pv], [], p0)
+    const a = applyLabPlan(p0, M, defaultLabForm(M))
+    const gra = a.essais.find((e) => e.key === 'granulo')!, bo = a.essais.filter((e) => e.key === 'boite')
+    expect(gra.par).toMatchObject({ dmax: 80, clsPv: 'A2 h' }); expect(gra.pvLu).toMatchObject({ ip: 18, wn: 12.4 })
+    expect(bo[0].ovr).toBeUndefined() // le calcul retrouve la valeur du PV : rien à remplacer
+    expect(bo[1].ovr).toEqual({ c: 5 }) // le PV (c' = 5 kPa) diffère du calcul sur 3 éprouvettes (16,7 kPa) : valeur du PV retenue
+    const pa = { ...p0, sondages: a.sondages, depouillement: { essais: a.essais, sondes: a.sondes } } as Project
+    const G = gtrOf(pa, gra)!
+    expect(G).toMatchObject({ dmax: 80, ip: 18 })
+    const b = applyLabPlan(pa, M, defaultLabForm(M)); expect(b).toMatchObject({ new: 0, rep: 4 })
+    expect(b.essais.filter((e) => e.key === 'boite')[1].ovr).toEqual({ c: 5 })
+  })
+  it('le schéma de granulométrie affiche les valeurs du PV (Dmax, Cu, classe) à la place du calcul', () => {
+    const P = normalizeProject(JSON.parse(readFileSync('public/demo-project.json', 'utf8')))!
+    const e = depOf(P).essais.find((x) => x.key === 'granulo')!
+    const txt = (v: any) => String(v.g)
+    expect(txt(labVizOf(P, e))).not.toContain('(PV)')
+    e.par.dmax = 50; e.par.clsPv = 'G2'; e.pvLu = { cu: 42.5, cc: 1.7 }
+    const t = txt(labVizOf(P, e)!)
+    expect(t).toContain('Dmax 50 mm (PV)'); expect(t).toContain('Cu 42.5 (PV)'.replace('.', ',')); expect(t).toContain('1,70'); expect(t).toContain('>G2<')
   })
 })
