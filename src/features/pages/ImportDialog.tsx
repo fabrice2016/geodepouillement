@@ -11,7 +11,7 @@ import { CATALOG, TEST } from '@/core/catalog'
 import { parseNum, splitCells } from '@/lib/io'
 import { decodeText } from '@/lib/coupes'
 import { nameKey } from '@/lib/niveau'
-import { guess, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
+import { guess, p0FromNet, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 
@@ -31,6 +31,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
   const body = React.useMemo(() => (hasHeader ? table.slice(1) : table).filter(keep), [table, hasHeader, keep])
   const onlyPressio = hasHeader && isPressioBilan(table[0])
   const ncol = Math.max(0, ...table.map((r) => r.length))
+  const netP0 = React.useMemo(() => (onlyPressio ? p0FromNet(table[0], parseNum) : null), [onlyPressio, table]) // Pl* et Pf* du bilan conservés via p0
 
   // proposer un mappage à chaque changement de contenu
   React.useEffect(() => {
@@ -58,10 +59,11 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
         const v = parseNum(r[i] ?? '')
         ;(by[t] ||= { z })[k] = v
       })
+      if (netP0 && by.pressio && !maps.includes('p:pressio.p0')) { const p0 = netP0(r); if (p0 !== null) by.pressio.p0 = p0 }
       for (const [t, row] of Object.entries(by)) if (Object.entries(row).some(([k, v]) => k !== 'z' && v !== null)) out.push({ sondage, test: t, row })
     }
     return out
-  }, [body, maps, sdCol, zCol, active])
+  }, [body, maps, sdCol, zCol, active, netP0])
 
   const summary = React.useMemo(() => {
     const m = new Map<string, number>()

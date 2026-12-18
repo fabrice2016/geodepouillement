@@ -32,6 +32,25 @@ export function sondageColumnByContent(body: string[][], maps: Map1[], names: st
   return best
 }
 
+/**
+ * Bilan du pressiomètre déjà dépouillé ailleurs : Pl* et Pf* du fichier sont conservés tels quels.
+ * L'application les calcule par Pl* = Pl − p0 et Pf* = Pf − p0 ; on retrouve donc le p0 de chaque ligne (Pl − Pl*, sinon Pf − Pf*),
+ * saisi ensuite dans la colonne p0, modifiable. Renvoie null si le fichier n'a ni Pl*, ni Pf*. Un p0 nul ou négatif n'est pas retenu.
+ */
+export function p0FromNet(hdr: string[], num: (s: string) => number | null): ((r: string[]) => number | null) | null {
+  const at = (re: RegExp) => hdr.findIndex((h) => re.test(h.trim()))
+  const pl = at(/^pl\b(?!\*)/i), pls = at(/^pl\*/i), pf = at(/^pf\b(?!\*)/i), pfs = at(/^pf\*/i)
+  const pair = [[pl, pls], [pf, pfs]].filter(([a, b]) => a >= 0 && b >= 0)
+  if (!pair.length) return null
+  return (r) => {
+    for (const [a, b] of pair) {
+      const g = num(r[a] ?? ''), n = num(r[b] ?? '')
+      if (g !== null && n !== null) { const p0 = Math.round((g - n) * 1000) / 1000; return p0 > 0 ? p0 : null }
+    }
+    return null
+  }
+}
+
 /** Garde les lignes de mesure : avec une colonne « Type essai », seules les lignes « Essai » (pas Calibrage ni Etalonnage) */
 export function rowKeeper(hdr: string[] | null): (r: string[]) => boolean {
   const i = hdr ? hdr.findIndex((h) => normHeader(h) === 'typeessai') : -1
