@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { blankProject, normalizeProject, toLegacyJson } from './normalize'
+import { ligneTerrass, plateformeDe, volumes } from './terrass'
+import type { Project, Sondage } from './types'
+
+const sd = (id: string, grp: string, zt: number | undefined, nappe?: number): Sondage => ({
+  id, name: id, grp, zt, nappe, data: {},
+  strata: [{ id: id + 'a', layerId: 'tv', top: 0, base: 0.4 }, { id: id + 'b', layerId: 'al', top: 0.4, base: 3 }, { id: id + 'c', layerId: 'cr', top: 3, base: 8 }],
+})
+
+function projet(): Project {
+  const p = blankProject()
+  p.layers = [
+    { id: 'tv', name: 'Terrain de couverture', color: '#888', prof: '' },
+    { id: 'al', name: 'Alluvions anciennes', color: '#a87', prof: '' },
+    { id: 'cr', name: 'Craie du Coniacien', color: '#9ab', prof: '' },
+  ]
+  p.sondages = [sd('S1', 'A', 24.1, 5), sd('S2', 'A', 23.0), sd('S3', 'B', 22.0), sd('S4', 'A', undefined)]
+  p.terrass = { plats: [{ id: 'p1', nom: 'RDC', grp: 'A', zFini: 23.6, ep: 0.5, surf: 100 }, { id: 'p2', nom: 'Sous-sol', grp: 'A', zFini: 21, ep: 0.3 }], forc: { S2: 'p2' } }
+  return p
+}
+
+describe('terrassements', () => {
+  it('déblai jusqu’au fond de forme, couche et nappe', () => {
+    const p = projet(), l = ligneTerrass(p, p.sondages[0])
+    expect(l.zFF).toBeCloseTo(23.1)
+    expect(l.profFini).toBeCloseTo(0.5)
+    expect(l.deblai).toBeCloseTo(1.0)
+    expect(l.remblai).toBe(0)
+    expect(l.couche).toBe('Alluvions anciennes')
+    expect(l.purge).toBe(0) // la couverture est déjà enlevée par le déblai
+    expect(l.zNappe).toBeCloseTo(19.1)
+    expect(l.margeNappe).toBeCloseTo(4.0)
+  })
+  it('exception par sondage et purge de la couverture sous le fond de forme', () => {
+    const p = projet()
+    expect(plateformeDe(p, p.sondages[1])?.nom).toBe('Sous-sol')
+    p.terrass!.plats[0].zFini = 24.6 // FF à 24,1 = TN de S1 : on reste sur la couverture
+    const l = ligneTerrass(p, p.sondages[0])
+    expect(l.deblai).toBe(0)
+    expect(l.couche).toBe('Terrain de couverture')
+    expect(l.purge).toBeCloseTo(0.4)
+  })
+  it('remblai, sondage sans plateforme et TN inconnu', () => {
+    const p = projet()
+    p.terrass!.plats[0].zFini = 25
+    const l = ligneTerrass(p, p.sondages[0])
+    expect(l.remblai).toBeCloseTo(0.4)
+    expect(l.deblai).toBe(0)
+    expect(ligneTerrass(p, p.sondages[2]).manque).toBe('aucune plateforme')
+    expect(ligneTerrass(p, p.sondages[3]).manque).toBe('cote du TN inconnue')
+  })
+  it('volumes indicatifs et relecture du fichier', () => {
+    const p = projet(), lignes = p.sondages.map((s) => ligneTerrass(p, s))
+    const v = volumes(lignes, p.terrass!.plats[0])
+    expect(v.n).toBe(1)
+    expect(v.vD).toBeCloseTo(100)
+    const q = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
+    expect(q?.terrass?.plats).toHaveLength(2)
+    expect(q?.terrass?.forc.S2).toBe('p2')
+  })
+})

@@ -37,7 +37,7 @@ function Sec({ id, title, cfg, set, children, hint }: { id: string; title: strin
     </Collapsible>
   )
 }
-const Row = ({ label, children, val }: { label: string; children: React.ReactNode; val?: React.ReactNode }) => <label className="grid gap-1.5 text-xs text-muted-foreground"><span className="flex justify-between"><span>{label}</span>{val !== undefined && <b className="num text-foreground">{val}</b>}</span>{children}</label>
+const Row = ({ label, children, val }: { label: string; children: React.ReactNode; val?: React.ReactNode }) => <label className="grid gap-1.5 text-xs text-muted-foreground"><span className="flex justify-between"><span>{label}</span>{val !== undefined && <b className="num shrink-0 whitespace-nowrap text-foreground">{val}</b>}</span>{children}</label>
 const Sw = ({ label, v, on }: { label: string; v: boolean; on: (b: boolean) => void }) => <label className="flex items-center justify-between gap-3 text-sm">{label}<Switch checked={v} onCheckedChange={on} /></label>
 const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [string, string][] }) => <Select value={v} onValueChange={on}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{opts.map(([k, l]) => <SelectItem key={k || '_'} value={k || '__all'}>{l}</SelectItem>)}</SelectContent></Select>
 

@@ -55,6 +55,11 @@ export interface PlanImgPt { px: number; py: number; x: number; y: number }
 /** Plan de masse calé : a et b = deux premiers points de calage ; pts = tous les points (≥ 2), ajustés par moindres carrés (rotation, échelle, translation) */
 export interface PlanImg { name: string; src: string; w: number; h: number; a: PlanImgPt; b: PlanImgPt; pts?: PlanImgPt[] }
 
+/** Plateforme projetée d'un ouvrage : niveau fini (NGF) et épaisseur de structure sous ce niveau (dallage + couche de forme) */
+export interface Plateforme { id: string; nom: string; /** ouvrage (groupe des sondages) ; '' = sondages sans ouvrage */ grp: string; zFini: number | null; /** m */ ep: number; /** surface (m²) pour les volumes indicatifs */ surf?: number }
+/** Terrassements de rattrapage : plateformes, exceptions par sondage (id de plateforme, '' = aucune), couches à purger sous le fond de forme */
+export interface Terrass { plats: Plateforme[]; forc: Record<string, string>; purge?: string[] }
+
 export interface Project {
   name: string
   /** Adresse ou lieu du site (rapport des risques naturels, fond de plan) */
@@ -77,6 +82,8 @@ export interface Project {
   planImg?: PlanImg
   /** Plan d'implantation de référence : listes de sondages prévus et annulés (« SD1-SD8, SD4 bis, SP1-SP4 »), contrôlées à chaque modification */
   refPlan?: { prevus: string; annules: string }
+  /** Terrassements : plateformes projetées des ouvrages (RDC, sous-sol…) */
+  terrass?: Terrass
   /** Données du module « Essais bruts » conservées telles quelles */
   depouillement?: unknown
 }

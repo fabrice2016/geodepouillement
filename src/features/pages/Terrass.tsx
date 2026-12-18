@@ -1,0 +1,206 @@
+import * as React from 'react'
+import { Download, FileSpreadsheet, Mountain, Plus, Trash2, Wand2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { EmptyState, NumInput, PageHeader, Swatch } from '@/components/common'
+import { groupsOf } from '@/core/calc'
+import { ok, uid } from '@/core/geocore'
+import { ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
+import type { Terrass } from '@/core/types'
+import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
+import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
+import { download, slug, stamp } from '@/lib/io'
+import { useVisible } from '@/lib/useVisible'
+import { cn, fmtNum } from '@/lib/utils'
+import { useProject } from '@/store/project'
+import { useUI } from '@/store/ui'
+import { TerrassCoupe } from './TerrassCoupe'
+
+const f2 = (v: number | null | undefined, d = 2) => (ok(v) ? fmtNum(v as number, d) : '—')
+const SANS = '__sans'
+const AUTO = '__auto'
+const AUCUNE = '__aucune'
+
+/** Modifie les terrassements du projet (annulable, Ctrl+Z) */
+const editT = (fn: (t: Terrass) => void, merge?: string) =>
+  useProject.getState().edit((d) => { if (!d.terrass) d.terrass = { plats: [], forc: {} }; fn(d.terrass as Terrass) }, merge ? { merge } : undefined)
+
+const COLS: [string, (l: LigneTerrass) => string | number][] = [
+  ['Sondage', (l) => l.sd.name],
+  ['Ouvrage', (l) => l.sd.grp ?? ''],
+  ['Plateforme', (l) => l.pl?.nom ?? ''],
+  ['Cote TN (NGF)', (l) => l.tn ?? ''],
+  ['Cote finie (NGF)', (l) => l.zFini ?? ''],
+  ['Prof. niveau fini /TN (m)', (l) => l.profFini ?? ''],
+  ['Cote fond de forme (NGF)', (l) => l.zFF ?? ''],
+  ['Prof. fond de forme /TN (m)', (l) => l.profFF ?? ''],
+  ['Déblai (m)', (l) => l.deblai ?? ''],
+  ['Remblai (m)', (l) => l.remblai ?? ''],
+  ['Couche au fond de forme', (l) => l.couche ?? ''],
+  ['Purge sous fond de forme (m)', (l) => l.purge ?? ''],
+  ['Nappe (NGF)', (l) => l.zNappe ?? ''],
+  ['Marge fond de forme / nappe (m)', (l) => l.margeNappe ?? ''],
+  ['Remarque', (l) => l.manque ?? ''],
+]
+
+export function TerrassPage() {
+  const { project, list: visibles } = useVisible()
+  const typVoulu = useUI((s) => s.terrTyp)
+  const { types, typ, filtree } = useFiltreType(visibles, typVoulu)
+  const { ordered: list } = useOrdreProfil(project, filtree)
+  const t = terrassOf(project)
+  const groupes = groupsOf(project)
+  const sansOuvrage = project.sondages.some((s) => !s.grp)
+  const ouvrages: [string, string][] = [...groupes.map((g) => [g, g] as [string, string]), ...(sansOuvrage || !groupes.length ? [[SANS, groupes.length ? '(sans ouvrage)' : 'Tous les sondages'] as [string, string]] : [])]
+  const lignes = React.useMemo(() => list.map((s) => ligneTerrass(project, s)), [project, list])
+  const toutes = React.useMemo(() => project.sondages.map((s) => ligneTerrass(project, s)), [project])
+  const purge = new Set(purgeIds(project))
+
+  const ajouter = (grp = groupes[0] ?? '') => editT((x) => { x.plats.push({ id: uid('pf'), nom: x.plats.some((q) => q.grp === grp) ? 'Sous-sol' : 'RDC', grp, zFini: null, ep: 0.5 }) })
+  const parOuvrage = () => {
+    const manquants = ouvrages.map(([g]) => (g === SANS ? '' : g)).filter((g) => !t.plats.some((q) => q.grp === g))
+    if (!manquants.length) { toast.info('Chaque ouvrage a déjà sa plateforme'); return }
+    editT((x) => manquants.forEach((g) => x.plats.push({ id: uid('pf'), nom: 'RDC', grp: g, zFini: null, ep: 0.5 })))
+    toast.success(`${manquants.length} plateforme(s) ajoutée(s) : saisissez les cotes finies`)
+  }
+
+  const rows = () => [COLS.map((c) => c[0]), ...lignes.map((l) => COLS.map((c) => c[1](l)))]
+  const csv = () => {
+    const q = (v: string | number) => (typeof v === 'number' ? String(v).replace('.', ',') : /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+    download('﻿' + rows().map((r) => r.map(q).join(';')).join('\r\n'), `${slug(project.name)}_terrassements_${stamp()}.csv`, 'text/csv;charset=utf-8')
+    toast.success(`Tableau exporté (${lignes.length} sondages)`)
+  }
+  const xlsx = async () => {
+    const XLSX = await import('xlsx')
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows()), 'Terrassements')
+    const pf = [['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Épaisseur structure (m)', 'Fond de forme (NGF)', 'Surface (m²)', 'Sondages', 'Déblai moyen (m)', 'Remblai moyen (m)', 'Volume déblai (m³)', 'Volume remblai (m³)'],
+      ...t.plats.map((p) => { const v = volumes(toutes, p); return [p.grp || '(sans ouvrage)', p.nom, p.zFini ?? '', p.ep, ok(p.zFini) ? Math.round(((p.zFini as number) - p.ep) * 1000) / 1000 : '', p.surf ?? '', v.n, v.hD ?? '', v.hR ?? '', v.vD ?? '', v.vR ?? ''] })]
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pf), 'Plateformes')
+    download(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), `${slug(project.name)}_terrassements_${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    toast.success('Classeur Excel exporté')
+  }
+
+  if (!project.sondages.length) return <div className="mx-auto max-w-6xl p-4 md:p-6"><EmptyState icon={<Mountain />} title="Aucun sondage" description="Saisissez d’abord les sondages et leur cote de terrain naturel (NGF)." /></div>
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+      <PageHeader title="Terrassements" sub="rattrapage des niveaux projetés"
+        description="Pour chaque ouvrage, saisissez les plateformes projetées (RDC, sous-sol…) : cote du niveau fini et épaisseur de structure (dallage + couche de forme). Le tableau donne, au droit de chaque sondage, la hauteur de déblai ou de remblai jusqu’au fond de forme, la couche rencontrée, la purge éventuelle et la marge sur la nappe. Les volumes sont indicatifs (surface × hauteur moyenne aux sondages)."
+        actions={<>
+          <OuvrageSelect project={project} />
+          <TypeSelect types={types} total={visibles.length} typ={typ} onChange={(v) => useUI.getState().set({ terrTyp: v })} />
+          <Button variant="outline" size="sm" onClick={() => void xlsx()} disabled={!t.plats.length}><FileSpreadsheet /> Excel</Button>
+          <Button variant="outline" size="sm" onClick={csv} disabled={!t.plats.length}><Download /> CSV</Button>
+        </>} />
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+          <h2 className="mr-auto text-sm font-semibold">Plateformes projetées</h2>
+          {ouvrages.length > 1 && <Button variant="outline" size="sm" onClick={parOuvrage}><Wand2 /> Une plateforme par ouvrage</Button>}
+          <Button size="sm" onClick={() => ajouter()}><Plus /> Ajouter une plateforme</Button>
+        </div>
+        {!t.plats.length ? (
+          <p className="px-4 py-6 text-sm text-muted-foreground">Aucune plateforme. Ajoutez-en une par ouvrage (RDC, sous-sol…) : chaque sondage prend la première plateforme de son ouvrage, sauf exception choisie dans le tableau ci-dessous.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Fond de forme', 'Surface (m²)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {t.plats.map((p, i) => {
+                  const v = volumes(toutes, p)
+                  return (
+                    <tr key={p.id} className="border-t">
+                      <td className="px-3 py-1.5">
+                        <Select value={p.grp || SANS} onValueChange={(g) => editT((x) => { x.plats[i].grp = g === SANS ? '' : g })}>
+                          <SelectTrigger className="h-8 w-40 text-xs" aria-label="Ouvrage"><SelectValue /></SelectTrigger>
+                          <SelectContent>{ouvrages.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </td>
+                      <td className="px-3 py-1.5"><Input className="h-8 w-32" value={p.nom} aria-label="Nom de la plateforme" onChange={(e) => editT((x) => { x.plats[i].nom = e.target.value }, 'pf-nom-' + p.id)} /></td>
+                      <td className="px-3 py-1.5"><NumInput className="h-8 w-24" value={p.zFini} decimals={2} placeholder="ex. 23,60" ariaLabel="Cote finie (NGF)" onCommit={(z) => editT((x) => { x.plats[i].zFini = z })} /></td>
+                      <td className="px-3 py-1.5"><NumInput className="h-8 w-20" value={p.ep} decimals={2} min={0} ariaLabel="Épaisseur de structure (m)" title="Dallage + couche de forme, sous le niveau fini" onCommit={(z) => editT((x) => { x.plats[i].ep = Math.max(0, z ?? 0) })} /></td>
+                      <td className="num whitespace-nowrap px-3 py-1.5">{ok(p.zFini) ? `${f2((p.zFini as number) - p.ep)} NGF` : '—'}</td>
+                      <td className="px-3 py-1.5"><NumInput className="h-8 w-24" value={p.surf ?? null} decimals={0} min={0} placeholder="facultatif" ariaLabel="Surface (m²)" onCommit={(z) => editT((x) => { if (z === null) delete x.plats[i].surf; else x.plats[i].surf = z })} /></td>
+                      <td className="num whitespace-nowrap px-3 py-1.5 text-xs">{v.n ? <>D {f2(v.hD)} · R {f2(v.hR)} m <span className="text-muted-foreground">({v.n} sond.)</span></> : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="num whitespace-nowrap px-3 py-1.5 text-xs">{v.vD !== null ? <>D ≈ {f2(v.vD, 0)} · R ≈ {f2(v.vR, 0)} m³</> : <span className="text-muted-foreground">{v.n ? 'surface à saisir' : '—'}</span>}</td>
+                      <td className="px-2 py-1.5 text-right"><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Supprimer la plateforme ${p.nom}`} onClick={() => editT((x) => { x.plats.splice(i, 1); Object.keys(x.forc).forEach((k) => { if (x.forc[k] === p.id) delete x.forc[k] }) })}><Trash2 /></Button></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 text-xs">
+          <span className="text-muted-foreground">Couches à purger sous le fond de forme :</span>
+          {project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id))).map((l) => (
+            <label key={l.id} className="flex cursor-pointer items-center gap-1.5">
+              <Checkbox checked={purge.has(l.id)} onCheckedChange={(b) => editT((x) => { const s = new Set(purgeIds(project)); if (b) s.add(l.id); else s.delete(l.id); x.purge = [...s] })} />
+              <Swatch color={l.color} />{l.name}
+            </label>
+          ))}
+        </div>
+      </Card>
+
+      {t.plats.length > 0 && <>
+        <Card className="overflow-hidden">
+          <div className="flex items-center gap-2 border-b px-4 py-3">
+            <h2 className="mr-auto text-sm font-semibold">Au droit des sondages</h2>
+            <span className="text-xs text-muted-foreground">Déblai et remblai jusqu’au fond de forme · profondeurs comptées depuis le TN</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {lignes.map((l) => {
+                  const forc = t.forc[l.sd.id]
+                  return (
+                    <tr key={l.sd.id} className="border-t">
+                      <td className="whitespace-nowrap px-3 py-1.5 font-medium">{l.sd.name}{l.sd.grp && <span className="ml-1 text-xs font-normal text-muted-foreground">{l.sd.grp}</span>}</td>
+                      <td className="px-3 py-1.5">
+                        <Select value={forc === undefined ? AUTO : forc || AUCUNE} onValueChange={(v) => editT((x) => { if (v === AUTO) delete x.forc[l.sd.id]; else x.forc[l.sd.id] = v === AUCUNE ? '' : v })}>
+                          <SelectTrigger className={cn('h-8 w-40 text-xs', forc !== undefined && 'border-primary')} aria-label={`Plateforme de ${l.sd.name}`}><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={AUTO}>{(() => { const a = t.plats.find((q) => q.grp === (l.sd.grp ?? '')); return a ? `${a.nom} (ouvrage)` : 'Aucune (ouvrage)' })()}</SelectItem>
+                            {t.plats.map((p) => <SelectItem key={p.id} value={p.id}>{p.nom}{p.grp ? ` · ${p.grp}` : ''}</SelectItem>)}
+                            <SelectItem value={AUCUNE}>Aucune</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </td>
+                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={11} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                        <td className="num px-3 py-1.5">{f2(l.tn)}</td>
+                        <td className="num px-3 py-1.5">{f2(l.zFini)}</td>
+                        <td className="num px-3 py-1.5">{f2(l.profFini)}</td>
+                        <td className="num px-3 py-1.5">{f2(l.zFF)}</td>
+                        <td className="num px-3 py-1.5">{f2(l.profFF)}</td>
+                        {l.manque ? <td colSpan={6} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                          <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>
+                          <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>
+                          <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>
+                          <td className={cn('num px-3 py-1.5', (l.purge ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.purge ?? 0) > 0 ? f2(l.purge) : '—'}</td>
+                          <td className="num px-3 py-1.5">{f2(l.zNappe)}</td>
+                          <td className={cn('num px-3 py-1.5', l.margeNappe !== null && l.margeNappe < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappe !== null && l.margeNappe < 0.5 ? 'Fond de forme à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappe !== null ? `${l.margeNappe >= 0 ? '+' : ''}${f2(l.margeNappe)}` : '—'}</td>
+                        </>}
+                      </>}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <TerrassCoupe project={project} lignes={lignes} />
+      </>}
+    </div>
+  )
+}

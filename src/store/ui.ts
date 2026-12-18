@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-export type Page = 'apercu' | 'bruts' | 'sondes' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'profils' | 'print' | 'guide' | 'iso' | 'referentiel' | 'agress'
-export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'profils', 'print', 'guide', 'iso', 'referentiel', 'agress']
+export type Page = 'apercu' | 'bruts' | 'sondes' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'profils' | 'print' | 'guide' | 'iso' | 'referentiel' | 'agress' | 'terrass'
+export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'profils', 'print', 'guide', 'iso', 'referentiel', 'agress', 'terrass']
 export type Theme = 'light' | 'dark' | 'system'
 
 const KEY = 'geodep-ui-v2'
@@ -33,7 +33,7 @@ export interface IsoCfg {
 /** Fond de plan du plan d'implantation */
 export interface PlanBg { base: string; /* 'none' ou l'identifiant d'un fond de features/plan/sources */ over: string[]; img: boolean; op: number; opOver: number }
 export const PLAN_BG: PlanBg = { base: 'none', over: [], img: true, op: 1, opOver: 0.7 }
-export const ISO_INIT: IsoCfg = { view: 'coupe', pz: 'both', pzfill: true, rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 14, fint: 'idw', real: false, pxm: 14, pts: true, ptVal: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', vreal: false, vgrass: true, ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true, piezo: true } }
+export const ISO_INIT: IsoCfg = { view: 'coupe', pz: 'both', pzfill: true, rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 2, rxf: 1, fmode: 'smooth', nlev: 14, fint: 'idw', real: false, pxm: 14, pts: true, ptVal: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', vreal: false, vgrass: true, ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true, piezo: true } }
 interface Prefs {
   theme: Theme
   sidebar: boolean
@@ -48,6 +48,8 @@ interface Prefs {
   /** Coupe multi-sondages ordonnée le long d'un profil tracé sur le plan : az = direction du profil (°, 0 = nord, 90 = est), null = axe principal des sondages */
   /** coupe multi-sondages : ne garder qu'un type de sondage (préfixe du nom) ; '' = tous */
   coupeTyp?: string
+  /** Terrassements : type de sondage retenu ; '' = tous */
+  terrTyp?: string
   coupeProfil: { on: boolean; az: number | null; /** encart du plan affiché (le fermer garde l'ordre du profil) */ encart?: boolean }
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean

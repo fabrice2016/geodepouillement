@@ -95,6 +95,7 @@ export function normalizeProject(s: any): Project | null {
   const rp = s.refPlan
   if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
   if (typeof s.dossier === 'string' && s.dossier.trim()) proj.dossier = s.dossier.trim()
+  const tr = normTerrass(s.terrass); if (tr) proj.terrass = tr
   if (typeof s.adresse === 'string' && s.adresse.trim()) {
     proj.adresse = s.adresse.trim()
     const g = s.adresseGeo
@@ -113,7 +114,24 @@ export function toLegacyJson(p: Project) {
     ...(p.planImg ? { planImg: p.planImg } : {}),
     ...(p.refPlan ? { refPlan: p.refPlan } : {}),
     ...(p.dossier ? { dossier: p.dossier } : {}),
+    ...(p.terrass && p.terrass.plats.length ? { terrass: p.terrass } : {}),
     ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
   }
+}
+
+/** Terrassements lus d'un fichier : champs contrôlés, plateformes sans identifiant écartées */
+function normTerrass(t: unknown): Project['terrass'] | undefined {
+  if (!t || typeof t !== 'object') return undefined
+  const o = t as { plats?: unknown; forc?: unknown; purge?: unknown }
+  const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
+  const plats = (Array.isArray(o.plats) ? o.plats : []).filter((q) => q && typeof q === 'object' && typeof (q as { id?: unknown }).id === 'string').map((q) => {
+    const r = q as Record<string, unknown>, surf = num(r.surf)
+    return { id: String(r.id), nom: String(r.nom ?? ''), grp: String(r.grp ?? ''), zFini: num(r.zFini), ep: num(r.ep) ?? 0, ...(surf !== null ? { surf } : {}) }
+  })
+  if (!plats.length) return undefined
+  const forc: Record<string, string> = {}
+  if (o.forc && typeof o.forc === 'object') Object.entries(o.forc as Record<string, unknown>).forEach(([k, v]) => { if (typeof v === 'string') forc[k] = v })
+  const purge = Array.isArray(o.purge) ? o.purge.filter((x): x is string => typeof x === 'string') : undefined
+  return { plats, forc, ...(purge ? { purge } : {}) }
 }
