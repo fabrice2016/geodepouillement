@@ -34,8 +34,12 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const [entier, setEntier] = React.useState(false)
   const [reel, setReel] = React.useState(true) // distances réelles entre sondages (si coordonnées connues)
   const [correl, setCorrel] = React.useState(true) // couches reliées d'un sondage à l'autre
-  const [phOn, setPhOn] = React.useState(false) // phasage des travaux affiché
-  const [ph, setPh] = React.useState(1) // phase affichée (1 à 6)
+  // phasage des travaux : affiché ou non, et phase (1 à 6), mémorisés entre deux visites
+  const [phOn, setPhOn0] = React.useState(() => localStorage.getItem('gd.terrass.phasage') === '1')
+  const [ph, setPh0] = React.useState(() => Math.min(6, Math.max(1, Number(localStorage.getItem('gd.terrass.phase')) || 1)))
+  const garde = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } }
+  const setPhOn = (v: boolean) => { setPhOn0(v); garde('gd.terrass.phasage', v ? '1' : '0') }
+  const setPh = (v: number) => { setPh0(v); garde('gd.terrass.phase', String(v)) }
   const phase = phOn ? ph : 0
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
   const vis = (p: number) => phase === 0 || phase >= p
@@ -125,6 +129,26 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     const a = g && (g.zFF as number) > f + 0.05 ? Math.min(gR(k), gL(k) + ((g.zFF as number) - f) * pen * hx) : gL(k)
     const b = d && (d.zFF as number) > f + 0.05 ? Math.max(a, gR(k) - ((d.zFF as number) - f) * pen * hx) : gR(k)
     return [a, b]
+  }
+  // sol en place à la phase affichée : le terrain naturel, abaissé au fond de terrassement (fond de forme et talus) là où l'on a déblayé
+  const plancher = (x: number) => {
+    let z = Infinity
+    L.forEach((l, k) => {
+      if (l.zFF === null) return
+      if (x >= gL(k) - 1e-6 && x <= gR(k) + 1e-6) z = Math.min(z, fondAt(k, x))
+      for (const side of [-1, 1] as const) { // talus de déblai en bout de plateforme (vers l'extérieur)
+        const nb = L[k + side]; if (nb && nb.zFF !== null) continue
+        const xe = side < 0 ? gL(k) : gR(k)
+        if ((x - xe) * side > 0) z = Math.min(z, (l.zFF as number) + Math.abs(x - xe) / (pen * hx))
+      }
+    })
+    return z
+  }
+  const excav: string[] = [] // zones où le sol a été retiré (masque des couches)
+  if (phase >= 2) {
+    const N = Math.max(60, Math.round(W / 4)), pts: string[] = []
+    for (let i = 0; i <= N; i++) { const x = (W * i) / N; pts.push(`${x},${Y(Math.min(tnAt(x), plancher(x)))}`) }
+    excav.push(`M0,0 L${pts.join(' L')} L${W},0 Z`)
   }
   const tnPath = [`M${gL(0)},${Y(L[0].tn as number)}`, ...L.map((l, k) => `L${xc(k)},${Y(l.tn as number)}`), `L${gR(n - 1)},${Y(L[n - 1].tn as number)}`].join(' ')
   const ticks: number[] = []; const pas = zTop - zBot > 12 ? 2 : 1
@@ -250,6 +274,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
+        {phase >= 3 && L.some((l) => (l.purge ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Substitution (purge)</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
@@ -278,11 +303,18 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
                 <rect width="7" height="7" fill={c} fillOpacity={0.22} /><line x1="0" y1="0" x2="0" y2="7" stroke={c} strokeWidth={1.4} strokeOpacity={0.8} />
               </pattern>
             ))}
+            <pattern id="tr-s" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#e7e5e4" /><circle cx="3" cy="3" r="0.9" fill="#78716c" /></pattern>
+            {phase >= 2 && <mask id="tr-exc" maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H}>
+              <rect x={0} y={0} width={W} height={H} fill="#fff" />
+              {excav.map((d, i) => <path key={i} d={d} fill="#000" />)}
+              {phase >= 3 && L.map((l, k) => (l.purge ?? 0) > 0 && l.zFF !== null && <rect key={'mp' + k} x={xc(k) - CW / 2 - 3} y={Y(Math.min(l.zFF, l.tn as number))} width={CW + 6} height={(l.purge as number) * pxm} fill="#000" />)}
+              {phase >= 5 && L.map((l, k) => { const z = zA(l); return l.zFF !== null && z !== null && l.zFF > z && <rect key={'mf' + k} x={xc(k) - CW / 2 - 8} y={Y(l.zFF)} width={CW + 16} height={(l.zFF - z) * pxm} fill="#000" /> })}
+            </mask>}
             <clipPath id="tr-clip"><rect x={0} y={0} width={W} height={Y(zBot)} /></clipPath>
           </defs>
           <text x={ML - 8} y={MT - 10} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">NGF</text>
           {ticks.map((z) => <g key={z}><line x1={ML - 4} x2={W - MR} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={ML - 8} y={Y(z) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(z, 0)}</text></g>)}
-          <g clipPath="url(#tr-clip)" pointerEvents="none">{correlNodes}</g>
+          <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)" pointerEvents="none">{correlNodes}</g></g>
           {zones.filter((z) => vis(z.ph)).map((z) => z.n)}
           {useReel && <g>
             <line x1={XV[0]} x2={XV[n - 1]} y1={Y(zBot) + 10} y2={Y(zBot) + 10} stroke="hsl(var(--border))" />
@@ -292,7 +324,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
           </g>}
           {L.map((l, k) => (
             <g key={l.sd.id}>
-              <g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}</g>
+              <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}</g></g>
               {!entier && (l.tn as number) - depthMax(l.sd) < zBot && <path d={`M${xc(k) - CW / 2 - 3},${Y(zBot) - 3} l${CW / 2 + 3},6 l${CW / 2 + 3},-6`} fill="none" stroke="#475569" strokeWidth={1} />}
               {l.nappeSrc !== 'mesuree' || l.zNappe === null || l.zNappe < zBot ? null : <path d={`M${xc(k) + CW / 2 + 2},${Y(l.zNappe) - 7} l10,0 l-5,7 z`} fill="#2563eb"><title>{`Nappe ${f2(l.zNappe)} NGF`}</title></path>}
               {lane[k] === null ? <text x={xc(k)} y={ecart(k) < 44 && k % 2 ? 40 : 22} textAnchor="middle" fontSize={11} fontWeight={600} fill="hsl(var(--foreground))" style={{ cursor: 'pointer' }} onClick={() => ouvrir(l.sd.id)}>{l.sd.name}<title>{[`TN ${f2(l.tn as number)}`, l.deblai ? `déblai ${f2(l.deblai)} m` : l.remblai ? `remblai ${f2(l.remblai)} m` : '', l.purge ? `purge ${f2(l.purge)} m` : '', l.blindage.length ? 'blindage' : '', l.manque ?? ''].filter(Boolean).join(' · ') + ' · clic : ouvrir le sondage'}</title></text> : <g transform={`translate(0,${(lane[k] ?? 0) * LANE})`}>
@@ -308,7 +340,8 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               </g>}
             </g>
           ))}
-          <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} />
+          {phase >= 2 && <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.2} strokeOpacity={0.55} strokeDasharray="3 3"><title>Terrain naturel initial</title></path>}
+          <path d={tnPath} fill="none" stroke="#78716c" strokeWidth={1.5} mask={phase >= 2 ? 'url(#tr-exc)' : undefined} />
           <g clipPath="url(#tr-clip)">{talus.filter((t) => vis(t.ph)).map((t) => t.n)}</g>
           {L.map((l, k) => { // travaux sous la nappe
             if (!vis(2) || !(l.sousNappe && l.sousNappe > 0) || l.zNappe === null || l.zFF === null) return null
@@ -353,7 +386,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               {vis(3) && (l.purge ?? 0) > 0 && (() => {
                 // la purge part du fond de forme en déblai, du terrain naturel en remblai
                 const z0 = Math.min(l.zFF as number, l.tn as number)
-                return <rect x={xc(k) - CW / 2 - 3} y={Y(z0)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous ${(l.tn as number) < (l.zFF as number) ? 'le terrain naturel (zone remblayée)' : 'le fond de forme'}, de ${f2(z0)} à ${f2(z0 - (l.purge as number))}`}</title></rect>
+                return <rect x={xc(k) - CW / 2 - 3} y={Y(z0)} width={CW + 6} height={(l.purge as number) * pxm} fill={phase >= 3 ? 'url(#tr-s)' : 'none'} stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous ${(l.tn as number) < (l.zFF as number) ? 'le terrain naturel (zone remblayée)' : 'le fond de forme'}, de ${f2(z0)} à ${f2(z0 - (l.purge as number))}${phase >= 3 ? ' · sol retiré, remplacé par un matériau de substitution' : ''}`}</title></rect>
               })()}
             </g>
           ))}
