@@ -16,7 +16,7 @@ export const ETAT: Record<string, string> = { th: 'très humide (th)', h: 'humid
 export const gtrEtat = (k: string, ic: number | null) => { const t = GTR_IC[k]; if (!t || !ok(ic)) return null; return ic <= t[0] ? 'th' : ic <= t[1] ? 'h' : ic <= t[2] ? 'm' : ic <= t[3] ? 's' : 'ts' }
 export const gtrHasIc = (k: string) => !!GTR_IC[k]
 
-export interface Klass { cls?: string; other?: string; by?: string; miss?: string[] }
+export interface Klass { cls?: string; other?: string; by?: string; miss?: string[]; calc?: string }
 export function gtrClass(p63: number | null, p2m: number | null, dmax: number | null, ip: number | null, vbs: number | null, cu: number | null): Klass {
   const hasIp = ok(ip), hasV = ok(vbs)
   if (!ok(p63)) return { miss: ['courbe granulométrique'] }
@@ -99,25 +99,50 @@ export function gtrOf(project: Project, e: Essai): GtrResult | null {
   const p2m = pAt(2)
   let dmax: number | null = null
   for (const r of rows) if (r.pas >= 95) { dmax = r.d; break }
-  const D10 = dAt(10), D60 = dAt(60)
-  const cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
+  // valeurs imprimées dans le PV : prioritaires ; le calcul sur la courbe ne sert que pour ce qui n'y figure pas
+  const PV = (e.pvLu ?? {}) as Record<string, any>
+  if (ok(PV.dmax)) dmax = PV.dmax
+  const D10 = ok(PV.d10) ? PV.d10 : dAt(10), D60 = ok(PV.d60) ? PV.d60 : dAt(60)
+  const cu = ok(PV.cu) ? (PV.cu as number) : ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null
   // Atterberg et teneur en eau naturelle d'un essai voisin du sondage : ±1,5 m, sinon même couche
   const va = voisin(project, e, 'atterberg', ['IP']), vw = voisin(project, e, 'w', ['w'])
   const at = va ? { ip: va.out.IP as number, wL: va.out.wL as number, dz: va.dz, z: va.e.z } : null
   const wn = vw ? { w: vw.out.w as number, dz: vw.dz, z: vw.e.z } : null
   const A = at as { ip: number; wL: number; dz: number; z: number } | null, Wn = wn as { w: number; dz: number; z: number } | null
   const vbs = ok(e.par.vbs) ? (e.par.vbs as number) : null
-  const K = gtrClass(p63, p2m, dmax, A ? A.ip : null, vbs, cu)
+  const ipPv = !A && ok(PV.ip) ? (PV.ip as number) : null // IP de la fiche d'identification du PV, faute d'Atterberg voisin
+  const K0 = gtrClass(p63, p2m, dmax, A ? A.ip : ipPv, vbs, cu)
+  const K: Klass = typeof PV.gtr === 'string' && /^[A-Z]/.test(PV.gtr) ? { cls: PV.gtr, by: 'PV', calc: K0.cls } : K0 // classe imprimée dans le PV : prioritaire
   const use = K.cls && ok(p63) ? gtrUse(K.cls, p63 as number, vbs) : null
-  const ic = A && Wn && A.ip > 0 ? (A.wL - Wn.w) / A.ip : null
-  const etat = K.cls ? gtrEtat(K.cls, ic) : null
+  let ic = A && Wn && A.ip > 0 ? (A.wL - Wn.w) / A.ip : null
+  if (!ok(ic) && ok(PV.ic)) ic = PV.ic as number
+  const etat = K.cls ? (typeof PV.etat === 'string' && PV.etat && PV.gtr === K.cls ? PV.etat : gtrEtat(K.cls, ic)) : null
   const sd = project.sondages.find((s) => s.id === e.sd)
   const st = sd?.strata.find((s) => e.z >= s.top && e.z < s.base)
   const lay = st ? project.layers.find((l) => l.id === st.layerId) : null
   return {
-    p63: p63 as number | null, p2m, dmax, cu, ip: A ? A.ip : null, ipZ: A ? A.z : null, vbs, K, use, ic, wZ: Wn ? Wn.z : null, etat,
+    p63: p63 as number | null, p2m, dmax, cu, ip: A ? A.ip : ipPv, ipZ: A ? A.z : ipPv != null ? e.z : null, vbs, K, use, ic, wZ: Wn ? Wn.z : null, etat,
     meteo: K.cls && ok(p63) && use ? gtrMeteo(K.cls, p63 as number, vbs) : null,
     plat: K.cls && use ? gtrPlat(K.cls, etat, insens(p63 as number, vbs)) : null,
     layer: st ? { name: lay?.name ?? 'couche', top: st.top, base: st.base } : null,
   }
+}
+
+/** Données de la courbe granulométrique (essais bruts) agrégées par couche : passant à 2 mm, Dmax, Cu (moyennes sur les courbes de la couche) */
+export interface GtrCouche { p2m: number | null; dmax: number | null; cu: number | null; n: number }
+export function gtrParCouche(project: Project, list: { id: string }[]): Map<string, GtrCouche> {
+  const ids = new Set(list.map((s) => s.id)), acc = new Map<string, { p2: number[]; dm: number[]; cu: number[]; n: number }>()
+  for (const e of depOf(project).essais) {
+    if (e.key !== 'granulo' || !ids.has(e.sd)) continue
+    const G = gtrOf(project, e)
+    if (!G?.layer) continue
+    const k = G.layer.name.trim().toLowerCase(), a = acc.get(k) ?? { p2: [], dm: [], cu: [], n: 0 }
+    a.n++
+    if (ok(G.p2m)) a.p2.push(G.p2m); if (ok(G.dmax)) a.dm.push(G.dmax); if (ok(G.cu)) a.cu.push(G.cu)
+    acc.set(k, a)
+  }
+  const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : null)
+  const out = new Map<string, GtrCouche>()
+  acc.forEach((a, k) => out.set(k, { p2m: avg(a.p2), dmax: a.dm.length ? Math.max(...a.dm) : null, cu: avg(a.cu), n: a.n }))
+  return out
 }

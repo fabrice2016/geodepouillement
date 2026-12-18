@@ -27,7 +27,7 @@ export function OverridePopover({ e, R }: { e: Essai; R: RawResult }) {
             {e.ovr?.[s.k] != null && <span className="text-[11px] text-muted-foreground">calculée {ok(raw?.[s.k]) ? fmtNum(raw[s.k], s.d + 1) : '—'}</span>}
           </div>
         ))}
-        {n > 0 && <Button size="sm" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { delete d.ovr })}><RotateCcw /> Rétablir le calcul</Button>}
+        {n > 0 && <Button size="sm" variant="outline" onClick={() => rawActions.patch(e.id, (d) => { delete d.ovr; delete d.pvOvr })}><RotateCcw /> Rétablir le calcul</Button>}
       </PopoverContent>
     </Popover>
   )
@@ -42,9 +42,9 @@ export function OverrideBar({ e, R }: { e: Essai; R: RawResult }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
       <Pencil className="h-4 w-4 text-warning" />
-      <span>Valeur ajustée à la main :</span>
+      <span>{keys.every((k) => (e.pvOvr ?? []).includes(k)) ? 'Valeur lue dans le PV (retenue à la place du calcul) :' : 'Valeur ajustée à la main ou lue dans le PV :'}</span>
       {keys.map((k) => { const so = C.sorties.find((q) => q.k === k); return <b key={k} className="font-medium">{so?.l ?? k} {fmtNum(e.ovr![k], 3)}{ok(raw[k]) && <span className="font-normal text-muted-foreground"> (calculée {fmtNum(raw[k], 3)})</span>}</b> })}
-      <Button size="xs" variant="outline" className="ml-auto" onClick={() => rawActions.patch(e.id, (d) => { delete d.ovr })}><RotateCcw /> Rétablir le calcul</Button>
+      <Button size="xs" variant="outline" className="ml-auto" onClick={() => rawActions.patch(e.id, (d) => { delete d.ovr; delete d.pvOvr })}><RotateCcw /> Rétablir le calcul</Button>
     </div>
   )
 }

@@ -37,7 +37,7 @@ const CDF_M: Record<string, Partial<Record<string, [string, string]>>> = {
 }
 export type MatCdf = 'GN' | 'MIDND'
 export const CLASSES = ['F1', 'F2', 'F3', 'F4', 'I1', 'I2', 'S1', 'S2', 'S3', 'S4', 'G1', 'G2', 'G3', 'G4'] as const
-export interface ChOpt { cls?: string; etat?: string; mat?: MatCdf }
+export interface ChOpt { cls?: string; etat?: string; mat?: MatCdf; raw?: { p2m: number | null; dmax: number | null; cu: number | null } | null }
 const cdfOf = (k: string, pf: string, gtx: boolean | null, mat: MatCdf = 'GN'): { v: string; g: string } => {
   const c = (mat === 'MIDND' ? CDF_M : CDF)[k]?.[pf]
   if (!c) return { v: '—', g: '' }
@@ -47,9 +47,9 @@ const cdfOf = (k: string, pf: string, gtx: boolean | null, mat: MatCdf = 'GN'): 
 
 export function chaussee(groups: TestGroup[], opt: ChOpt = {}): Chaussee | null {
   const m = (k: string, id: string) => { const p = groups.find((g) => g.key === k)?.params.find((q) => q.id === id); return p ? p.s.mean : null }
-  const p80 = m('granulo', 'p80'), p2 = m('granulo', 'p2'), ip = m('atterberg', 'IPc'), ic = m('atterberg', 'IC'), vbs = m('vbs', 'VBS')
+  const p80 = m('granulo', 'p80'), p2 = opt.raw?.p2m ?? null, ip = m('atterberg', 'IPc'), ic = m('atterberg', 'IC'), vbs = m('vbs', 'VBS')
   if (!ok(p80) && !opt.cls) return null
-  const K = opt.cls ? { cls: opt.cls, miss: [] as string[] } : gtrClass(p80, p2, null, ip, vbs, null)
+  const K = opt.cls ? { cls: opt.cls, miss: [] as string[] } : gtrClass(p80, p2, opt.raw?.dmax ?? null, ip, vbs, opt.raw?.cu ?? null)
   if (!K.cls) return null
   const cls = K.cls
   const miss = [...(K.miss ?? [])]

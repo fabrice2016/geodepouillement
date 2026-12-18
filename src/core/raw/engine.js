@@ -1391,18 +1391,22 @@ function gtrPlat(K, et, ins, nappeOk){
 }
 function gtrBlock(e, R, sd, G, y0){
   const col = TYPECOL.granulo, p63 = ok(G.pAt(.063)) ? G.pAt(.063) : R.out.p80, p2m = G.pAt(2);
+  const PV = e.pvLu || {};   // valeurs imprimées dans le PV : prioritaires, le calcul sur la courbe ne sert que pour ce qui n'y figure pas
   let dmax = null; for (const r of G.rows) { if (r.pas >= 95) { dmax = r.d; break; } }
-  const D10 = G.dAt(10), D60 = G.dAt(60), cu = ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null;
+  if (ok(PV.dmax)) dmax = PV.dmax;
+  const D10 = ok(PV.d10) ? PV.d10 : G.dAt(10), D60 = ok(PV.d60) ? PV.d60 : G.dAt(60), cu = ok(PV.cu) ? PV.cu : ok(D10) && ok(D60) && D10 > 0 ? D60 / D10 : null;
   let at = null, wn = null; essaisOf(e.sd).forEach(x => { const dz = Math.abs(x.z - e.z); if (dz > 1.5) return; const o = compute(x).out;
     if (x.key === 'atterberg' && ok(o.IP) && (!at || dz < at.dz)) at = { ip:o.IP, wL:o.wL, dz, z:x.z };
     if (x.key === 'w' && ok(o.w) && (!wn || dz < wn.dz)) wn = { w:o.w, dz, z:x.z }; });
-  const vbs = ok(e.par.vbs) ? e.par.vbs : null, K = gtrClass(p63, p2m, dmax, at ? at.ip : null, vbs, cu), U = K.cls && gtrUse(K, p63, vbs);
-  const ic = at && wn && at.ip > 0 ? (at.wL - wn.w) / at.ip : null, et = gtrEtat(K.cls, ic);
+  if (!at && ok(PV.ip)) at = { ip:PV.ip, wL:null, dz:0, z:e.z };   // IP de la fiche d'identification du PV
+  const vbs = ok(e.par.vbs) ? e.par.vbs : null, K0 = gtrClass(p63, p2m, dmax, at ? at.ip : null, vbs, cu), K = PV.gtr && /^[A-Z]/.test(PV.gtr) ? { cls:PV.gtr, by:'PV', calc:K0.cls } : K0, U = K.cls && gtrUse(K, p63, vbs);
+  let ic = at && wn && at.ip > 0 && ok(at.wL) ? (at.wL - wn.w) / at.ip : null; if (!ok(ic) && ok(PV.ic)) ic = PV.ic;
+  const et = PV.etat && PV.gtr === K.cls ? PV.etat : gtrEtat(K.cls, ic);
   const st = sd && (sd.strata || []).find(s => e.z >= s.top && e.z < s.base), lay = st && (S.proj.layers || []).find(l => l.id === st.layerId);
   let g = ll(40, y0 - 14, 984, y0 - 14, { c:'var(--line)', w:1 }) + lt(40, y0 + 6, 'Classification GTR 2024 (fascicule 2, annexe 1)', { s:12.5, w:700, c:'var(--ink)' }) + lt(984, y0 + 6, 'classe de nature', { a:'end', s:10.5 });
   g += lr(40, y0 + 20, 90, 70, { r:10, f:tint(col, 14), c:col, w:1.4 }) + lt(85, y0 + 62, K.cls || '?', { a:'middle', s:K.cls && K.cls.length > 3 ? 17 : 32, w:700, c:'var(--ink)' });
-  const inp = [`< 63 µm ${ok(p63) ? fx(p63, 0) + ' %' : '—'}`, `< 2 mm ${ok(p2m) ? fx(p2m, 0) + ' %' : '—'}`, `Dmax ${ok(dmax) ? fx(dmax, dmax < 10 ? 1 : 0) + ' mm' : '—'}`, `Cu ${ok(cu) ? fx(cu, 1) : '—'}`, `IP ${at ? fx(at.ip, 1) + ' (à ' + fx(at.z, 2) + ' m)' : '—'}`, `VBS ${ok(vbs) ? fx(vbs, 2) : '—'}`];
-  g += lt(150, y0 + 34, esc(GTR_NOM[K.cls] || (K.other || 'Classe à préciser')), { s:12, w:700, c:'var(--ink)' }) + lt(150, y0 + 51, inp.join('  ·  '), { s:10.5 });
+  const inp = [`< 63 µm ${ok(p63) ? fx(p63, 0) + ' %' : '—'}`, `< 2 mm ${ok(p2m) ? fx(p2m, 0) + ' %' : '—'}`, `Dmax ${ok(dmax) ? fx(dmax, dmax < 10 ? 1 : 0) + ' mm' : '—'}${ok(PV.dmax) ? ' (PV)' : ''}`, `Cu ${ok(cu) ? fx(cu, 1) : '—'}${ok(PV.cu) ? ' (PV)' : ''}`, `IP ${at ? fx(at.ip, 1) + ' (à ' + fx(at.z, 2) + ' m)' : '—'}`, `VBS ${ok(vbs) ? fx(vbs, 2) : '—'}`];
+  g += lt(150, y0 + 34, esc(GTR_NOM[K.cls] || (K.other || 'Classe à préciser')) + (K.by === 'PV' ? ' (classe du PV' + (K.calc && K.calc !== K.cls ? ', calculée : ' + K.calc : '') + ')' : ''), { s:12, w:700, c:'var(--ink)' }) + lt(150, y0 + 51, inp.join('  ·  '), { s:10.5 });
   if (K.miss) g += lt(150, y0 + 76, `À renseigner : ${K.miss.join(', ')}${/VBS/.test(K.miss[0]) ? ' (champ « VBS » dans les paramètres de l’essai)' : ''}`, { s:11.5, w:700, c:LV.warn });
   else if (U) {
     g += lt(150, y0 + 68, et ? `État hydrique indicatif : ${et} (Ic = ${fx(ic, 2)}, w mesurée à ${fx(wn.z, 2)} m)` : GTR_IC[K.cls] ? 'État hydrique : ajouter un Atterberg et une teneur en eau proches (±1,5 m), ou IPI / w sur wOPN' : 'État hydrique : IPI ou w sur wOPN requis (Ic non défini pour cette classe)', { s:10.5, w:et ? 700 : 400, c:et ? 'var(--ink)' : 'var(--mut)' });
@@ -1462,7 +1466,7 @@ function lvGranulo(e, R, sd){
   } else g += lr(bx, by, bw, bh, { c:'var(--line2)', d:'4 3' }) + lt(bx + bw / 2, by + 19, 'Courbe à compléter (3 points minimum)', { a:'middle', s:11 });
   if (ok(p80)) g += lt(bx, 98, `${fx(p80, 0)} % de fines (< 80 µm) : ${p80 > 35 ? 'sol fin' : 'sol grenu'}`, { s:12, w:600, c:'var(--ink)' }) + lt(bx + bw, 98, 'repère GTR : 35 %', { a:'end', s:10.5 });
   /* diamètres caractéristiques */
-  const D = [['D10', G.dAt(10)], ['D30', G.dAt(30)], ['D60', G.dAt(60)]], Cu = ok(D[0][1]) && ok(D[2][1]) ? D[2][1] / D[0][1] : null, Cc = ok(D[0][1]) && ok(D[1][1]) && ok(D[2][1]) ? D[1][1] * D[1][1] / (D[0][1] * D[2][1]) : null;
+  const PVL = e.pvLu || {}, D = [['D10', ok(PVL.d10) ? PVL.d10 : G.dAt(10)], ['D30', ok(PVL.d30) ? PVL.d30 : G.dAt(30)], ['D60', ok(PVL.d60) ? PVL.d60 : G.dAt(60)]], Cu = ok(PVL.cu) ? PVL.cu : ok(D[0][1]) && ok(D[2][1]) ? D[2][1] / D[0][1] : null, Cc = ok(PVL.cc) ? PVL.cc : ok(D[0][1]) && ok(D[1][1]) && ok(D[2][1]) ? D[1][1] * D[1][1] / (D[0][1] * D[2][1]) : null;
   const cards = [...D.map(([k, v]) => [k, ok(v) ? fx(v, v < .1 ? 4 : 3) : '—', 'mm']), ['Cu', fx(Cu, 1), ''], ['Cc', fx(Cc, 2), '']];
   cards.forEach((c, i) => { const x = bx + i * 121; g += lr(x, 116, 114, 52, { r:7, f:tint(TYPECOL.granulo, 10) }) + lt(x + 57, 134, c[0], { a:'middle', s:11.5, w:700, c:'var(--ink)' }) + lt(x + 57, 154, c[1], { a:'middle', s:14, m:1, w:700, c:'var(--ink)' }) + (c[2] ? lt(x + 57, 164, c[2], { a:'middle', s:9.5 }) : ''); });
   g += lt(bx, 188, 'Cu = D60 / D10  ·  Cc = D30² / (D10 · D60)', { s:11, m:1 });

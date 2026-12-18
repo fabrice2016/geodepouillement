@@ -41,7 +41,7 @@ export function pvHeader(Ls: L[]): PvHeader {
 function pvGranulo(Ls: L[]) {
   const f = pvFind(Ls, /^passants$/), xmax = f ? f.l.items[f.i].x + 50 : 160, yh = f ? f.l.y : Infinity, rows: { d: number; pas: number }[] = []
   Ls.forEach((l) => { if (l.y >= yh) return; const a = l.items.filter((i) => i.x < xmax); if (a.length < 2) return; const d = pvN(a[0].s), p = pvN(a[1].s); if (d !== null && p !== null && d > 0 && p >= 0 && p <= 100 && !rows.some((r) => r.d === d)) rows.push({ d, pas: p }) })
-  return { rows, dmax: pvVal(Ls, /^dmax/), lmax: pvVal(Ls, /^lmax/), w: pvVal(Ls, /^w \(%\)/), date: '' }
+  return { rows, dmax: pvVal(Ls, /^dmax/), lmax: pvVal(Ls, /^lmax/), w: pvVal(Ls, /^w \(%\)/), d10: pvVal(Ls, /^d\s?10\b/), d30: pvVal(Ls, /^d\s?30\b/), d60: pvVal(Ls, /^d\s?60\b/), cu: pvVal(Ls, /^cu\b/), cc: pvVal(Ls, /^cc\b/), date: '' }
 }
 function pvAtterberg(Ls: L[]) {
   const pen = pvRowNums(Ls, /^enfoncement \(mm\)$/), w = pvRowNums(Ls, /^teneur en eau, w \(%\)$/), wps: number[] = []
@@ -116,7 +116,12 @@ function makeCalcTmp(project: Project) {
   }
 }
 
-export interface PvCand { key: string; label: string; par: Record<string, any>; brut: any[]; cks: { l: string; t: string; mm?: boolean }[]; com: string; lu: string; out: Record<string, number | null>; suggest?: { sn: number[]; motif: string } | null }
+export interface PvCand { key: string; label: string; par: Record<string, any>; brut: any[]; cks: { l: string; t: string; mm?: boolean }[]; com: string; lu: string; out: Record<string, number | null>
+  /** valeurs imprimées dans le PV (conservées telles quelles : le calcul ne sert que pour ce qui n'y figure pas) */
+  pvLu?: Record<string, number | string>
+  /** sorties de l'essai remplacées par la valeur du PV quand elle diffère du calcul */
+  ovr?: Record<string, number>
+  suggest?: { sn: number[]; motif: string } | null }
 /** Essais proposés pour un échantillon, avec les contrôles croisés entre les valeurs du PV et le recalcul de l'application */
 export function labCandidates(s: PvSample, project: Project): PvCand[] {
   const calcTmp = makeCalcTmp(project), linreg = engine.linreg
@@ -128,6 +133,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     for (let i = 1; i < rows.length; i++) if (rows[i].d < rows[i - 1].d && rows[i].pas > rows[i - 1].pas + 0.05) { cks.push({ l: 'warn', t: `Passant qui augmente quand le tamis diminue (${fx(rows[i - 1].d, 3)} → ${fx(rows[i].d, 3)} mm).` }); break }
     if (rows.length && rows.length < 8) cks.push({ l: 'info', t: `${rows.length} tamis seulement.` })
     c.push({ key: 'granulo', label: 'Granulométrie', par, brut: rows, cks, com: com((d.fic && d.fic.cls ? 'classe GTR du PV : ' + d.fic.cls + (d.fic.etat ? ' ' + d.fic.etat : '') + (d.fic.lib ? ' (' + d.fic.lib + ')' : '') : '') + (d.gra && ok(d.gra.dmax) ? ' · Dmax ' + fx(d.gra.dmax, 1) + ' mm' : ''), (d.gra || d.vbs).date),
+      pvLu: compact({ dmax: d.gra && d.gra.dmax, lmax: d.gra && d.gra.lmax, d10: d.gra && d.gra.d10, d30: d.gra && d.gra.d30, d60: d.gra && d.gra.d60, cu: d.gra && d.gra.cu, cc: d.gra && d.gra.cc, gtr: d.fic && d.fic.cls, etat: d.fic && d.fic.etat, ip: d.fic && d.fic.ip, wn: d.fic && d.fic.wn, ic: d.fic && d.fic.ic }),
       lu: [rows.length ? `${rows.length} tamis, de ${fx(rows[0].d, rows[0].d < 1 ? 3 : 0)} à ${fx(rows[rows.length - 1].d, 3)} mm` : null, rows.length ? `${fx(rows[rows.length - 1].pas, 1)} % à ${fx(rows[rows.length - 1].d * 1000, 0)} µm` : null, ok(par.vbs) ? `VBS ${fx(par.vbs, 2)}` : null].filter(Boolean).join(' · '), out: o })
   }
   const a = d.att, rt = d.ret && ok(d.ret.wR) ? d.ret.wR : null
@@ -144,9 +150,10 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
       if (reg && ok(a.wL)) { const best = [17, 20].map((p) => ({ p, e: Math.abs(reg.a + reg.b * p - a.wL) })).sort((x, y) => x.e - y.e)[0]; if (best.e <= 0.3) par.penL = best.p; else cks.push({ l: 'warn', t: `wL du PV (${fx(a.wL, 1)} %) ne correspond ni à la lecture à 17 mm (${fx(reg.a + reg.b * 17, 1)}) ni à 20 mm (${fx(reg.a + reg.b * 20, 1)}) : vérifier.` }) }
     } else if (a && ok(a.wL)) { par.meth = 'direct'; par.wLd = a.wL }
     const o = calcTmp('atterberg', par, rows)
-    if (a && ok(a.wL) && ok(o.wL) && Math.abs(o.wL - a.wL) > 0.3) cks.push({ l: 'warn', t: `wL recalculée ${fx(o.wL, 1)} % ≠ ${fx(a.wL, 1)} % du PV.` })
-    if (a && ok(a.IP) && ok(o.IP) && Math.abs(o.IP - a.IP) > 0.3) cks.push({ l: 'warn', t: `IP recalculé ${fx(o.IP, 1)} ≠ ${fx(a.IP, 1)} du PV.` })
-    if (a && ok(a.wP) && ok(o.wP) && Math.abs(o.wP - a.wP) > 0.3) cks.push({ l: 'warn', t: `wP recalculée ${fx(o.wP, 1)} % ≠ ${fx(a.wP, 1)} % du PV.` })
+    const ovr = a ? ovrOf(o, { wL: a.wL, wP: a.wP, IP: a.IP }, { wL: 0.05, wP: 0.05, IP: 0.05 }) : {}
+    if (a && ok(a.wL) && ok(o.wL) && Math.abs(o.wL - a.wL) > 0.3) cks.push({ l: 'warn', t: `wL recalculée ${fx(o.wL, 1)} % ≠ ${fx(a.wL, 1)} % du PV : valeur du PV retenue.` })
+    if (a && ok(a.IP) && ok(o.IP) && Math.abs(o.IP - a.IP) > 0.3) cks.push({ l: 'warn', t: `IP recalculé ${fx(o.IP, 1)} ≠ ${fx(a.IP, 1)} du PV : valeur du PV retenue.` })
+    if (a && ok(a.wP) && ok(o.wP) && Math.abs(o.wP - a.wP) > 0.3) cks.push({ l: 'warn', t: `wP recalculée ${fx(o.wP, 1)} % ≠ ${fx(a.wP, 1)} % du PV : valeur du PV retenue.` })
     if (a && ok(a.IC) && ok(o.wL) && ok(o.IP) && ok(wn) && o.IP > 0 && Math.abs((o.wL - wn) / o.IP - a.IC) > 0.03) cks.push({ l: 'warn', t: `Ic recalculé ${fx((o.wL - wn) / o.IP, 2)} ≠ ${fx(a.IC, 2)} du PV.` })
     if (a && a.wps.length === 2 && Math.abs(a.wps[0] - a.wps[1]) > 1) cks.push({ l: 'info', t: `Les deux déterminations de wP diffèrent de ${fx(Math.abs(a.wps[0] - a.wps[1]), 1)} point.` })
     if (a && rows.length) lu.push(`${rows.length} points au cône`)
@@ -154,7 +161,7 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
     if (a && ok(a.wP)) lu.push(`wP ${fx(a.wP, 1)} %`)
     if (a && ok(a.IP)) lu.push(`IP ${fx(a.IP, 1)}`)
     if (rt !== null) lu.push(`wR (retrait) ${fx(rt, 1)} %`)
-    c.push({ key: 'atterberg', label: 'Limites d\'Atterberg', par, brut: rows, cks, lu: lu.join(' · '), out: o, com: com(rt !== null ? `limite de retrait wR = ${fx(rt, 1)} % (XP P 94-060-1), reportée en wS` : '', (a || d.ret).date) })
+    c.push({ key: 'atterberg', label: 'Limites d\'Atterberg', par, brut: rows, cks, ovr, pvLu: compact({ ic: a && a.IC, wn: a && a.wn, wR: rt }), lu: lu.join(' · '), out: o, com: com(rt !== null ? `limite de retrait wR = ${fx(rt, 1)} % (XP P 94-060-1), reportée en wS` : '', (a || d.ret).date) })
   }
   if (ok(wn)) {
     const T = s.h.T || d.attT || null, par: Record<string, any> = { wd: wn }
@@ -184,10 +191,17 @@ export function labCandidates(s: PvSample, project: Project): PvCand[] {
       cks.push({ l: 'warn', mm: true, t: `Droite de pic recalculée : c' ${fx(o.c, 1)} kPa, φ' ${fx(o.phi, 1)}° ; PV : c' ${fx(x.cp, 0)} kPa, φ' ${fx(x.phip, 0)}°.${why}` })
     }
     if (ok(o.c) && (o.c as number) < 0) cks.push({ l: 'info', t: 'c\' négative.' })
-    c.push({ key: 'boite', label: 'Cisaillement à la boîte (CD, pic)', par: {}, brut: rows, cks, suggest, lu: [`${rows.length} éprouvettes (σ' ${rows.map((r: any) => fx(r.sn, 0)).join(' / ')} kPa)`, ok(x.cp) ? `c'p ${fx(x.cp, 0)} kPa` : null, ok(x.phip) ? `φ'p ${fx(x.phip, 0)}°` : null].filter(Boolean).join(' · '), out: o,
+    c.push({ key: 'boite', label: 'Cisaillement à la boîte (CD, pic)', par: {}, brut: rows, cks, suggest, pvLu: compact({ cp: x.cp, phip: x.phip, cf: x.cf, phif: x.phif, sv0: x.sv0, vit: x.vit }), ovr: ovrOf(o, { c: x.cp, phi: x.phip }, { c: 1.5, phi: 1 }), lu: [`${rows.length} éprouvettes (σ' ${rows.map((r: any) => fx(r.sn, 0)).join(' / ')} kPa)`, ok(x.cp) ? `c'p ${fx(x.cp, 0)} kPa` : null, ok(x.phip) ? `φ'p ${fx(x.phip, 0)}°` : null].filter(Boolean).join(' · '), out: o,
       com: com(`résistance finale : c'f = ${ok(x.cf) ? fx(x.cf, 0) : '?'} kPa, φ'f = ${ok(x.phif) ? fx(x.phif, 0) : '?'}° · σ'v0 ${ok(x.sv0) ? fx(x.sv0, 0) + ' kPa' : '?'} · vitesse ${ok(x.vit) ? fx(x.vit, 0) + ' µm/min' : '?'}`, x.date) })
   }
   return c
+}
+const compact = (o: Record<string, any>) => { const r: Record<string, any> = {}; Object.keys(o).forEach((k) => { const v = o[k]; if (typeof v === 'string' ? v !== '' : ok(v)) r[k] = v }); return r }
+/** Sorties pour lesquelles le PV donne une valeur qui s'écarte du calcul de plus de `tol` : la valeur du PV est retenue */
+const ovrOf = (out: Record<string, number | null>, pv: Record<string, number | null | undefined>, tol: Record<string, number>) => {
+  const r: Record<string, number> = {}
+  Object.keys(pv).forEach((k) => { const v = pv[k]; if (ok(v) && (!ok(out[k]) || Math.abs((out[k] as number) - (v as number)) > (tol[k] ?? 0.05))) r[k] = v as number })
+  return r
 }
 const labCom = (old: unknown, line: string) => { const base = String(old || '').replace(/(?:^|\s*\|\s*)Import PV [^|]*$/, '').trim(); return base ? base + ' | ' + line : line }
 
@@ -210,9 +224,9 @@ export function buildLabPlan(M: LabModel, F: LabForm, project: Project, ctx: Imp
   const calcTmp = makeCalcTmp(project), cr = !!F.cr, out: any[] = []
   M.G.forEach((g, gi) => g.cand.forEach((c, n) => {
     const nm = String(F['sd_' + gi] == null ? g.s.h.sondage : F['sd_' + gi]).trim(), z = num(F['z_' + gi])
-    const en: any = Object.assign({ id: gi + '.' + n, g: gi, nm, z, status: 'new', note: '', same: false, cks: c.cks.slice(), brut: c.brut, out: c.out }, { c })
+    const en: any = Object.assign({ id: gi + '.' + n, g: gi, nm, z, status: 'new', note: '', same: false, cks: c.cks.slice(), brut: c.brut, out: c.out, ovr: c.ovr ?? {} }, { c })
     if (c.suggest && F['exc_' + gi]) {
-      en.brut = c.brut.map((r) => (c.suggest!.sn.includes(r.sn) ? Object.assign({}, r, { excl: true, motif: c.suggest!.motif }) : r)); en.out = calcTmp('boite', {}, en.brut); en.cks = en.cks.filter((k: any) => !k.mm)
+      en.brut = c.brut.map((r) => (c.suggest!.sn.includes(r.sn) ? Object.assign({}, r, { excl: true, motif: c.suggest!.motif }) : r)); en.out = calcTmp('boite', {}, en.brut); en.cks = en.cks.filter((k: any) => !k.mm); en.ovr = ovrOf(en.out, { c: c.pvLu?.cp as number, phi: c.pvLu?.phip as number }, { c: 1.5, phi: 1 })
       en.cks.push({ l: 'info', t: `Exclusion reprise du PV, avec son motif : c' ${fx(en.out.c, 1)} kPa, φ' ${fx(en.out.phi, 1)}° (2 éprouvettes retenues, pas de R²).` })
     }
     if (!ok(z) || z <= 0) { en.status = 'ign'; en.note = 'profondeur absente'; en.cks = [{ l: 'err', t: 'Profondeur absente : l\'essai ne peut pas être placé dans le sondage.' }] }
@@ -223,7 +237,7 @@ export function buildLabPlan(M: LabModel, F: LabForm, project: Project, ctx: Imp
       else {
         en.sd = sd
         const e: any = findEssai(ctx, sd, c.key, z)
-        if (e) { en.status = 'rep'; en.exist = e; en.same = sameRows(e.brut, en.brut) && Object.keys(c.par).every((k) => (e.par || {})[k] === c.par[k] || (ok(e.par[k]) && ok(c.par[k]) && Math.abs(e.par[k] - c.par[k]) < 1e-9)); en.note = en.same ? 'données identiques' : 'données mises à jour' }
+        if (e) { en.status = 'rep'; en.exist = e; en.same = sameRows(e.brut, en.brut) && JSON.stringify(e.pvLu ?? {}) === JSON.stringify(c.pvLu ?? {}) && Object.keys(en.ovr).every((k) => e.ovr?.[k] === en.ovr[k]) && Object.keys(c.par).every((k) => (e.par || {})[k] === c.par[k] || (ok(e.par[k]) && ok(c.par[k]) && Math.abs(e.par[k] - c.par[k]) < 1e-9)); en.note = en.same ? 'données identiques' : 'données mises à jour' }
       }
     }
     out.push(en)
@@ -257,6 +271,12 @@ export function applyLabPlan(project: Project, M: LabModel, F: LabForm): LabResu
         const old = e.brut || []
         Object.assign(e.par, en.c.par); e.brut = en.brut.map((q: any) => Object.assign({}, q))
         if (en.c.key === 'boite') e.brut.forEach((q: any) => { const o = old.find((x: any) => ok(x.sn) && Math.abs(x.sn - q.sn) < 1e-9); if (o && o.excl && !q.excl) { q.excl = true; q.motif = o.motif } }) // les exclusions déjà motivées sont conservées
+        // valeurs imprimées dans le PV : conservées sur l'essai ; sorties remplacées par celles du PV quand elles diffèrent du calcul
+        if (en.c.pvLu && Object.keys(en.c.pvLu).length) e.pvLu = { ...en.c.pvLu }; else delete e.pvLu
+        const ov = { ...(e.ovr || {}) }; (e.pvOvr || []).forEach((k: string) => delete ov[k])
+        Object.assign(ov, en.ovr || {})
+        if (Object.keys(ov).length) e.ovr = ov; else delete e.ovr
+        if (en.ovr && Object.keys(en.ovr).length) e.pvOvr = Object.keys(en.ovr); else delete e.pvOvr
         e.com = labCom(e.com, en.c.com); e.maj = new Date().toISOString()
       }
       rep[isNew ? 'new' : 'rep']++
