@@ -2,17 +2,18 @@ import * as React from 'react'
 import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
-import { pointsOf, rampCss, tOf, type Pt, type PtFilter } from './field'
-import { fmtV, SvgLegend, type ViewProps } from './shared'
+import { pointsOf, ramp, rampCss, tOf, type Pt, type PtFilter } from './field'
+import { canvasUrl, fmtV, SvgLegend, type ViewProps } from './shared'
 import type { Sondage, Stratum } from '@/core/types'
 
 type Fn = (d: number) => number | null
 /** Profil continu d'un paramètre : profondeur → valeur interpolée (null hors mesures, au-delà de la portée `tol`) ; `rng` limite aux mesures d'un intervalle */
-function profFn(pts: Pt[], log: boolean, tol: number, rng?: [number, number]): Fn {
+function profFn(pts: Pt[], log: boolean, tol: number, rng?: [number, number], sig = 0): Fn {
   const a = (rng ? pts.filter((p) => p.z >= rng[0] - 1e-9 && p.z <= rng[1] + 1e-9) : pts).slice().sort((x, y) => x.z - y.z)
   const n = a.length
   if (!n) return () => null
   const f = (v: number) => (log ? Math.log(v) : v), g = (v: number) => (log ? Math.exp(v) : v)
+  const memo = new Map<number, number | null>() // valeurs lissées, au centimètre près
   return (d) => {
     if (d < a[0].z - tol || d > a[n - 1].z + tol) return null
     if (d <= a[0].z) return a[0].v
@@ -21,6 +22,14 @@ function profFn(pts: Pt[], log: boolean, tol: number, rng?: [number, number]): F
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m].z < d) lo = m; else hi = m }
     const gap = a[lo + 1].z - a[lo].z
     if (gap > 4 && d - a[lo].z > tol && a[lo + 1].z - d > tol) return null
+    if (sig > 0) { // lissage : moyenne pondérée par un noyau gaussien (écart-type sig) ; les pics mesurés sont atténués
+      const key = Math.round(d * 200), m = memo.get(key); if (m !== undefined) return m
+      let i = 0, j = n - 1; const d0 = d - 4 * sig
+      while (i < j) { const k = (i + j) >> 1; if (a[k].z < d0) i = k + 1; else j = k }
+      let sw = 0, sv = 0
+      for (; i < n && a[i].z <= d + 4 * sig; i++) { const t = (a[i].z - d) / sig, w = Math.exp(-0.5 * t * t); sw += w; sv += w * f(a[i].v) }
+      const r = sw > 0 ? g(sv / sw) : null; memo.set(key, r); return r
+    }
     const u = (d - a[lo].z) / (gap || 1)
     return g(f(a[lo].v) * (1 - u) + f(a[lo + 1].v) * u)
   }
@@ -68,13 +77,14 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
     let tx = list.map((_, i) => i * COLW)
     if (cfg.real && n > 1) { let acc = 0; const o = [0]; for (let i = 1; i < n; i++) { const a = posOf(project, list[i - 1]), b = posOf(project, list[i]); acc += Math.hypot(a.x - b.x, a.y - b.y); o.push(acc) } const tot = o[n - 1] || 1; tx = o.map((v) => (v / tot) * (n - 1) * COLW) }
     const raw: Pt[][] = list.map((s) => pointsOf(project, s, opt, 0, filt))
+    const liss = cfg.liss ?? 0
     const all = raw.flat().map((p) => p.v)
     const lo = all.length ? Math.min(...all) : 0, hi = all.length ? Math.max(...all) : 1
     const nl = Math.max(3, cfg.nlev)
     const tN = (v: number) => tOf(v, lo, hi, log)
     const fT = (v: number) => rampCss(cfg.fmode === 'bands' ? (Math.min(Math.floor(tN(v) * nl), nl - 1) + 0.5) / nl : Math.round(tN(v) * 40) / 40)
     const cache = new Map<string, Fn>()
-    const fnOf = (k: number, d0: number, d1: number) => { const key = `${k}|${d0.toFixed(3)}|${d1.toFixed(3)}`; let f = cache.get(key); if (!f) { f = profFn(raw[k], log, cfg.fdist, [d0, d1]); cache.set(key, f) } return f }
+    const fnOf = (k: number, d0: number, d1: number) => { const key = `${k}|${d0.toFixed(3)}|${d1.toFixed(3)}`; let f = cache.get(key); if (!f) { f = profFn(raw[k], log, cfg.fdist, [d0, d1], liss); cache.set(key, f) } return f }
     const strs = (k: number, id: string) => list[k].strata.filter((x) => x.layerId === id && x.base > x.top).sort((u, v) => u.top - v.top)
     interface Poly { k: number; id: string; name: string; pts: [number, number][]; tl: number; tr: number; thL: number; thR: number; mean: number | null; con: { k2: number; d0: number; th: number; f: Fn }[] }
     const polys: Poly[] = [], wedges: { k: number; pl: Pl }[] = []
@@ -106,7 +116,7 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
       return log ? Math.exp(Math.log(a) * (1 - u) + Math.log(b) * u) : a * (1 - u) + b * u
     }
     return { h, dm, tx, raw, lo, hi, fT, polys, wedges, E, valAt, nl }
-  }, [list, project, opt, filt, cfg.ngf, cfg.real, cfg.nlev, cfg.fmode, cfg.fdist, cfg.fint, cfg.wm]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list, project, opt, filt, cfg.ngf, cfg.real, cfg.nlev, cfg.fmode, cfg.fdist, cfg.fint, cfg.wm, cfg.liss]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { h, dm, tx, raw, lo, hi, fT, polys, wedges, E, valAt } = model
   const vtop = Math.max(...h), vbot = Math.min(...list.map((_, k) => h[k] - dm[k]))
@@ -117,7 +127,34 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
   const Y = (e: number) => T + (vtop - e) * pxm
   const xs = tx.map((t) => L + hw + t * kx)
   const tick = pxm >= 14 ? 2 : 5
+  /** Dégradé : image calculée pixel par pixel (couleurs continues, sans cellules ni paliers), lissée à l'affichage */
+  const raster = React.useMemo(() => {
+    if (cfg.fmode !== 'smooth' || !polys.length) return null
+    const S = 1.5, w = Math.ceil(W * S), hgt = Math.ceil(H * S), lo0 = lo, hi0 = hi
+    const url = canvasUrl((ctx) => {
+      const im = ctx.createImageData(w, hgt), d = im.data
+      for (const P of polys) {
+        const xa = xs[P.k] + hw, xb = xs[P.k + 1] - hw; if (!(xb > xa)) continue
+        const eTop = Math.max(P.tl, P.tr), eBot = Math.min(P.tl - P.thL, P.tr - P.thR)
+        const i0 = Math.max(0, Math.floor(xa * S)), i1 = Math.min(w - 1, Math.ceil(xb * S)), j0 = Math.max(0, Math.floor(Y(eTop) * S) - 1), j1 = Math.min(hgt - 1, Math.ceil(Y(eBot) * S) + 1)
+        for (let i = i0; i <= i1; i++) {
+          const u = Math.min(1, Math.max(0, ((i + 0.5) / S - xa) / (xb - xa))), top = P.tl + (P.tr - P.tl) * u, th = P.thL + (P.thR - P.thL) * u
+          if (!(th > 0)) continue
+          for (let j = j0; j <= j1; j++) {
+            const e = vtop - ((j + 0.5) / S - T) / pxm, ph = (top - e) / th
+            if (ph < -0.01 || ph > 1.01) continue
+            const v = valAt(P, P.k, u, Math.min(1, Math.max(0, ph))); if (v === null || !ok(v)) continue
+            const [r, g, b] = ramp(tOf(v, lo0, hi0, log)), q = (j * w + i) * 4
+            d[q] = r; d[q + 1] = g; d[q + 2] = b; d[q + 3] = 255
+          }
+        }
+      }
+      ctx.putImageData(im, 0, 0)
+    }, w, hgt)
+    return <image href={url} x={0} y={0} width={W} height={H} preserveAspectRatio="none" />
+  }, [polys, xs.join(','), cfg.fmode, pxm, vtop, W, H, lo, hi, log, cfg.pal, cfg.palRev]) // eslint-disable-line react-hooks/exhaustive-deps
   const els = React.useMemo(() => {
+    if (cfg.fmode === 'smooth') return []
     const cells: React.ReactNode[] = []
     polys.forEach((P, pi) => {
       const xa = xs[P.k] + hw, xb = xs[P.k + 1] - hw
@@ -160,7 +197,7 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
         ? <g key={'w' + i}><polygon points={pts(k, pl)} fill={c} fillOpacity={0.16} stroke="#6b7788" strokeOpacity={0.55} strokeWidth={0.7} strokeDasharray="4 3"><title>{`${col(pl.id)?.name ?? ''} : non corrélée entre ces deux sondages`}</title></polygon><polygon points={pts(k, pl)} fill="url(#iso-hch)" /></g>
         : <polygon key={'w' + i} points={pts(k, pl)} fill={c} fillOpacity={0.5} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{col(pl.id)?.name ?? ''}</title></polygon> })}
       {polys.map((P, i) => <polygon key={'p' + i} points={pts(P.k, { id: P.id, pts: P.pts })} fill={col(P.id)?.color ?? '#ccc'} fillOpacity={hasVals ? 0.35 : 0.62} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{P.name}</title></polygon>)}
-      <g opacity={cfg.fop} pointerEvents="none">{els}</g>
+      <g opacity={cfg.fop} pointerEvents="none">{raster}{els}</g>
       <polyline points={list.map((_, k) => `${xs[k].toFixed(1)},${Y(h[k]).toFixed(1)}`).join(' ')} fill="none" stroke="#8a6a3b" strokeWidth={2.2} />
       {wv.length > 1 && <polyline points={wv.map((q) => q.join(',')).join(' ')} fill="none" stroke="#1d7fd1" strokeWidth={1.8} strokeDasharray="7 3" />}
       {list.map((s, k) => (

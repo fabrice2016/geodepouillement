@@ -19,7 +19,7 @@ export const CP_INIT: CoupeCfg = { sd: null, scale: 100, orient: 'l', all: false
 export interface IsoCfg {
   view: 'plan' | 'coupe' | '3d' | 'piezo'; rep: 'strati' | 'champ'; wm: 'hatch' | 'wedge' | 'off'; param: string; layer: string
   fop: number; fdist: number; rxf: number; fmode: 'smooth' | 'bands' | 'layer'; nlev: number; fint: 'lin' | 'idw'
-  real: boolean; pxm: number; pts: boolean; /** étiquettes des valeurs à côté des points de mesure (coupes) */ ptVal?: boolean; lines: boolean; curves: boolean; pa: string; pb: string
+  real: boolean; pxm: number; pts: boolean; /** lissage vertical des profils (m, écart-type du noyau gaussien) ; 0 = interpolation linéaire entre mesures */ liss?: number; /** étiquettes des valeurs à côté des points de mesure (coupes) */ ptVal?: boolean; lines: boolean; curves: boolean; pa: string; pb: string
   slice: boolean; sz: number; sh: number
   /** ne garder que les sondages d'un même type (préfixe du nom : SP, RT, EM…) ; '' = tous */
   typ?: string
@@ -33,7 +33,7 @@ export interface IsoCfg {
 /** Fond de plan du plan d'implantation */
 export interface PlanBg { base: string; /* 'none' ou l'identifiant d'un fond de features/plan/sources */ over: string[]; img: boolean; op: number; opOver: number }
 export const PLAN_BG: PlanBg = { base: 'none', over: [], img: true, op: 1, opOver: 0.7 }
-export const ISO_INIT: IsoCfg = { view: 'coupe', pz: 'both', pzfill: true, rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', vreal: false, vgrass: true, ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true, piezo: true } }
+export const ISO_INIT: IsoCfg = { view: 'coupe', pz: 'both', pzfill: true, rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 3, rxf: 1, fmode: 'smooth', nlev: 8, fint: 'idw', real: false, pxm: 14, pts: true, ptVal: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', vreal: false, vgrass: true, ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true, piezo: true } }
 interface Prefs {
   theme: Theme
   sidebar: boolean

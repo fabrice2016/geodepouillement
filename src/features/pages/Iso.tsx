@@ -164,6 +164,7 @@ export function IsoPage() {
               <Row label="Opacité" val={`${Math.round(cfg.fop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.fop]} onValueChange={(v) => set({ fop: v[0] })} /></Row>
               {view !== 'plan' && <>
                 <Row label="Interpolation entre sondages"><Sel v={cfg.fint} on={(v) => set({ fint: v as IsoCfg['fint'] })} opts={[['lin', 'Linéaire (2 voisins)'], ['idw', 'Pondérée 1/d² (tous)']]} /></Row>
+                {cfg.rep === 'strati' && cfg.fmode !== 'layer' && <Row label="Lissage vertical (atténue les pics entre mesures ; 0 = linéaire)" val={(cfg.liss ?? 0) ? `${fmtNum(cfg.liss ?? 0, 2)} m` : 'non'}><Slider min={0} max={2} step={0.25} value={[cfg.liss ?? 0]} onValueChange={(v) => set({ liss: v[0] })} /></Row>}
                 <Row label="Portée verticale : distance au-delà de laquelle une mesure n'est plus extrapolée" val={`${cfg.fdist} m`}><Slider min={0.25} max={6} step={0.25} value={[cfg.fdist]} onValueChange={(v) => set({ fdist: v[0] })} /></Row>
               </>}
               {view === 'coupe' && cfg.rep === 'champ' && <>
