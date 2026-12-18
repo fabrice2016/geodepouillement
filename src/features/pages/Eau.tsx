@@ -326,7 +326,7 @@ function Releves({ title, rows, cols, onChange, extra, hi }: {
       </div>
       <div className="max-h-[26rem] overflow-y-auto scroll-thin">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-card text-xs text-muted-foreground"><tr><th className="px-2 py-1 text-right font-medium">{cols[0]}</th><th className="px-2 py-1 text-right font-medium">{cols[1]}</th>{extra && <th className="px-2 py-1 text-right font-medium">{extra.l}</th>}{!lourd && <th className="w-8" />}</tr></thead>
+          <thead className="sticky top-0 z-10 text-xs text-muted-foreground [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_hsl(var(--border))]"><tr><th className="px-2 py-1 text-right font-medium">{cols[0]}</th><th className="px-2 py-1 text-right font-medium">{cols[1]}</th>{extra && <th className="px-2 py-1 text-right font-medium">{extra.l}</th>}{!lourd && <th className="w-8" />}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i} className={cn('border-t', hi?.(i) === false && 'text-muted-foreground/70')}>
