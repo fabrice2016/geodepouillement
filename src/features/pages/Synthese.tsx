@@ -7,6 +7,9 @@ import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { useVisible } from '@/lib/useVisible'
+import { OuvrageSelect } from '@/features/coupe/filtres'
+import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
+import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState, PageHeader, Swatch } from '@/components/common'
@@ -30,7 +33,8 @@ const SY_COLS: [string, string][] = [['n', 'n (nombre de valeurs)'], ['mean', 'M
 interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
 
 export function SynthesePage() {
-  const { project, list: visible, filter } = useVisible()
+  const { project, list: tous, filter } = useVisible()
+  const { ordered: visible, on: profOn, exclus } = useOrdreProfil(project, tous) // profil sur le plan raccourci : synthèse sur les sondages entre A et B
   const { synthScope, set, hid, off } = useUI(useShallow((s) => ({ synthScope: s.synthScope, set: s.set, hid: s.syHideCols, off: s.syOffTests })))
   const [q, setQ] = React.useState('')
   // La portée suit le filtre de groupe de la barre du haut ; ici on peut seulement se limiter à un sondage visible
@@ -58,9 +62,13 @@ export function SynthesePage() {
     <div className="space-y-5 p-3">
       <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
         actions={<>
+          <OuvrageSelect project={project} />
+          <ProfilBouton />
           <Button variant="outline" size="sm" onClick={() => { exportXlsx(project); toast.success('Classeur Excel exporté') }}><FileSpreadsheet /> Excel</Button>
           <Button variant="outline" size="sm" onClick={() => { const n = exportSynthCsv(project); toast.success(`Synthèse exportée (${n} lignes)`) }}><Download /> CSV</Button>
         </>} />
+      <ProfilEncart project={project} list={tous} className="fixed bottom-12 right-4" />
+      {profOn && exclus > 0 && <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">Profil sur le plan raccourci : synthèse sur les <b>{visible.length}</b> sondages compris entre A et B ({exclus} exclu(s)). Remettez le profil sur toute sa longueur (encart du plan) ou désactivez-le pour revenir à tous les sondages.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Select value={scope} onValueChange={(v) => set({ synthScope: v })}>
           <SelectTrigger className="h-9 w-64" aria-label="Portée de la synthèse"><SelectValue /></SelectTrigger>
