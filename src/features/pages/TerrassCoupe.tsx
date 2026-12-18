@@ -76,17 +76,39 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
     const u = (x - XS[k]) / ((XS[k + 1] - XS[k]) || 1)
     return (L[k].tn as number) * (1 - u) + (L[k + 1].tn as number) * u
   }
+  // talus (pente du projet, H/V) et échelle horizontale de leur emprise
+  const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
+  const hx = useReel ? sc : pxm
+  /** plateforme voisine (côté -1 ou +1) d'une autre plateforme, avec un fond de forme défini */
+  const autre = (k: number, side: -1 | 1) => { const nb = L[k + side]; return nb && nb.zFF !== null && L[k].zFF !== null && nb.pl?.id !== L[k].pl?.id ? nb : null }
+  /** fond de terrassement au droit de x dans la bande du sondage k : fond de forme de sa plateforme,
+   *  relevé près d'une plateforme voisine plus haute par le talus qui descend de son bord (la purge reste une poche locale) */
+  const fondAt = (k: number, x: number) => {
+    const l = L[k]; let f = l.zFF as number
+    const g = autre(k, -1), d = autre(k, 1)
+    if (g && (g.zFF as number) > f + 0.05) f = Math.max(f, (g.zFF as number) - (x - gL(k)) / (pen * hx))
+    if (d && (d.zFF as number) > f + 0.05) f = Math.max(f, (d.zFF as number) - (gR(k) - x) / (pen * hx))
+    return f
+  }
   const zones: React.ReactNode[] = []
   L.forEach((l, k) => {
     if (l.zFF === null) return
-    const x0 = gL(k), x1 = gR(k), f = l.zFF, N = 12
+    const x0 = gL(k), x1 = gR(k), N = 24
     for (let i = 0; i < N; i++) {
-      const a = x0 + ((x1 - x0) * i) / N, b = x0 + ((x1 - x0) * (i + 1)) / N, ta = tnAt(a), tb = tnAt(b)
-      const quad = (xa: number, za: number, xb: number, zb: number, c: string) => zones.push(<polygon key={`${k}-${i}-${xa.toFixed(1)}`} points={`${xa},${Y(za)} ${xb},${Y(zb)} ${xb},${Y(f)} ${xa},${Y(f)}`} fill={`url(#tr-${c})`} stroke="none" />)
-      if ((ta - f) * (tb - f) >= 0) { if (ta + tb !== 2 * f) quad(a, ta, b, tb, ta + tb > 2 * f ? 'd' : 'r') }
-      else { const xm = a + ((b - a) * (ta - f)) / (ta - tb); quad(a, ta, xm, f, ta > f ? 'd' : 'r'); quad(xm, f, b, tb, tb > f ? 'd' : 'r') }
+      const a = x0 + ((x1 - x0) * i) / N, b = x0 + ((x1 - x0) * (i + 1)) / N, ta = tnAt(a), tb = tnAt(b), fa = fondAt(k, a), fb = fondAt(k, b)
+      const quad = (xa: number, za: number, ga: number, xb: number, zb: number, gb: number, c: string) => zones.push(<polygon key={`${k}-${i}-${xa.toFixed(1)}`} points={`${xa},${Y(za)} ${xb},${Y(zb)} ${xb},${Y(gb)} ${xa},${Y(ga)}`} fill={`url(#tr-${c})`} stroke="none" />)
+      const da = ta - fa, db = tb - fb
+      if (da * db >= 0) { if (Math.abs(da) + Math.abs(db) > 1e-6) quad(a, ta, fa, b, tb, fb, da + db > 0 ? 'd' : 'r') }
+      else { const u = da / (da - db), xm = a + (b - a) * u, zm = ta + (tb - ta) * u; quad(a, ta, fa, xm, zm, zm, da > 0 ? 'd' : 'r'); quad(xm, zm, zm, b, tb, fb, db > 0 ? 'd' : 'r') }
     }
   })
+  /** début et fin du fond de forme horizontal dans la bande k (il commence au pied d'un talus venant d'une plateforme plus haute) */
+  const fondX = (k: number): [number, number] => {
+    const l = L[k], f = l.zFF as number, g = autre(k, -1), d = autre(k, 1)
+    const a = g && (g.zFF as number) > f + 0.05 ? Math.min(gR(k), gL(k) + ((g.zFF as number) - f) * pen * hx) : gL(k)
+    const b = d && (d.zFF as number) > f + 0.05 ? Math.max(a, gR(k) - ((d.zFF as number) - f) * pen * hx) : gR(k)
+    return [a, b]
+  }
   const tnPath = [`M${gL(0)},${Y(L[0].tn as number)}`, ...L.map((l, k) => `L${xc(k)},${Y(l.tn as number)}`), `L${gR(n - 1)},${Y(L[n - 1].tn as number)}`].join(' ')
   const ticks: number[] = []; const pas = zTop - zBot > 12 ? 2 : 1
   for (let z = zBot; z <= zTop; z += pas) ticks.push(z)
@@ -103,44 +125,54 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
   const nProj = L.find((l) => l.nappeSrc === 'projet')?.zNappe ?? null
   const nPts = L.map((l, k) => (l.zNappe !== null ? ([xc(k), l.zNappe] as [number, number]) : null)).filter((q): q is [number, number] => !!q)
   const xG = gL(0), xD = gR(n - 1)
-  // talus aux bords de chaque suite de sondages sur la même plateforme (pente du projet, H/V) :
-  //  · déblai : du fond de fouille de la plateforme la plus basse jusqu'au TN (ou au fond de la plateforme voisine), en montant vers l'extérieur ;
-  //  · remblai : du fond de forme de la plateforme en remblai jusqu'au terrain (TN ou plateforme voisine plus basse), en descendant vers l'extérieur
+  // talus aux bords de chaque suite de sondages sur la même plateforme (pente du projet, H/V), à partir du fond de forme (la purge, locale, n'en crée pas) :
+  //  · entre deux plateformes de niveaux différents : un seul talus, porté par la plateforme haute, qui descend de son bord jusqu'au fond de la plateforme basse
+  //    (déblai sous le terrain naturel, remblai au-dessus) ; le hachurage et le fond de forme de la plateforme basse le suivent ;
+  //  · en bout de coupe (ou contre un sondage sans plateforme) : déblai du fond de forme jusqu'au TN, ou remblai du fond de forme jusqu'au TN
   const talus: React.ReactNode[] = []
-  const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
   const penteTxt = Math.abs(pen - 1.5) < 1e-3 ? '3/2' : Math.abs(pen - 1) < 1e-3 ? '1/1' : Math.abs(pen - 2) < 1e-3 ? '2/1' : `${fmtNum(pen, 2)}/1`
-  const hx = useReel ? sc : pxm // échelle horizontale de l'emprise
   L.forEach((l, k) => {
     if (l.zFF === null) return
-    const zf = l.zFF - (l.purge ?? 0)
+    const f = l.zFF
     for (const side of [-1, 1] as const) {
       const nb = L[k + side]
       if (nb && nb.pl?.id === l.pl?.id && nb.zFF !== null) continue // même plateforme : pas de bord
-      const xe = side < 0 ? gL(k) : gR(k), tn = tnAt(xe)
-      // déblai
-      const fNb = nb && nb.zFF !== null ? nb.zFF - (nb.purge ?? 0) : null
-      if (!(fNb !== null && fNb <= zf + 1e-6)) {
-        const zH = fNb !== null ? Math.min(tn, fNb) : tn, hh = zH - zf
-        if (hh >= 0.05) {
-          const xb = xe + side * hh * pen * hx
-          talus.push(<g key={`td${k}${side}`}>
-            <polygon points={`${xe},${Y(zf)} ${xb},${Y(zH)} ${xe},${Y(zH)}`} fill="url(#tr-d)" opacity={0.6} />
-            <line x1={xe} y1={Y(zf)} x2={xb} y2={Y(zH)} stroke={DEB} strokeWidth={1.6} />
-            <title>{`${l.sd.name} : talus de déblai ${penteTxt} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
-          </g>)
-        }
-      }
-      // remblai
-      if (nb && nb.zFF !== null && nb.zFF >= l.zFF - 1e-6) continue // plateforme voisine plus haute : c'est elle qui porte le talus
-      const zB = nb && nb.zFF !== null ? Math.max(tn, nb.zFF) : tn, hr = l.zFF - zB
-      if (hr >= 0.05) {
-        const xb = xe + side * hr * pen * hx
+      const xe = side < 0 ? gL(k) : gR(k)
+      if (nb && nb.zFF !== null) continue // entre deux plateformes : tracé plus bas, dans la bande de la plateforme basse
+      const tn = tnAt(xe)
+      if (tn - f >= 0.05) { // déblai
+        const hh = tn - f, xb = xe + side * hh * pen * hx
+        talus.push(<g key={`td${k}${side}`}>
+          <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-d)" opacity={0.6} />
+          <line x1={xe} y1={Y(f)} x2={xb} y2={Y(tn)} stroke={DEB} strokeWidth={1.6} />
+          <title>{`${l.sd.name} : talus de déblai ${penteTxt} sur ${f2(hh)} m, emprise ${f2(hh * pen)} m`}</title>
+        </g>)
+      } else if (f - tn >= 0.05) { // remblai
+        const hr = f - tn, xb = xe + side * hr * pen * hx
         talus.push(<g key={`tr${k}${side}`}>
-          <polygon points={`${xe},${Y(l.zFF)} ${xb},${Y(zB)} ${xe},${Y(zB)}`} fill="url(#tr-r)" />
-          <line x1={xe} y1={Y(l.zFF)} x2={xb} y2={Y(zB)} stroke={REM} strokeWidth={1.6} />
+          <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-r)" />
+          <line x1={xe} y1={Y(f)} x2={xb} y2={Y(tn)} stroke={REM} strokeWidth={1.6} />
           <title>{`${l.sd.name} : talus de remblai ${penteTxt} sur ${f2(hr)} m, emprise ${f2(hr * pen)} m`}</title>
         </g>)
       }
+    }
+  })
+  L.forEach((l, k) => {
+    if (l.zFF === null) return
+    const f = l.zFF
+    for (const side of [-1, 1] as const) {
+      const nb = autre(k, side)
+      if (!nb || (nb.zFF as number) <= f + 0.05) continue
+      const dz = (nb.zFF as number) - f, xe = side < 0 ? gL(k) : gR(k), M = 24, seg: React.ReactNode[] = []
+      const pente = (x: number) => (nb.zFF as number) - Math.abs(x - xe) / (pen * hx)
+      for (let i = 0; i < M; i++) {
+        const xa = xe - side * ((gR(k) - gL(k)) * i) / M, xb = xe - side * ((gR(k) - gL(k)) * (i + 1)) / M
+        const za = fondAt(k, xa), zb = fondAt(k, xb)
+        // seulement là où ce talus forme le fond (au-dessus du fond de forme, et pas masqué par celui d'en face)
+        if (Math.abs(za - pente(xa)) > 1e-3 || Math.abs(zb - pente(xb)) > 1e-3 || za <= f + 1e-3) continue
+        seg.push(<line key={i} x1={xa} y1={Y(za)} x2={xb} y2={Y(Math.max(f, zb))} stroke={(za + zb) / 2 > tnAt((xa + xb) / 2) ? REM : DEB} strokeWidth={1.6} strokeLinecap="round" />)
+      }
+      if (seg.length) talus.push(<g key={`tp${k}${side}`}>{seg}<title>{`${nb.sd.name} → ${l.sd.name} : talus ${penteTxt} entre plateformes sur ${f2(dz)} m (de ${f2(nb.zFF as number)} à ${f2(f)}), emprise ${f2(dz * pen)} m`}</title></g>)
     }
   })
   // couches corrélées : même couche reliée d'un sondage au suivant (dans l'ordre), sinon biseau jusqu'au milieu
@@ -270,7 +302,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
                 onPointerCancel={() => setDragF(null)}>
                 <title>{`${l.pl.nom} : glisser pour changer le niveau fini (${f2(l.zFini)})`}</title>
               </rect>}
-              <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFF)} y2={Y(l.zFF)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" />
+              {(() => { const [xa, xb] = fondX(k); return xb > xa + 0.5 && <line x1={xa} x2={xb} y1={Y(l.zFF)} y2={Y(l.zFF)} stroke={FIN} strokeWidth={1} strokeDasharray="4 3" /> })()}
               {(l.purge ?? 0) > 0 && <rect x={xc(k) - CW / 2 - 3} y={Y(l.zFF)} width={CW + 6} height={(l.purge as number) * pxm} fill="none" stroke={DEB} strokeWidth={1.4} strokeDasharray="3 2"><title>{`Purge ${f2(l.purge as number)} m sous le fond de forme`}</title></rect>}
             </g>
           ))}
