@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { blankProject } from '@/core/normalize'
 import { engine } from '@/core/raw/api'
 import { nameKey } from '@/lib/niveau'
+import { typeSondageAuto } from '@/core/typeSondage'
 import { actions, useProject } from './project'
 
 describe('import de coupes .epf.xml : outil et figurés', () => {
@@ -33,6 +34,23 @@ describe('import de coupes .epf.xml : outil et figurés', () => {
     expect([a.nappe, a.nappeDate]).toEqual([undefined, undefined])
     expect([b.nappe, b.nappeDate]).toEqual([1.65, '2023-04-13'])
     expect(r.nappes).toBe(1)
+  })
+  it('autres niveaux d’eau → équipement (tubage conservé) ; un simple niveau d’eau ne fait pas un piézomètre', () => {
+    const tube = { t: 'plein' as const, z0: 0, z1: 3 }
+    useProject.setState({ project: { ...blankProject(), sondages: [
+      { id: 'A', name: 'SP1', strata: [], data: {} },
+      { id: 'B', name: 'PZ2', strata: [], data: {}, equip: { tubes: [tube], fills: [], eau: [{ z: 9 }], capot: 'aucun', fond: true } },
+      { id: 'C', name: 'SP3', strata: [], data: {}, equip: { tubes: [], fills: [], eau: [{ z: 9 }], capot: 'aucun', fond: true } },
+    ] } } as never)
+    const row = (sondage: string, autres: { z: number; date?: string }[]) => ({ sondage, top: 0, base: 5, litho: 'Limon', nappe: 1.65, autres })
+    const r = actions.applyCoupes([row('SP1', [{ z: 2.05, date: '2023-04-13' }]), row('PZ2', [{ z: 2.5 }]), row('SP3', [])], { create: false, key: nameKey })
+    const [a, b, c] = useProject.getState().project.sondages
+    expect(a.equip?.eau).toEqual([{ z: 2.05, date: '2023-04-13' }])
+    expect(b.equip).toMatchObject({ tubes: [tube], eau: [{ z: 2.5 }] })
+    expect(c.equip).toBeUndefined()
+    expect(r.eaux).toBe(2)
+    expect(typeSondageAuto(a)).not.toMatch(/piézomètre/)
+    expect(typeSondageAuto({ ...a, name: 'SP4', equip: b.equip })).toMatch(/équipé en piézomètre/)
   })
   it('rapproche les noms de motifs Jean Lutz des figurés des coupes', () => {
     const f = engine.coupeApi.cpAutoFig

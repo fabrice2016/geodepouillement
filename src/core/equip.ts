@@ -24,6 +24,8 @@ export const EQ_CAPOT: Record<string, string> = { aucun: 'Aucun', bouche: 'Bouch
 export const OUTILS: Record<string, string> = { tariere: 'Tarière', tricone: 'Tricône', carottier: 'Carottier', mft: 'Marteau fond de trou', lames: 'Trépan à lames (PDC)', battage: 'Battage / pointe', pelle: 'Pelle mécanique', manuel: 'Outils manuels (pioche, pelle…)' }
 
 export const hasEquip = (e?: Equip) => !!e && (e.tubes.length > 0 || e.fills.length > 0 || e.eau.length > 0)
+/** Piézomètre : un tubage ou un remplissage de l'annulaire (de simples niveaux d'eau mesurés ne font pas un piézomètre) */
+export const isPiezo = (e?: Equip) => !!e && (e.tubes.length > 0 || e.fills.length > 0)
 export const blankEquip = (): Equip => ({ tubes: [], fills: [], eau: [], capot: 'aucun', fond: true })
 /** Piézomètre type : tube plein sur la moitié haute, crépine sur la moitié basse, ciment puis massif filtrant */
 export function piezoType(depth: number): Equip {

@@ -123,6 +123,7 @@ describe('coupes XML Jean Lutz : niveau d’eau', () => {
   it('retient le niveau stabilisé plutôt que l’arrivée d’eau', () => {
     const r = parseCoupeXml(eau([1650, '13/04/2023', 'Remontée d&apos;eau stabilisée'], [2050, '13/04/2023', 'Arrivée d&apos;eau']), 'AEP1.epf.xml')[0]
     expect([r.nappe, r.nappeDate, r.sec, r.eaux?.length]).toEqual([1.65, '2023-04-13', undefined, 2])
+    expect(r.autres).toEqual([{ z: 2.05, date: '2023-04-13' }])
   })
   it('prend la date écrite dans le texte, sinon celle du dessin', () => {
     expect(parseCoupeXml(eau([5600, '20/02/2026', '-5.60m/TN le 09/02/2026']), 'SP4.epf.xml')[0]).toMatchObject({ nappe: 5.6, nappeDate: '2026-02-09' })
@@ -131,7 +132,7 @@ describe('coupes XML Jean Lutz : niveau d’eau', () => {
   it('« Néant » ou « Sec » : pas de nappe, absence signalée', () => {
     for (const t of ['Néant, en fin de sondage', 'NEANT', 'Sec le 20/02/2015']) {
       const r = parseCoupeXml(eau([3000, '19/02/2015', t]), 'PD1.epf.xml')[0]
-      expect([r.nappe, r.sec]).toEqual([undefined, true])
+      expect([r.nappe, r.sec, r.autres]).toEqual([undefined, true, []])
     }
     expect(parseCoupeXml(`<root>${lith}<Element name="NiveauEau"><Font><name>Arial</name></Font></Element></root>`, 'SP1.epf.xml')[0]).not.toHaveProperty('eaux')
   })

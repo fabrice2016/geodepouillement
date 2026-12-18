@@ -13,7 +13,9 @@ export interface CoupeRow { sondage: string; top: number; base: number; litho: s
   /** date du relevé de la nappe (AAAA-MM-JJ) ; `sec` : le fichier indique l'absence d'eau (« Néant », « Sec ») */
   nappeDate?: string; sec?: boolean
   /** tous les niveaux d'eau du fichier (m/TN), pour l'aperçu : le niveau retenu est dans `nappe` */
-  eaux?: { z: number; date?: string; txt: string }[] }
+  eaux?: { z: number; date?: string; txt: string }[]
+  /** autres niveaux d'eau relevés (hors niveau retenu), pour l'équipement du forage */
+  autres?: { z: number; date?: string }[] }
 
 /** Outil de forage reconnu dans un libellé libre (« Tarière ∅ 63 mm ») : clé d'OUTILS ou '' ; diamètre en mm (nombre seul) */
 export function outilOf(txt: string): { k: string; d: string } {
@@ -189,7 +191,7 @@ export function parseCoupeXml(text: string, fileName: string): CoupeRow[] {
   const mouill = sec ? [] : eaux.filter((e) => !/n[ée]ant|\bsec\b|pas d.eau|absence/i.test(e.txt) && (e.z > 0 || e.txt))
   // niveau retenu : le niveau stabilisé s'il est indiqué, sinon le premier qui n'est pas une simple arrivée d'eau
   const nap = mouill.find((e) => /stabilis/i.test(e.txt)) ?? mouill.find((e) => !/arriv|venue/i.test(e.txt)) ?? mouill[0]
-  const eau: Partial<CoupeRow> = { ...(eaux.length ? { eaux } : {}), ...(nap ? { nappe: nap.z, ...(nap.date ? { nappeDate: nap.date } : {}) } : {}), ...(sec ? { sec } : {}) }
+  const eau: Partial<CoupeRow> = { ...(eaux.length ? { eaux } : {}), ...(nap ? { nappe: nap.z, ...(nap.date ? { nappeDate: nap.date } : {}) } : {}), ...(sec ? { sec } : {}), ...(eaux.length ? { autres: mouill.filter((e) => e !== nap).map((e) => ({ z: e.z, ...(e.date ? { date: e.date } : {}) })) } : {}) }
   const out: CoupeRow[] = []
   for (const g of items(blk)) {
     const top = Number(g('DepthInit')) / 1000, base = Number(g('DepthEnd')) / 1000

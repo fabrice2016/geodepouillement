@@ -4,6 +4,7 @@ import { TEST } from '@/core/catalog'
 import { ok, uid } from '@/core/geocore'
 import { blankProject, normalizeProject } from '@/core/normalize'
 import { profileLayers } from '@/core/applyProfile'
+import { blankEquip } from '@/core/equip'
 import { placerAutour, type Placement } from '@/core/placer'
 import { convertCrs, fromLonLat, isGeoref, toLonLat } from '@/lib/geo'
 import { addSnap, autoSnap } from '@/lib/history'
@@ -152,9 +153,9 @@ export const actions = {
     })
   },
   /** Importe des strates (sondage, toit, mur, lithologie) : remplace la coupe des sondages concernés, crée les couches (lithologies) et, au choix, les sondages absents */
-  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string; nappeDate?: string; sec?: boolean }[], opt: { create: boolean; key: (s: string) => string }) {
+  applyCoupes(rows: { sondage: string; top: number; base: number; litho: string; strat?: string; nappe?: number | null; x?: number; y?: number; zt?: number; outil?: { k: string; d: string; txt?: string }; fig?: string; rgb?: string; nappeDate?: string; sec?: boolean; autres?: { z: number; date?: string }[] }[], opt: { create: boolean; key: (s: string) => string }) {
     /** `figs` : figuré d'origine de chaque lithologie touchée (id → nom du motif), pour les coupes imprimables ; `outils` : sondages dont l'outil est repris */
-    const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, nappes: 0, figs: {} as Record<string, string> }
+    const res = { sondages: 0, strates: 0, couches: 0, crees: 0, outils: 0, nappes: 0, eaux: 0, figs: {} as Record<string, string> }
     // couleur d'origine d'une nouvelle lithologie, sauf trop sombre (noir / brun foncé : c'est la couleur du trait du motif, illisible en fond)
     const clair = (h?: string) => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h ?? ''); if (!m) return undefined; const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b >= 90 ? h!.toLowerCase() : undefined }
     useProject.getState().edit((d) => {
@@ -179,6 +180,12 @@ export const actions = {
         const rn = rs.find((r) => r.nappe != null), n = rn?.nappe
         if (n != null) { s.nappe = n; if (rn!.nappeDate) s.nappeDate = rn!.nappeDate; res.nappes++ }
         else if (rs.some((r) => r.sec)) { delete s.nappe; delete s.nappeDate } // le fichier indique l'absence d'eau
+        // autres niveaux d'eau du fichier → « Niveaux d'eau mesurés » de l'équipement (remplacent ceux déjà saisis ; tubage et remplissages conservés)
+        const au = rs.find((r) => r.autres)?.autres
+        if (au) {
+          if (au.length) { s.equip = s.equip ?? blankEquip(); s.equip.eau = au.map((e) => ({ z: e.z, ...(e.date ? { date: e.date } : {}) })); res.eaux += au.length }
+          else if (s.equip) { s.equip.eau = []; if (!s.equip.tubes.length && !s.equip.fills.length) delete s.equip }
+        }
         res.sondages++; res.strates += rs.length
       }
     })

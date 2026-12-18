@@ -1,4 +1,4 @@
-import { hasEquip } from '@/core/equip'
+import { isPiezo } from '@/core/equip'
 import type { Sondage } from '@/core/types'
 import { useUI } from '@/store/ui'
 
@@ -24,7 +24,7 @@ export const TYPE_LABEL: Record<string, string> = {
 
 /** Préfixe alphabétique du nom (« SP01 » → « SP »), ramené à un type connu ; un sondage équipé est un piézomètre */
 export const typeOf = (sd: Sondage): string | null => {
-  if (hasEquip(sd.equip)) return 'PZ'
+  if (isPiezo(sd.equip)) return 'PZ'
   const m = /^\s*([A-Za-zÀ-ÿ]+)/.exec(sd.name)
   const k = m ? m[1].toUpperCase() : ''
   const t = ALIAS[k] ?? k

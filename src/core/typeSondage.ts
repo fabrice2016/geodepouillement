@@ -1,4 +1,4 @@
-import { hasEquip } from './equip'
+import { isPiezo } from './equip'
 import type { Sondage } from './types'
 
 /**
@@ -54,7 +54,7 @@ export function codeTypeSondage(sd: Sondage): string | null {
 export function typeSondageAuto(sd: Sondage): string {
   const c = codeTypeSondage(sd)
   const t = c ? TITRE_TYPE[c] : 'Sondage'
-  return hasEquip(sd.equip) && c !== 'PZ' ? `${t} équipé en piézomètre` : t
+  return isPiezo(sd.equip) && c !== 'PZ' ? `${t} équipé en piézomètre` : t
 }
 
 /** Titre de l'en-tête : saisie de l'utilisateur (meta.type) sinon type déduit */
