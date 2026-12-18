@@ -69,6 +69,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
     return [...m.entries()]
   }, [items])
   const nSd = new Set(items.map((i) => nameKey(i.sondage))).size
+  const parSd = React.useMemo(() => { const m = new Map<string, { n: string; z: Set<number> }>(); items.forEach((i) => { const k = nameKey(i.sondage), e = m.get(k) ?? { n: i.sondage, z: new Set<number>() }; e.z.add(i.row.z as number); m.set(k, e) }); return [...m.values()].map((e) => [e.n, e.z.size] as [string, number]) }, [items]) // essais distincts (profondeurs) par sondage
   const unknown = [...new Set(items.map((i) => i.sondage))].filter((n) => !project.sondages.some((s) => nameKey(s.name) === nameKey(n)))
 
   const run = () => {
@@ -118,6 +119,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
                   {body.slice(0, 5).map((r, i) => <TableRow key={i}>{Array.from({ length: ncol }, (_, j) => <TableCell key={j} className="num py-1 text-xs">{r[j]}</TableCell>)}</TableRow>)}
                 </TableBody>
               </Table>
+              {body.length > 5 && <div className="border-t px-3 py-1 text-xs text-muted-foreground">Aperçu : {5} premières lignes sur {body.length} (toutes sont importées)</div>}
             </div>
             <div className="rounded-lg bg-muted/50 p-3 text-sm">
               {zCol < 0 ? <span className="text-destructive">Aucune colonne « profondeur z » : choisissez-la dans l’en-tête.</span>
@@ -125,6 +127,7 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
                 : <>
                   {sdCol < 0 && <div className="mb-1 text-xs font-medium text-destructive">Aucune colonne « Sondage » : toutes les mesures iront dans {active?.name ?? '—'}. Attribuez « Sondage » à la colonne des noms pour répartir entre les sondages.</div>}
                   <b>{items.length}</b> mesure(s) dans <b>{nSd}</b> sondage(s) : {summary.map(([t, n]) => `${TEST[t].label} (${n})`).join(', ')}.
+                  {nSd > 1 && <div className="mt-1 text-xs text-muted-foreground">Par sondage : {parSd.map(([n, c]) => `${n} (${c})`).join(', ')}</div>}
                   {unknown.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{unknown.length} sondage(s) inconnu(s) : {unknown.slice(0, 6).join(', ')}{unknown.length > 6 ? '…' : ''}</div>}
                 </>}
             </div>
