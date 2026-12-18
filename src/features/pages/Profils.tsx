@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState, Field, PageHeader } from '@/components/common'
-import { depthMax, groupColor, stats } from '@/core/calc'
+import { depthMax, groupColor, groupsOf, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { gdLire } from '@/features/guide/guide'
 import { CAT, computeEssai, depOf } from '@/core/raw/api'
@@ -19,7 +19,20 @@ import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
 import { cn, fmtNum } from '@/lib/utils'
 
-const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#65a30d', '#4f46e5', '#0d9488', '#b45309']
+/** 20 couleurs distinctes (une par sondage) */
+const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#65a30d', '#4f46e5', '#0d9488', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#a16207', '#15803d', '#c026d3', '#475569', '#ef4444']
+/** Type de trait par groupe quand la couleur sert aux sondages */
+const DASH = ['', '7 4', '2 3', '9 3 2 3', '4 4']
+const GRIS = '#a1a1aa'
+/** Étiquettes sans chevauchement : on garde, dans l'ordre, celles dont la boîte ne touche pas une étiquette déjà placée */
+function sansChevauchement<T extends { x: number; y: number; t: string; right?: boolean }>(items: T[], fs = 10.5): T[] {
+  const pris: [number, number, number, number][] = []
+  return items.filter((it) => {
+    const w = it.t.length * fs * 0.58 + 4, h = fs + 2, x0 = it.right ? it.x - w : it.x, y0 = it.y - h + 2
+    if (pris.some(([a, b, c, d]) => x0 < c && x0 + w > a && y0 < d && y0 + h > b)) return false
+    pris.push([x0, y0, x0 + w, y0 + h]); return true
+  })
+}
 
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
 export function ProfilsPage() {
@@ -28,7 +41,11 @@ export function ProfilsPage() {
   const [sel, setSel] = React.useState('')
   const [pick, setPick] = React.useState<string[] | null>(null)
   const [log, setLog] = React.useState(false)
-  const [byGroup, setByGroup] = React.useState(true)
+  const [byGroup, setByGroup] = React.useState(false)
+  const [foc, setFoc] = React.useState<string | null>(null) // sondage survolé
+  const [pin, setPin] = React.useState<string | null>(null) // sondage épinglé (clic)
+  const [env, setEnv] = React.useState(false) // enveloppe min-max et moyenne par couche
+  const [vue, setVue] = React.useState<'sup' | 'sd' | 'grp'>('sup') // superposé, ou côte à côte par sondage / par groupe
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [adjust, setAdjust] = React.useState(false)
   const dragRef = React.useRef<{ eid: string; x0: number; y0: number; on: boolean; lock: 'v' | 'z' | 'both' | null; z0: number; c0: number | null } | null>(null)
@@ -67,6 +84,25 @@ export function ProfilsPage() {
   const X = (v: number) => L + (((useLog ? Math.log10(v) - Math.log10(lo) : v - lo) / ((useLog ? Math.log10(hi) - Math.log10(lo) : hi - lo) || 1)) * (W - L - R))
   const Y = (z: number) => T + (z / zmax) * (H - T - B)
   const colOf = (x: (typeof series)[number]) => (byGroup && x.s.grp ? groupColor(project, x.s.grp) : PAL[x.i % PAL.length])
+  const grps = groupsOf(project)
+  const dashOf = (x: (typeof series)[number]) => (!byGroup && x.s.grp ? DASH[(grps.indexOf(x.s.grp) + 1) % DASH.length] || undefined : undefined)
+  const act = foc ?? (pin && shown.some((x) => x.s.id === pin) ? pin : null)
+  const dim = (x: (typeof series)[number]) => act !== null && x.s.id !== act
+  const echant = (x: (typeof series)[number]) => x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0)
+  const texte = (x: (typeof series)[number], p: { z: number; v: number }) => (lab === 'val' ? fmtV(p.v) : lab === 'sd' ? x.s.name : lab === 'z' ? `${fmtNum(p.z, 1)} m` : `${x.s.name} · ${fmtV(p.v)}`)
+  /** sondage le plus proche d'un point du graphique (px), à moins de 10 px d'une courbe ou d'un point */
+  const proche = (q: [number, number]) => {
+    let best: string | null = null, dmin = 10
+    shown.forEach((x) => {
+      const P = x.pts.map((p) => [X(p.v), Y(p.z)] as [number, number])
+      P.forEach(([px, py], k) => {
+        let d = Math.hypot(q[0] - px, q[1] - py)
+        if (k > 0) { const [ax, ay] = P[k - 1], vx = px - ax, vy = py - ay, L2 = vx * vx + vy * vy, t = L2 ? Math.max(0, Math.min(1, ((q[0] - ax) * vx + (q[1] - ay) * vy) / L2)) : 0; d = Math.min(d, Math.hypot(q[0] - ax - t * vx, q[1] - ay - t * vy)) }
+        if (d < dmin) { dmin = d; best = x.s.id }
+      })
+    })
+    return best
+  }
   const toSvg = (ev: React.PointerEvent): [number, number] => { const sv = svgRef.current!; const pt = sv.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(sv.getScreenCTM()!.inverse()); return [Math.max(L, Math.min(W - R, q.x)), Math.max(T, Math.min(H - B, q.y))] }
   const Xinv = (px: number) => { const t = (px - L) / (W - L - R); return useLog ? Math.pow(10, Math.log10(lo) + t * (Math.log10(hi) - Math.log10(lo))) : lo + t * (hi - lo) }
   const Zinv = (py: number) => ((py - T) / (H - T - B)) * zmax
@@ -81,6 +117,42 @@ export function ProfilsPage() {
   const extraOpts = extra.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== cur.id)
   const xt = Array.from({ length: 6 }, (_, i) => (useLog ? Math.pow(10, Math.log10(lo) + (i / 5) * (Math.log10(hi) - Math.log10(lo))) : lo + (i / 5) * (hi - lo)))
   const zt = Array.from({ length: Math.floor(zmax / (zmax > 30 ? 5 : 2)) + 1 }, (_, i) => i * (zmax > 30 ? 5 : 2))
+
+  /** Vue côte à côte : un petit profil par sondage (avec sa colonne de couches) ou par groupe, mêmes axes */
+  const multiples = () => {
+    const panels = vue === 'sd'
+      ? shown.map((x) => ({ key: x.s.id, titre: x.s.name, sous: x.s.grp ?? '', xs: [x] }))
+      : [...new Set(shown.map((x) => x.s.grp ?? ''))].sort((a, b) => (a ? (b ? a.localeCompare(b, 'fr', { numeric: true }) : -1) : 1)).map((g) => { const xs = shown.filter((x) => (x.s.grp ?? '') === g); return { key: g || '__sans', titre: g || 'Sans groupe', sous: `${xs.length} sondage(s)`, xs } })
+    if (!panels.length) return <p className="p-6 text-sm text-muted-foreground">Aucun sondage coché.</p>
+    const maxC = vue === 'sd' ? 6 : 4, cols = Math.ceil(panels.length / Math.ceil(panels.length / maxC)), rows = Math.ceil(panels.length / cols) // lignes équilibrées
+    const PW = vue === 'sd' ? 200 : 280, PH = 380, pl = 34, pr = 10, pt = 40, pb = 28
+    const W2 = cols * PW, H2 = rows * PH
+    return (
+      <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="mx-auto h-auto w-full select-none" style={{ maxWidth: W2 * 1.2 }} role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
+        {panels.map((P, n) => {
+          const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
+          const Xp = (v: number) => x0 + ((X(v) - L) / (W - L - R)) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
+          const labs = lab === 'none' ? [] : sansChevauchement(P.xs.flatMap((x) => echant(x).map((p) => { const right = Xp(p.v) > x1 - 40; return { x: Xp(p.v) + (right ? -5 : 5), y: Yp(p.z) - 4, right, t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) } })), 9.5)
+          return (
+            <g key={P.key}>
+              <text x={ox + pl} y={oy + 16} fontSize={13} fontWeight={700} fill="hsl(var(--foreground))">{P.titre}</text>
+              <text x={ox + pl} y={oy + 30} fontSize={10} fill="hsl(var(--muted-foreground))">{P.sous}</text>
+              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke="hsl(var(--border))" />
+              {zt.map((z) => <g key={z}><line x1={x0} x2={x1} y1={Yp(z)} y2={Yp(z)} stroke="hsl(var(--border))" strokeOpacity={0.6} />{<text x={x0 - 4} y={Yp(z) + 3.5} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{z}</text>}</g>)}
+              {[xt[0], xt[Math.floor(xt.length / 2)], xt[xt.length - 1]].map((v, i) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 1 : 0)}</text>)}
+              {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'}><title>{project.layers.find((l) => l.id === t.layerId)?.name ?? ''}</title></rect>)}
+              {P.xs.map((x) => <g key={x.s.id}>
+                {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
+                {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
+              </g>)}
+              {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor={q.right ? 'end' : 'start'} fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
+            </g>
+          )
+        })}
+        <text x={W2 / 2} y={H2 - 4} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{cur.param.l}{cur.unit ? ` (${cur.unit})` : ''} · profondeur (m/TN)</text>
+      </svg>
+    )
+  }
 
   const exportSvg = () => {
     if (!svgRef.current) return
@@ -103,23 +175,32 @@ export function ProfilsPage() {
         <Field label="Paramètre" className="w-80"><Select value={cur.id} onValueChange={setSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent></Select></Field>
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
         {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
-        <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
+        <Field label="Vue" className="w-52"><Select value={vue} onValueChange={(v) => setVue(v as typeof vue)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sup">Superposée</SelectItem><SelectItem value="sd">Côte à côte, par sondage</SelectItem><SelectItem value="grp">Côte à côte, par groupe</SelectItem></SelectContent></Select></Field>
+        <label className="flex items-center gap-2 pb-2 text-sm" title="Sinon une couleur par sondage, le groupe en type de trait"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
+        {vue === 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Bande min-max et moyenne des valeurs de chaque couche, en fond"><Switch checked={env} onCheckedChange={setEnv} /> Enveloppe par couche</label>}
         <Field label="Étiquettes des points" className="w-48"><Select value={lab} onValueChange={(v) => setLab(v as typeof lab)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem><SelectItem value="val">Valeur</SelectItem><SelectItem value="sd">Nom du sondage</SelectItem><SelectItem value="both">Sondage et valeur</SelectItem><SelectItem value="z">Profondeur</SelectItem></SelectContent></Select></Field>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
         <Card className="overflow-auto p-2 scroll-thin">
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
+          {vue !== 'sup' ? multiples() : <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[calc(100vh-17rem)] w-full select-none" style={{ touchAction: 'none' }} role="img" aria-label={`Profils de ${cur.label}`}>
             {zt.map((z) => <g key={z}><line x1={L} x2={W - R} y1={Y(z)} y2={Y(z)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(z) + 3.5} textAnchor="end" fontSize={11} fill="hsl(var(--muted-foreground))">{z}</text></g>)}
             {xt.map((v, i) => <g key={i}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="hsl(var(--border))" strokeDasharray="2 3" /><text x={X(v)} y={H - B + 15} textAnchor="middle" fontSize={11} fill="hsl(var(--muted-foreground))">{fmtNum(v, v < 10 ? 2 : v < 100 ? 1 : 0)}</text></g>)}
             <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="hsl(var(--border))" />
             <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize={12} fill="hsl(var(--foreground))">{cur.param.l}{cur.unit ? ` (${cur.unit})` : ''}</text>
             <text transform={`translate(13 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12} fill="hsl(var(--foreground))">Profondeur (m/TN)</text>
-            {shown.map((x) => (
-              <g key={x.s.id}>
-                {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.5} strokeOpacity={0.85} strokeLinejoin="round" points={x.pts.map((p) => `${X(p.v)},${Y(p.z)}`).join(' ')} />}
-                {!editing && x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0).map((p, k) => <Mark key={'m' + k} k={x.i} x={X(p.v)} y={Y(p.z)} col={colOf(x)} />)}
-                {lab !== 'none' && x.pts.filter((_, k) => x.pts.length <= 40 || k % Math.ceil(x.pts.length / 14) === 0).map((p, k) => { const t = lab === 'val' ? fmtV(p.v) : lab === 'sd' ? x.s.name : lab === 'z' ? `${fmtNum(p.z, 1)} m` : `${x.s.name} · ${fmtV(p.v)}`; const right = X(p.v) > W - R - 90
-                  return <text key={'t' + k} x={X(p.v) + (right ? -7 : 7)} y={Y(p.z) - 5} textAnchor={right ? 'end' : 'start'} fontSize={10.5} fontWeight={600} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{t}</text> })}
+            {env && layerRows().map((r) => {
+              const zs = r.pts.map((p) => p.z), vs = r.pts.map((p) => p.v); if (!vs.length) return null
+              const m = vs.reduce((a, b) => a + b, 0) / vs.length, z0 = Math.min(...zs), z1 = Math.max(...zs), x0 = X(Math.min(...vs)), x1 = X(Math.max(...vs)), h = Math.max(Y(z1) - Y(z0), 6)
+              return <g key={r.key} pointerEvents="none"><rect x={x0} y={Y(z0) - (h === 6 ? 3 : 0)} width={Math.max(x1 - x0, 2)} height={h} fill={r.col} fillOpacity={0.22} stroke={r.col} strokeOpacity={0.7} rx={2} />
+                <line x1={X(m)} x2={X(m)} y1={Y(z0) - (h === 6 ? 3 : 0)} y2={Y(z0) - (h === 6 ? 3 : 0) + h} stroke="#334155" strokeWidth={2} strokeDasharray="5 3" />
+                <text x={x1 + 5} y={Y(z0) + 10} fontSize={10} fill="#334155" stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{`${r.name} · moy. ${fmtV(m)}`}</text></g>
+            })}
+            {[...shown.filter((x) => x.s.id !== act), ...shown.filter((x) => x.s.id === act)].map((x) => {
+              const c = dim(x) ? GRIS : colOf(x), on2 = x.s.id === act
+              return (
+              <g key={x.s.id} opacity={act ? (dim(x) ? (env ? 0.35 : 0.5) : 1) : env ? 0.4 : 1}>
+                {x.pts.length > 1 && <polyline fill="none" stroke={c} strokeWidth={on2 ? 2.8 : 1.5} strokeOpacity={0.9} strokeDasharray={dashOf(x)} strokeLinejoin="round" points={x.pts.map((p) => `${X(p.v)},${Y(p.z)}`).join(' ')} />}
+                {!editing && echant(x).map((p, k) => <Mark key={'m' + k} k={x.i} x={X(p.v)} y={Y(p.z)} col={c} />)}
                 {editing && x.pts.length <= 40 && x.pts.map((p, k) => <circle key={k} cx={X(p.v)} cy={Y(p.z)} r={editing ? 5 : 3.2} fill={p.adj ? '#fff' : colOf(x)} stroke={p.adj ? colOf(x) : 'hsl(var(--background))'} strokeWidth={p.adj ? 2.2 : 1} style={editing && p.eid ? { cursor: 'move', touchAction: 'none' } : undefined}
                   onPointerDown={editing && p.eid ? (ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const e0 = depOf(project).essais.find((q) => q.id === p.eid)!; dragRef.current = { eid: p.eid!, x0: ev.clientX, y0: ev.clientY, on: false, lock: null, z0: e0.z, c0: p.v } } : undefined}
                   onPointerMove={editing ? (ev) => { const d = dragRef.current; if (!d || !svgRef.current) return; const dx = Math.abs(ev.clientX - d.x0), dy = Math.abs(ev.clientY - d.y0); if (!d.on && dx + dy < 8) return; d.on = true; if (!d.lock) d.lock = dx > dy * 1.4 ? 'v' : dy > dx * 1.4 ? 'z' : 'both'
@@ -128,13 +209,18 @@ export function ProfilsPage() {
                     rawActions.patch(d.eid, (e) => { if (d.lock !== 'v') e.z = Math.max(0, Math.round(z * 20) / 20); if (d.lock !== 'z') { const dec = cur.param.d === 'sci' ? 4 : (cur.param.d as number) + 1; e.ovr = { ...(e.ovr ?? {}), [cur.param.id]: Math.max(0, +val.toFixed(dec)) } } }, 'lazy') } : undefined}
                   onPointerUp={editing ? () => { const d = dragRef.current; dragRef.current = null; if (d?.on) toast.success('Essai ajusté', { description: 'Valeur ajustée à la main : rétablissez le calcul depuis la fiche de l’essai.' }) } : undefined}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}${p.adj ? ' (ajustée)' : ''}`}</title></circle>)}
               </g>
-            ))}
+            )})}
+            {lab !== 'none' && (act || !env) && sansChevauchement(
+              (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => { const right = X(p.v) > W - R - 90; return { x: X(p.v) + (right ? -7 : 7), y: Y(p.z) - 5, right, t: texte(x, p), c: colOf(x) } })),
+            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor={q.right ? 'end' : 'start'} fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{q.t}</text>)}
+            {act && (() => { const x = shown.find((q) => q.s.id === act)!; return <text x={W - R - 6} y={T + 16} textAnchor="end" fontSize={13} fontWeight={700} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{x.s.name}{x.s.grp ? ` · ${x.s.grp}` : ''}{pin === act ? ' (épinglé)' : ''}</text> })()}
             {/* sélections */}
             {!editing && <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="transparent" style={{ cursor: 'crosshair' }}
               onPointerDown={(ev) => { ev.preventDefault(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const q = toSvg(ev); drawRef.current = { a: q, b: q }; setDraw(drawRef.current) }}
-              onPointerMove={(ev) => { if (drawRef.current) { drawRef.current = { a: drawRef.current.a, b: toSvg(ev) }; setDraw(drawRef.current) } }}
+              onPointerMove={(ev) => { if (drawRef.current) { drawRef.current = { a: drawRef.current.a, b: toSvg(ev) }; setDraw(drawRef.current) } else { const id = proche(toSvg(ev)); if (id !== foc) setFoc(id) } }}
+              onPointerLeave={() => { if (!drawRef.current) setFoc(null) }}
               onPointerCancel={() => { drawRef.current = null; setDraw(null) }}
-              onPointerUp={(ev) => { const dr = drawRef.current; drawRef.current = null; setDraw(null); if (!dr) return; const [ax, ay] = dr.a, [bx, by] = toSvg(ev); if (Math.abs(ax - bx) < 6 || Math.abs(ay - by) < 6) return
+              onPointerUp={(ev) => { const dr = drawRef.current; drawRef.current = null; setDraw(null); if (!dr) return; const [ax, ay] = dr.a, [bx, by] = toSvg(ev); if (Math.abs(ax - bx) < 6 && Math.abs(ay - by) < 6) { const id = proche([bx, by]); setPin(id && id !== pin ? id : null); return } if (Math.abs(ax - bx) < 6 || Math.abs(ay - by) < 6) return
                 const v0 = Xinv(Math.min(ax, bx)), v1 = Xinv(Math.max(ax, bx)), z0 = Zinv(Math.min(ay, by)), z1 = Zinv(Math.max(ay, by))
                 const pts = ptsIn({ z0, z1, v0, v1 }); if (!pts.length) { toast.info('Aucun point dans la sélection'); return }
                 const nb = new Map<string, number>(); pts.forEach((p) => nb.set(p.layer, (nb.get(p.layer) ?? 0) + 1))
@@ -143,14 +229,14 @@ export function ProfilsPage() {
             {sels.map((q) => <g key={q.id} pointerEvents="none"><rect x={X(q.v0)} y={Y(q.z0)} width={X(q.v1) - X(q.v0)} height={Y(q.z1) - Y(q.z0)} fill={q.col} fillOpacity={0.1} stroke={q.col} strokeWidth={1.5} strokeDasharray="5 3" /><text x={X(q.v0) + 4} y={Y(q.z0) + 13} fontSize={11} fontWeight={600} fill={q.col}>{q.name}</text></g>)}
             {sels.flatMap((q) => ptsIn(q).map((p, k) => <circle key={q.id + k} cx={X(p.v)} cy={Y(p.z)} r={4.2} fill="none" stroke={q.col} strokeWidth={1.6} pointerEvents="none" />))}
             {draw && <rect x={Math.min(draw.a[0], draw.b[0])} y={Math.min(draw.a[1], draw.b[1])} width={Math.abs(draw.a[0] - draw.b[0])} height={Math.abs(draw.a[1] - draw.b[1])} fill="hsl(var(--primary))" fillOpacity={0.08} stroke="hsl(var(--primary))" strokeDasharray="4 3" pointerEvents="none" />}
-          </svg>
-          {!editing && <p className="px-2 pb-1 text-xs text-muted-foreground">Tracez un rectangle sur le graphique pour sélectionner des points : la synthèse de chaque sélection s’affiche sous le graphique.</p>}
+          </svg>}
+          {!editing && vue === 'sup' && <p className="px-2 pb-1 text-xs text-muted-foreground">Survolez une courbe (ou un nom de la liste) pour la mettre en avant, cliquez pour l’épingler{pin ? ' (re-cliquez à côté pour libérer)' : ''}. Tracez un rectangle pour sélectionner des points : la synthèse s’affiche sous le graphique.</p>}
         </Card>
         <Card className="p-3">
           <div className="mb-2 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
             <span className="flex gap-1"><Button variant="ghost" size="xs" onClick={() => setPick(null)}>Tout cocher</Button><Button variant="ghost" size="xs" onClick={() => setPick([])}>Aucun</Button></span></div>
           <div className="max-h-[540px] space-y-0.5 overflow-y-auto scroll-thin">
-            {series.map((x) => <label key={x.s.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={on(x.s.id)} onCheckedChange={(c) => setPick((p) => { const base = p ?? series.map((q) => q.s.id); return c ? [...new Set([...base, x.s.id])] : base.filter((id) => id !== x.s.id) })} /><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><Mark k={x.i} x={0} y={0} col={colOf(x)} /></svg>{x.s.name}<span className="ml-auto text-xs text-muted-foreground">{x.pts.length}</span></label>)}
+            {series.map((x) => <label key={x.s.id} onMouseEnter={() => setFoc(x.s.id)} onMouseLeave={() => setFoc(null)} className={cn('flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent', act === x.s.id && 'bg-accent font-medium')}><Checkbox checked={on(x.s.id)} onCheckedChange={(c) => setPick((p) => { const base = p ?? series.map((q) => q.s.id); return c ? [...new Set([...base, x.s.id])] : base.filter((id) => id !== x.s.id) })} /><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><Mark k={x.i} x={0} y={0} col={colOf(x)} /></svg>{x.s.name}{x.s.grp && <span className="truncate text-[11px] text-muted-foreground">{x.s.grp}</span>}<span className="ml-auto text-xs text-muted-foreground">{x.pts.length}</span></label>)}
           </div>
         </Card>
       </div>
