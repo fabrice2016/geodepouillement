@@ -164,13 +164,16 @@ function Site() {
     } catch { setGeoMsg('Géocodage impossible (connexion ?) : l’adresse est enregistrée sans position.') }
   }
   return (
-    <Card className="max-w-xl">
+    <Card>
       <CardHeader><CardTitle className="text-base">Projet</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="grid gap-x-10 gap-y-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
         <Field label="Nom du projet"><TextInput className="h-9 border-input" value={project.name} onCommit={(v) => actions.setName(v || 'Projet')} /></Field>
         <Field label="N° de dossier" hint="Repris dans l’en-tête des coupes imprimables et le cartouche du plan d’implantation."><TextInput className="h-9 border-input" value={project.dossier ?? ''} placeholder="ex. TEA260426" onCommit={(v) => actions.setDossier(v)} /></Field>
         <Field label="Adresse du site" hint="Commune, adresse ou lieu-dit : reprise par le « Rapport risques naturels » de la page Aperçu."><div className="space-y-1.5"><TextInput className="h-9 border-input" value={project.adresse ?? ''} placeholder="ex. Route d’Épreville, 76110 Mentheville" onCommit={localiser} ariaLabel="Adresse du site" />{geoMsg ? <p className="text-xs text-destructive">{geoMsg}</p> : project.adresseGeo ? <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /><span>Localisé : <b className="font-medium text-foreground">{project.adresseGeo.label}</b> · {project.adresseGeo.lat.toFixed(5).replace('.', ',')} N, {project.adresseGeo.lon.toFixed(5).replace('.', ',')} E{pos ? ` · ${crsLabel(project.crs).split(' (')[0]} X ${Math.round(pos[0]).toLocaleString('fr-FR')} · Y ${Math.round(pos[1]).toLocaleString('fr-FR')}` : ''}</span></p> : null}
           {project.adresseGeo && sansXY > 0 && <Button variant="outline" size="sm" onClick={placer}><Crosshair /> Placer {sansXY} sondage{sansXY > 1 ? 's' : ''} sans coordonnées autour de ce point</Button>}</div></Field>
+        </div>
+        <div className="min-w-0 space-y-4">
         <Field label="Repère des coordonnées" hint={isGeoref(project.crs) ? 'Les fonds de carte du plan d’implantation (IGN, OpenStreetMap, Géorisques, BRGM) sont disponibles.' : 'Choisissez un repère géoréférencé pour afficher un fond de carte sous le plan d’implantation.'}>
           <Select value={CRS_LIST.some((c) => c.id === project.crs) ? project.crs : 'local'} onValueChange={(v) => {
             const has = project.sondages.some((s) => ok(s.x) && ok(s.y)), can = has && isGeoref(project.crs) && isGeoref(v)
@@ -183,6 +186,7 @@ function Site() {
         </Field>
         <label className="flex items-start gap-3"><Switch checked={convert} onCheckedChange={setConvert} className="mt-0.5" /><span><span className="text-sm font-medium">Convertir les coordonnées existantes</span><span className="block text-xs text-muted-foreground">Au changement de repère géoréférencé, les X / Y des sondages sont recalculés. Désactivé : seules l’interprétation et l’unité changent (utile pour corriger un repère mal choisi). Depuis le repère local, rien n’est converti.</span></span></label>
         <label className="flex items-start gap-3"><Switch checked={project.ngf} onCheckedChange={(v) => actions.setNgf(v)} className="mt-0.5" /><span><span className="text-sm font-medium">Saisir les niveaux d’eau en m NGF</span><span className="block text-xs text-muted-foreground">Nécessite la cote de tête du sondage. Le stockage reste en profondeur (m/TN).</span></span></label>
+        </div>
       </CardContent>
     </Card>
   )
