@@ -144,6 +144,7 @@ function normEau(t: unknown, ids: Set<string>): EssaiEau[] {
     const w2 = win(e.win2); if (w2) o.win2 = w2
     for (const k of ['sdNom', 'nom', 'date', 'operateur', 'lith', 'remarque'] as const) { const v = txt(e[k]); if (v) o[k] = v }
     if (nb(e.kRef) !== null) o.kRef = e.kRef
+    if (Array.isArray(e.imp)) { const imp = e.imp.filter((v: unknown) => typeof v === 'string' && v.trim()); if (imp.length) o.imp = imp }
     return o
   })
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankEssai, chargeVariable, facteurF, GAMELLES, lefranc, lugeon, mariotte, resultat, syncEauMesures, type EssaiEau } from './eau'
-import { readEauBook, type Book } from './eauImport'
+import { readEauBook, readEauBooks, readEauBooksEx, type Book } from './eauImport'
 import { normalizeProject, toLegacyJson, blankProject } from './normalize'
 
 const E = (o: Partial<EssaiEau> & { type: EssaiEau['type'] }): EssaiEau => ({ ...blankEssai(o.type, 'e1', null), ...o })
@@ -155,5 +155,53 @@ describe('Lecture des fiches Excel', () => {
     expect(e.sdNom).toBe('SC1'); expect(e.nom).toBe('P1')
     expect(e.pts).toEqual([[0, 3.2], [1, 3.0]])
     expect(e.pts2).toEqual([[0, 2.9], [0.5, 2.95]])
+  })
+})
+
+describe('Matsuo : k compté depuis T₀ (classeur LCH)', () => {
+  // décroissance exacte : ln(h + C) = ln(h0 + C) − k/C·t  →  k retrouvé quel que soit [T₁ ; T₂]
+  const l = 0.35, L = 1.2, C = (l * L) / (2 * (l + L)), k = 7e-5, h0 = 0.21
+  const pts: [number, number][] = [[0, 0.02], [5, 0.15]]
+  for (let t = 10; t <= 40; t++) pts.push([t, (h0 + C) * Math.exp((-k / C) * (t - 10) * 60) - C])
+  it('moyenne des k depuis T₀ sur [T₁ ; T₂], S/P en m', () => {
+    const e = E({ type: 'matsuo', g: { L, l, P: 0.9, T0: 10 }, opt: { calc: 't0', tu: 'min', hu: 'm' }, pts, win: [25, 30] })
+    const r = chargeVariable(e)
+    expect(r.h0).toBeCloseTo(h0, 9)
+    expect(r.kMoyT0! / k).toBeCloseTo(1, 6)
+    expect(resultat(e).k! / k).toBeCloseTo(1, 6)
+    expect(resultat(e).methode).toMatch(/T₀/)
+  })
+  it('T₀ par défaut au maximum de h', () => {
+    const r = chargeVariable(E({ type: 'matsuo', g: { L, l, P: 0.9 }, opt: { calc: 't0', tu: 'min', hu: 'm' }, pts, win: [25, 30] }))
+    expect(r.T0).toBe(10)
+  })
+  it('lit un classeur multi-essais (tableau des essais + base des relevés)', () => {
+    const ws: Record<string, unknown> = { '!ref': 'A1:N20' }
+    const put = (a: string, v: unknown) => { ws[a] = { v } }
+    ;['n', 'Essai n°', 'Date essai', 'Opérateur', 'Larg. (m)', 'Long. (m)', 'Prof. (m)', 'Remarque', 'durée (min)', 'T0 (min)', 'T1 (min)', 'T2 (min)', 'début (min)', 'fin (min)'].forEach((h, i) => put(String.fromCharCode(65 + i) + '2', h))
+    ;[[1, 'Em01', 45925, 'SKH', 0.35, 1.2, 0.9, 'rapide', 81, 1, 2, 3, 9, 90], [2, 'Em02', 45925, 'SKH', 0.4, 1.12, 0.94, '', 86, 0, 1, 2]].forEach((row, j) => row.forEach((v, i) => put(String.fromCharCode(65 + i) + (3 + j), v)))
+    put('A8', 'Essai n°'); put('B8', 'Temps (min)'); put('C8', 'H eau (cm)')
+    ;[[1, 0, 0.1], [1, 1, 0.2], [1, 2, 0.15], [1, 3, 0.1], [2, 0, 0.3], [2, 1, 0.2], [2, 2, 0.1]].forEach((row, j) => row.forEach((v, i) => put(String.fromCharCode(65 + i) + (9 + j), v)))
+    const es = readEauBooks({ SheetNames: ['Données'], Sheets: { 'Données': ws } } as unknown as Book)
+    expect(es.map((e) => e.sdNom)).toEqual(['Em01', 'Em02'])
+    expect(es[0].g).toMatchObject({ l: 0.35, L: 1.2, P: 0.9, T0: 1, sat: 81 })
+    expect(es[0].win).toEqual([2, 3]); expect(es[0].opt).toMatchObject({ calc: 't0', tu: 'min', hu: 'm' })
+    expect(es[0].pts).toEqual([[0, 0.1], [1, 0.2], [2, 0.15], [3, 0.1]])
+    expect(es[0].date).toBe('2025-09-25'); expect(es[0].g).toMatchObject({ satDeb: 9, satFin: 90 }); expect(es[0].remarque).toBe('rapide')
+    expect(es[1].pts.length).toBe(3)
+    expect(es[0].imp?.some((m) => /lue en mètres/.test(m))).toBe(true)
+    // une ligne sans relevé est signalée, pas écartée en silence
+    ws['B5'] = { v: 'Em03' }; ws['A5'] = { v: 3 }; ws['E5'] = { v: 0.4 }
+    const x = readEauBooksEx({ SheetNames: ['Données'], Sheets: { 'Données': ws } } as unknown as Book)
+    expect(x.essais.length).toBe(2)
+    expect(x.ignores).toEqual(['essai Em03 ignoré : aucun relevé dans la base de l’enregistreur'])
+  })
+  it('signale les choix automatiques et disparaît quand la valeur est saisie', () => {
+    const base = { type: 'matsuo' as const, g: { L, l, P: 0.9 }, opt: { tu: 'min', hu: 'm' }, pts }
+    const a = resultat(E(base)).auto
+    expect(a.some((m) => /Méthode de k non choisie/.test(m))).toBe(true)
+    expect(a.some((m) => /Intervalle non saisi/.test(m))).toBe(true)
+    expect(a.some((m) => /T₀ non saisi/.test(m))).toBe(true)
+    expect(resultat(E({ ...base, g: { ...base.g, T0: 10 }, opt: { ...base.opt, calc: 't0' }, win: [25, 30] })).auto).toEqual([])
   })
 })

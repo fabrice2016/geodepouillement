@@ -15,11 +15,15 @@ const niceTicks = (lo: number, hi: number, n = 5) => {
 }
 
 /** Nuage de points / courbe X-Y avec axes, échelle log possible et repères verticaux */
-export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 300, vlines = [], hlines = [], invertY, handles = [] }: {
+export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 300, vlines = [], hlines = [], invertY, handles = [], bands = [], marks = [] }: {
   series: { name?: string; pts: XY[]; color: string; line?: boolean; dots?: boolean; hi?: number[] }[]
   xLabel: string; yLabel: string; logX?: boolean; width?: number; height?: number; invertY?: boolean
   handles?: { x: number; label: string; color: string; onDrag: (x: number) => void }[]
   vlines?: { x: number; label: string; color?: string }[]; hlines?: { y: number; label: string; color?: string }[]
+  /** plages repérées (ex. saturation) : bande teintée et flèche légendée au pied du graphique */
+  bands?: { x0: number; x1: number; label: string; color: string }[]
+  /** points repérés (ex. début de l'essai) : pastille légendée */
+  marks?: { x: number; y: number; label: string; color: string }[]
 }) {
   const { ink: inkT, line: ln } = useInk()
   const svgRef = React.useRef<SVGSVGElement>(null)
@@ -65,6 +69,13 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
       {yt.map((v) => <g key={'y' + v}><line x1={L} x2={width - R} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={L - 6} y={Y(v) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtNum(v, v % 1 ? 2 : 0)}</text></g>)}
       {xt.map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={height - B} stroke="hsl(var(--border))" /><text x={X(v)} y={height - B + 14} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">{fmtX(v)}</text></g>)}
       <rect x={L} y={T} width={width - L - R} height={height - T - B} fill="none" stroke="hsl(var(--border))" />
+      {bands.map((b, i) => { const a = X(Math.min(b.x0, b.x1)), z = X(Math.max(b.x0, b.x1)), yb = height - B - 8 - i * 14; return (
+        <g key={'b' + i} pointerEvents="none">
+          <rect x={a} y={T} width={Math.max(0, z - a)} height={height - T - B} fill={ln(b.color)} opacity={0.08} />
+          <line x1={a} x2={z} y1={yb} y2={yb} stroke={ln(b.color)} strokeWidth={1.6} />
+          <circle cx={a} cy={yb} r={3} fill={ln(b.color)} /><path d={`M${z},${yb} l-6,-3.5 v7 z`} fill={ln(b.color)} />
+          <text x={(a + z) / 2} y={yb - 4} textAnchor="middle" fontSize={9.5} fill={inkT(b.color)}>{b.label}</text>
+        </g>) })}
       {vlines.map((v, i) => (!logX || v.x > 0) && <g key={'v' + i}><line x1={X(v.x)} x2={X(v.x)} y1={T} y2={height - B} stroke={v.color ? ln(v.color) : 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={X(v.x) + 3} y={T + 10 + i * 11} fontSize={9.5} fill={v.color ? inkT(v.color) : 'hsl(var(--foreground))'}>{v.label}</text></g>)}
       {hlines.map((h, i) => <g key={'h' + i}><line x1={L} x2={width - R} y1={Y(h.y)} y2={Y(h.y)} stroke={h.color ? ln(h.color) : 'hsl(var(--foreground))'} strokeDasharray="4 3" opacity={0.75} /><text x={width - R - 3} y={Y(h.y) - 3} textAnchor="end" fontSize={9.5} fill={h.color ? inkT(h.color) : 'hsl(var(--foreground))'}>{h.label}</text></g>)}
       {series.map((s, si) => {
@@ -76,6 +87,12 @@ export function XYChart({ series, xLabel, yLabel, logX, width = 440, height = 30
           </g>
         )
       })}
+      {marks.map((m, i) => isFinite(m.x) && isFinite(m.y) && (
+        <g key={'m' + i} pointerEvents="none">
+          <circle cx={X(m.x)} cy={Y(m.y)} r={4.5} fill={ln(m.color)} stroke="hsl(var(--background))" strokeWidth={1.5} />
+          <text x={X(m.x) + 7} y={Math.max(T + 10, Y(m.y) - 6)} fontSize={9.5} fontWeight={600} fill={inkT(m.color)}>{m.label}</text>
+        </g>
+      ))}
       {handles.map((h, i) => (
         <g key={'hd' + i} style={{ cursor: 'ew-resize', touchAction: 'none', outline: 'none' }} className="gd-handle" tabIndex={0} role="slider"
           aria-label={`${h.label} : flèches gauche/droite pour déplacer`} aria-valuenow={+h.x.toFixed(4)}

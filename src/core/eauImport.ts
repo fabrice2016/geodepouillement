@@ -3,6 +3,8 @@
  *  - Matsuo (enregistreur) : feuilles « … - Fiche essai » et « … - Données » (Temps (s), Hauteur d'eau par rapport au fond de fouille (m))
  *  - PV Porchet à niveau variable (forage circulaire MOD_CTS_TEC_080 / fouille rectangulaire MOD_CTS_TEC_079)
  *  - Débit constant NF EN ISO 22282-2 (feuille « Rentrée des données »)
+ *  - Classeur Matsuo multi-essais (LCH, .xlsb) : feuille « Données » (tableau des essais avec T0 / T1 / T2 et base des
+ *    relevés de l'enregistreur « Essai n° / Temps (min) / H eau »), un essai par ligne du tableau
  * Le classeur est lu par la bibliothèque xlsx ; ce module ne dépend que de sa structure (cellules { v }).
  */
 import type { EssaiEau } from './eau'
@@ -69,7 +71,7 @@ function readMatsuo(b: Book): EssaiLu | null {
   if (pts.length < 3) return null
   const fn = b.SheetNames.find((n) => n !== dn && /fiche/i.test(n)) ?? b.SheetNames.find((n) => n !== dn)
   const f = fn ? b.Sheets[fn] : null
-  const e: EssaiLu = { type: 'matsuo', g: { L: null, l: null, P: null }, opt: { calc: 'reg' }, pts, report: true }
+  const e: EssaiLu = { type: 'matsuo', g: { L: null, l: null, P: null }, opt: { calc: 'reg', tu: 's', hu: 'm' }, pts, report: true, imp: [`Relevés de la feuille « ${dn} » : temps en s, hauteur d’eau au-dessus du fond en m (${pts.length} lectures).`] }
   if (f) {
     e.g.L = right(f, /^l = longueur/) as number | null
     e.g.l = right(f, /^l = largeur/) as number | null
@@ -81,7 +83,7 @@ function readMatsuo(b: Book): EssaiLu | null {
     if (pc) {
       const lith: string[] = []
       for (let r = pc.r + 1; r <= pc.r + 12; r++) { const t = val(f, r, pc.c); if (typeof t === 'string' && t.trim()) lith.push(t.trim()); else if (lith.length) break }
-      if (lith.length) e.lith = lith[lith.length - 1]
+      if (lith.length) { e.lith = lith[lith.length - 1]; e.imp!.push(`Lithologie : dernière couche de la « Coupe de sol » de la fiche (« ${e.lith} »).`) }
     }
     const rq = right(f, /^remarque/, false); if (rq) e.remarque = String(rq)
   }
@@ -114,10 +116,13 @@ function readPorchet(b: Book): EssaiLu | null {
   // lectures croissantes : ce sont des profondeurs du niveau d'eau sous le TN (sonde), cf. mode d'emploi INS_CTS_TEC_148 § 2.3
   const p = e.pts
   e.opt.lecture = p.length > 2 && p[p.length - 1][1] > p[0][1] ? 'prof' : 'h'
+  e.imp = [e.opt.lecture === 'prof'
+    ? 'Lectures croissantes : lues comme des profondeurs du niveau d’eau sous le TN (h = profondeur − lecture, mode d’emploi INS_CTS_TEC_148 § 2.3). La fiche, elle, les emploie telles quelles : choisissez « hauteur d’eau » pour la reproduire.'
+    : 'Lectures décroissantes : lues comme des hauteurs d’eau au-dessus du fond.']
   const pw = find(ws, /^choix intervalle/)
   if (pw) {
     const a = num(val(ws, pw.r + 2, pw.c)), z = num(val(ws, pw.r + 2, pw.c + 1))
-    if (a !== null && z !== null) e.win = [a, z]
+    if (a !== null && z !== null) { e.win = [a, z]; e.imp.push(`Intervalle de calcul repris de la fiche (« Choix intervalle ») : ${a} à ${z} min.`) }
   }
   const pk = find(ws, /^k \(m\/s\)/, 80, 5) // « K (m/s) » du cadre de résultat (colonne H), pas l'en-tête de la colonne des k
   if (pk) { const k = num(val(ws, pk.r + 1, pk.c)); if (k !== null && k > 0 && k < 1) e.kRef = k }
@@ -161,7 +166,96 @@ function readDebitConstant(b: Book): EssaiLu | null {
   return e
 }
 
-/** Reconnaît la fiche et en extrait l'essai ; null si le classeur n'est pas une fiche d'essai d'eau connue */
+/** Classeur Matsuo multi-essais (LCH) : tableau des essais + base des relevés de l'enregistreur */
+function readMatsuoMulti(b: Book, ignores: string[] = []): EssaiLu[] {
+  const n = b.SheetNames.find((s) => !!find(b.Sheets[s], /^larg\. \(m\)/, 40) && !!find(b.Sheets[s], /^t0 \(min\)/, 40))
+  if (!n) return []
+  const ws = b.Sheets[n], g = range(ws)
+  const hr = find(ws, /^larg\. \(m\)/, 40)!.r
+  const col = (re: RegExp) => { for (let c = g.c0; c <= g.c1; c++) { const v = val(ws, hr, c); if (typeof v === 'string' && re.test(norm(v.trim()))) return c } return -1 }
+  const cNom = col(/^essai n/), cN = col(/^n skh$/) >= 0 ? col(/^n skh$/) : col(/^n$/)
+  const c = { date: col(/^date essai/), op: col(/^operateur/), l: col(/^larg\./), L: col(/^long\./), P: col(/^prof\./), rq: col(/^remarque/), sat: col(/^duree/), sd0: col(/^debut/), sd1: col(/^fin/), T0: col(/^t0 /), T1: col(/^t1 /), T2: col(/^t2 /) }
+  if (cNom < 0) return []
+  // base des relevés : triplet « Essai n° | Temps (min) | H eau » le mieux rempli
+  let base: { r: number; c: number; n: number } | null = null
+  for (let r = g.r0; r <= Math.min(g.r1, 60); r++) for (let cc = g.c0 + 1; cc < g.c1; cc++) {
+    const v = val(ws, r, cc)
+    if (typeof v !== 'string' || !/^temps \(min\)/.test(norm(v)) || !/^h eau/.test(norm(str(val(ws, r, cc + 1))))) continue
+    let k = 0
+    for (let rr = r + 1; rr <= g.r1 && k < 50; rr++) if (num(val(ws, rr, cc)) !== null && num(val(ws, rr, cc + 1)) !== null) k++
+    if (!base || k > base.n) base = { r, c: cc, n: k }
+  }
+  if (!base || !base.n) return []
+  const rel = new Map<number, [number, number][]>()
+  for (let r = base.r + 1; r <= g.r1; r++) {
+    const id = num(val(ws, r, base.c - 1)), t = num(val(ws, r, base.c)), h = num(val(ws, r, base.c + 1))
+    if (id === null || t === null || h === null) continue
+    if (!rel.has(id)) rel.set(id, [])
+    rel.get(id)!.push([t, h])
+  }
+  // lithologie : base « Essai n° | Descr | De (m) | A (m) » (coupe propre à chaque essai) ; à défaut, tableau « Descr | De | A » de l'essai affiché
+  let pd: { r: number; c: number } | null = null, parEssai = false
+  for (let r = g.r0; r <= Math.min(g.r1, 60) && !parEssai; r++) for (let cc = g.c0 + 1; cc <= g.c1; cc++) {
+    const v = val(ws, r, cc)
+    if (typeof v !== 'string' || !/^descr/.test(norm(v))) continue
+    const ess = /^essai n/.test(norm(str(val(ws, r, cc - 1))))
+    if (ess || !pd) { pd = { r, c: cc }; parEssai = ess }
+    if (ess) break
+  }
+  const lith: { id: number | null; d: string; a: number; z: number }[] = []
+  if (pd) for (let r = pd.r + 1; r <= Math.min(g.r1, pd.r + (parEssai ? 2000 : 30)); r++) {
+    const d = str(val(ws, r, pd.c)), a = num(val(ws, r, pd.c + 1)), z = num(val(ws, r, pd.c + 2)), id = parEssai ? num(val(ws, r, pd.c - 1)) : null
+    if (!d) { if (!parEssai && lith.length) break; if (parEssai && id === null && lith.length) break; continue }
+    if (a !== null && z !== null) lith.push({ id, d, a, z })
+  }
+  const out: EssaiLu[] = []
+  for (let r = hr + 1; r <= Math.min(g.r1, hr + 60); r++) {
+    const nom = str(val(ws, r, cNom))
+    if (!nom) break
+    const id = num(val(ws, r, cN))
+    const pts = (id !== null && rel.get(id)) || []
+    if (pts.length < 3) { ignores.push(`essai ${nom} ignoré : ${pts.length ? `${pts.length} relevé(s) seulement` : 'aucun relevé dans la base de l’enregistreur'}`); continue }
+    const nv = (cc: number) => (cc >= 0 ? num(val(ws, r, cc)) : null)
+    // relevés en minutes ; hauteur d'eau au-dessus du fond en m (l'en-tête « H eau (cm) » du classeur est erroné : le PV l'affiche en m)
+    const imp: string[] = [`Classeur Matsuo multi-essais, feuille « ${n} » : essai ${nom}, ${pts.length} relevés (n° ${id} de la base de l’enregistreur).`]
+    if (/\(cm\)/.test(norm(str(val(ws, base.r, base.c + 1))))) imp.push('Colonne « H eau (cm) » lue en mètres : les valeurs (≤ 1) et le PV du classeur sont en m. Changez « Unité des lectures » si besoin.')
+    imp.push('Méthode retenue : moyenne des k depuis T₀ sur [T₁ ; T₂], comme le classeur, mais avec S/P en mètres (le classeur l’emploie en cm, ce qui surestime k).')
+    const e: EssaiLu = { type: 'matsuo', sdNom: nom, g: { L: nv(c.L), l: nv(c.l), P: nv(c.P) }, opt: { calc: 't0', tu: 'min', hu: 'm' }, pts, report: true, imp }
+    const T0 = nv(c.T0), T1 = nv(c.T1), T2 = nv(c.T2), sat = nv(c.sat)
+    if (T0 !== null) e.g.T0 = T0; else imp.push('T₀ absent du classeur : placé au maximum de h.')
+    if (T1 === null || T2 === null) imp.push('T₁ / T₂ absents du classeur : intervalle automatique.')
+    if (sat !== null) e.g.sat = sat
+    const s0 = nv(c.sd0), s1 = nv(c.sd1)
+    if (s0 !== null && s1 !== null) { e.g.satDeb = s0; e.g.satFin = s1 }
+    if (T1 !== null && T2 !== null) e.win = [T1, T2]
+    const iso = c.date >= 0 ? excelDate(val(ws, r, c.date)) : undefined; if (iso) e.date = iso
+    if (c.op >= 0) { const o = str(val(ws, r, c.op)); if (o) e.operateur = o }
+    if (c.rq >= 0) { const q = str(val(ws, r, c.rq)); if (q) e.remarque = q }
+    const P = e.g.P
+    const li = parEssai ? lith.filter((x) => x.id === id) : lith
+    if (P != null) {
+      const l = li.find((x) => P > x.a + 1e-6 && P <= x.z + 1e-6) ?? li.find((x) => P >= x.a && P <= x.z)
+      if (l) { e.lith = l.d; imp.push(`Lithologie : couche au fond de fouille (P = ${String(P).replace('.', ',')} m) dans la coupe ${parEssai ? 'propre à l’essai' : 'du classeur'}, ${String(l.a).replace('.', ',')} – ${String(l.z).replace('.', ',')} m${li.length > 1 ? ` (${li.length} couches décrites)` : ''}.`) }
+      else imp.push(li.length ? `Lithologie non reprise : aucune couche de la coupe ne contient le fond de fouille (P = ${String(P).replace('.', ',')} m).` : 'Lithologie non reprise : pas de coupe pour cet essai.')
+    }
+    out.push(e)
+  }
+  return out
+}
+
+/** Reconnaît le classeur et en extrait les essais (plusieurs pour un classeur Matsuo LCH), avec les lignes écartées et leur motif */
+export function readEauBooksEx(b: Book): { essais: EssaiLu[]; ignores: string[] } {
+  const ignores: string[] = []
+  const multi = readMatsuoMulti(b, ignores)
+  if (multi.length || ignores.length) return { essais: multi, ignores }
+  const e = readDebitConstant(b) ?? readMatsuo(b) ?? readPorchet(b)
+  return { essais: e ? [e] : [], ignores }
+}
+/** Reconnaît le classeur et en extrait les essais ; [] si rien n'est reconnu */
+export function readEauBooks(b: Book): EssaiLu[] {
+  return readEauBooksEx(b).essais
+}
+/** Reconnaît la fiche et en extrait le (premier) essai ; null si le classeur n'est pas une fiche d'essai d'eau connue */
 export function readEauBook(b: Book): EssaiLu | null {
-  return readDebitConstant(b) ?? readMatsuo(b) ?? readPorchet(b)
+  return readEauBooks(b)[0] ?? null
 }

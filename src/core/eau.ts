@@ -3,7 +3,8 @@
  * Formules reprises des fiches de dépouillement internes (MOD_CTS_TEC_079 / 080, débit constant NF EN ISO 22282-2 V23_03_2023)
  * et du mode d'emploi INS_CTS_TEC_148.
  *  - Porchet à niveau variable (forage circulaire ou fouille rectangulaire) : k = C / Δt · ln((h₁ + C) / (h₂ + C)), C = S / P
- *  - Matsuo en fouille (enregistrement continu) : même loi, ajustée par régression de ln(h + C) sur le temps
+ *  - Matsuo en fouille (enregistrement continu) : même loi, ajustée par régression de ln(h + C) sur le temps,
+ *    ou moyenne des k comptés depuis le début de l'essai T₀ sur l'intervalle [T₁ ; T₂] (classeur Matsuo LCH)
  *  - Porchet à charge constante (tube gradué) : k = di² / (4·D·H + D²) · Δh / Δt
  *  - Lefranc à débit constant (NF EN ISO 22282-2) : régime permanent, phase d'injection, phase de descente
  *  - Lugeon (paliers de pression) : UL = Q / L · 10 / P, lecture de Houlsby
@@ -44,6 +45,8 @@ export interface EssaiEau {
   rep?: { sd: string; key: string; z: number; v: number } | null
   /** valeur de k de la fiche d'origine (import), pour comparaison */
   kRef?: number | null
+  /** décisions prises à l'import (interprétation des colonnes, choix de couche…), affichées dans l'essai */
+  imp?: string[]
 }
 
 export const EAU_TYPES: { type: EauType; label: string; court: string; hint: string; key: string | null }[] = [
@@ -92,6 +95,12 @@ export interface ChargeVarRes {
   /** k de chaque intervalle entre deux lectures */
   inter: IntervalK[]
   kMoy: number | null
+  /** début de l'essai T₀ (unité des relevés), hauteur d'eau à T₀ (m) */
+  T0: number; h0: number | null
+  /** k de chaque lecture compté depuis T₀ : C / (t − T₀) · ln((h₀ + C) / (h + C)) */
+  kT0: (number | null)[]
+  /** moyenne des k depuis T₀ dont la lecture est dans l'intervalle [T₁ ; T₂] */
+  kMoyT0: number | null
   reg: { k: number; r2: number; n: number; a: number; b: number } | null
   k: number | null
   win: [number, number]
@@ -150,6 +159,18 @@ export function chargeVariable(e: EssaiEau): ChargeVarRes {
   // moyenne des k d'intervalle dont la lecture de fin est dans la fenêtre (comme la fiche : T min ≤ T ≤ T max)
   const ks = inter.slice(1).filter((q) => q.inWin && q.k !== null).map((q) => q.k as number)
   const kMoy = ks.length ? ks.reduce((s, v) => s + v, 0) / ks.length : null
+  // méthode « depuis T₀ » (classeur Matsuo LCH) : T₀ par défaut au début de l'intervalle automatique (maximum de h)
+  const T0 = fin(e.g.T0) ? e.g.T0 : def[0]
+  let i0 = -1
+  pts.forEach((p, i) => { if (p[0] <= T0 + 1e-9 && isFinite(h[i])) i0 = i })
+  const h0 = i0 >= 0 ? h[i0] : null
+  const kT0 = pts.map((p, i) => {
+    if (C === null || h0 === null || !isFinite(h[i]) || p[0] <= T0 + 1e-9) return null
+    const r = (h0 + C) / (h[i] + C)
+    return r > 0 ? (C / (ts[i] - T0 * ft)) * Math.log(r) : null
+  })
+  const k0 = kT0.filter((v, i) => v !== null && inW(pts[i][0])) as number[]
+  const kMoyT0 = k0.length ? k0.reduce((s, v) => s + v, 0) / k0.length : null
   let reg: ChargeVarRes['reg'] = null
   if (C !== null) {
     const xs: number[] = [], ys: number[] = []
@@ -163,10 +184,11 @@ export function chargeVariable(e: EssaiEau): ChargeVarRes {
   if (monte) warn.push(prof ? 'Le niveau d’eau remonte au cours de l’essai : vérifier les lectures.' : 'Les lectures croissent avec le temps : s’il s’agit de profondeurs du niveau d’eau sous le TN (sonde), choisir « profondeur du niveau d’eau / TN ».')
   if (C === null) warn.push('Dimensions de la cavité à renseigner.')
   const meth = e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')
-  const k = meth === 'reg' ? reg?.k ?? null : kMoy
+  const k = meth === 'reg' ? reg?.k ?? null : meth === 't0' ? kMoyT0 : kMoy
+  if (meth === 't0' && win[0] < T0 - 1e-9) warn.push('L’intervalle [T₁ ; T₂] commence avant T₀ : seules les lectures postérieures à T₀ sont prises en compte.')
   if (k !== null && k <= 0) warn.push('k négatif ou nul sur l’intervalle retenu : ajuster l’intervalle de calcul.')
   const hv = h.filter((v) => isFinite(v))
-  return { C, h, ts, inter, kMoy, reg, k, win, monte, hmax: hv.length ? Math.max(...hv) : null, warn }
+  return { C, h, ts, inter, kMoy, T0, h0, kT0, kMoyT0, reg, k, win, monte, hmax: hv.length ? Math.max(...hv) : null, warn }
 }
 
 /* ───────────── Charge constante, tube gradué ───────────── */
@@ -309,7 +331,14 @@ export function piezo(e: EssaiEau, zt: number | null | undefined) {
 
 /* ───────────── Résultat commun ───────────── */
 
-export interface EauRes { k: number | null; UL?: number | null; z: number | null; warn: string[]; methode: string }
+export interface EauRes {
+  k: number | null; UL?: number | null; z: number | null; warn: string[]; methode: string
+  /** choix faits automatiquement par le calcul (paramètre non saisi), à signaler à l'utilisateur */
+  auto: string[]
+  /** intervalles effectivement retenus (unité de temps des relevés) et T₀, pour la saisie manuelle */
+  win?: [number, number]; win2?: [number, number]; T0?: number
+}
+const f2 = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
 
 /** Profondeur de référence d'un essai (m / TN) */
 export function zOf(e: EssaiEau): number | null {
@@ -325,12 +354,28 @@ export function resultat(e: EssaiEau): EauRes {
     case 'porchet': case 'matsuo': {
       const r = chargeVariable(e)
       const meth = e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')
-      return { k: r.k, z, warn: r.warn, methode: meth === 'reg' ? 'régression de ln(h + C) sur le temps' : 'moyenne des k par intervalle' }
+      const methode = meth === 'reg' ? 'régression de ln(h + C) sur le temps' : meth === 't0' ? 'moyenne des k comptés depuis T₀ sur [T₁ ; T₂]' : 'moyenne des k par intervalle'
+      const { tu, hu } = unitsOf(e)
+      const auto: string[] = []
+      if (!e.opt.calc) auto.push(`Méthode de k non choisie : ${methode} (par défaut pour cet essai).`)
+      if (!e.opt.tu || !e.opt.hu) auto.push(`Unités par défaut : temps en ${tu === 's' ? 'secondes' : tu === 'h' ? 'heures' : 'minutes'}, lectures en ${hu}.`)
+      if (!e.win && e.pts.length) auto.push(e.type === 'matsuo' ? `Intervalle non saisi : ${f2(r.win[0])} à ${f2(r.win[1])} ${tu}, du maximum de h jusqu’à 10 % de ce maximum.` : `Intervalle non saisi : toutes les lectures (${f2(r.win[0])} à ${f2(r.win[1])} ${tu}).`)
+      if (!fin(e.g.T0) && (meth === 't0' || e.type === 'matsuo') && e.pts.length) auto.push(`T₀ non saisi : placé ${e.type === 'matsuo' ? 'au maximum de h' : 'à la première lecture'} (t = ${f2(r.T0)} ${tu}).`)
+      return { k: r.k, z, warn: r.warn, methode, auto, win: r.win, T0: r.T0 }
     }
-    case 'mariotte': { const r = mariotte(e); return { k: r.k, z, warn: r.warn, methode: 'régression de la baisse du niveau dans le tube' } }
-    case 'lefranc': { const r = lefranc(e); return { k: r.k, z, warn: r.warn, methode: r.ret === 'desc' ? 'phase de descente' : r.ret === 'inj' ? 'phase d’injection' : 'régime permanent' } }
-    case 'lugeon': { const r = lugeon(e); return { k: r.k, UL: r.UL, z, warn: r.warn, methode: r.regime ? `régime ${r.regime}` : '' } }
-    default: return { k: null, z, warn: [], methode: '' }
+    case 'mariotte': { const r = mariotte(e); return { k: r.k, z, warn: r.warn, methode: 'régression de la baisse du niveau dans le tube', win: r.win, auto: !e.win && e.pts.length ? [`Intervalle non saisi : toutes les lectures (${f2(r.win[0])} à ${f2(r.win[1])} min).`] : [] } }
+    case 'lefranc': {
+      const r = lefranc(e)
+      const methode = r.ret === 'desc' ? 'phase de descente' : r.ret === 'inj' ? 'phase d’injection' : 'régime permanent'
+      const auto: string[] = []
+      if (!e.opt.kRet) auto.push(`k retenu non choisi : ${methode} (descente si elle est saisie, sinon injection, sinon régime permanent).`)
+      if (!e.win && e.pts.length) auto.push(`Intervalle d’injection non saisi : ${f2(r.win[0])} à ${f2(r.win[1])} min (toutes les lectures).`)
+      if (!e.win2 && e.pts2?.length) auto.push(`Intervalle de descente non saisi : ${f2(r.win2[0])} à ${f2(r.win2[1])} min.`)
+      if (r.hPerm !== null) auto.push('Régime permanent détecté automatiquement : 3 lectures consécutives à moins de 1 cm d’écart.')
+      return { k: r.k, z, warn: r.warn, methode, auto, win: r.win, win2: r.win2 }
+    }
+    case 'lugeon': { const r = lugeon(e); return { k: r.k, UL: r.UL, z, warn: r.warn, methode: r.regime ? `régime ${r.regime}` : '', auto: !e.opt.ulRet && r.regime ? [`UL retenu non choisi : valeur déduite du régime « ${r.regime} » (lecture de Houlsby).`] : [] } }
+    default: return { k: null, z, warn: [], methode: '', auto: [] }
   }
 }
 

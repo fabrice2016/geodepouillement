@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, ClipboardPaste, Copy, Droplets, FileUp, Plus, Trash2, UserPlus } from 'lucide-react'
+import { AlertTriangle, ClipboardPaste, Info, Copy, Droplets, FileUp, Plus, Trash2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,7 +16,7 @@ import {
   EAU_TYPE, EAU_TYPES, blankEssai, chargeVariable, fmtKe, kClasse, kMmH, lefranc, lugeon, mariotte, piezo, resultat, syncEauMesures, unitsOf, zOf,
   type EauType, type EssaiEau,
 } from '@/core/eau'
-import { readEauBook, type Book } from '@/core/eauImport'
+import { readEauBooksEx, type Book, type EssaiLu } from '@/core/eauImport'
 import { parseNum } from '@/lib/io'
 import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
@@ -77,16 +77,17 @@ export function EauPage() {
   const importer = async (files: FileList | null) => {
     if (!files?.length) return
     const XLSX = await import('xlsx')
-    const lus: { e: ReturnType<typeof readEauBook>; f: string }[] = [], rejet: string[] = []
+    const lus: { e: EssaiLu; f: string }[] = [], rejet: string[] = [], ecarts: string[] = []
     for (const f of Array.from(files)) {
       try {
         const b = XLSX.read(await f.arrayBuffer()) as unknown as Book
-        const e = readEauBook(b)
-        if (e) lus.push({ e, f: f.name }); else rejet.push(f.name)
+        const { essais: es, ignores } = readEauBooksEx(b)
+        ignores.forEach((m) => ecarts.push(`${f.name} : ${m}`))
+        if (es.length) es.forEach((e) => lus.push({ e, f: f.name })); else rejet.push(f.name)
       } catch { rejet.push(f.name) }
     }
     if (fileRef.current) fileRef.current.value = ''
-    if (!lus.length) { toast.error('Aucune fiche d’essai d’eau reconnue', { description: rejet.join(', ') }); return }
+    if (!lus.length) { toast.error('Aucune fiche d’essai d’eau reconnue', { description: [rejet.join(', '), ...ecarts].filter(Boolean).join(' · '), duration: 15000 }); return }
     const ids: string[] = []
     let rattache = 0
     useProject.getState().edit((d) => {
@@ -102,7 +103,7 @@ export function EauPage() {
     })
     setSel(ids[0] ?? null)
     const n = lus.length
-    toast.success(`${n} essai${n > 1 ? 's' : ''} importé${n > 1 ? 's' : ''}`, { description: [`${rattache} rattaché(s) à un sondage du projet.`, rejet.length ? `Non reconnu(s) : ${rejet.join(', ')}.` : '', 'Ctrl+Z pour annuler.'].filter(Boolean).join(' ') })
+    toast.success(`${n} essai${n > 1 ? 's' : ''} importé${n > 1 ? 's' : ''}`, { description: [`${rattache} rattaché(s) à un sondage du projet.`, rejet.length ? `Non reconnu(s) : ${rejet.join(', ')}.` : '', ecarts.length ? `Non importé(s) : ${ecarts.join(' ; ')}.` : '', 'Les interprétations faites à l’import sont rappelées dans chaque essai. Ctrl+Z pour annuler.'].filter(Boolean).join(' '), duration: ecarts.length ? 20000 : 6000 })
   }
 
   const actions = (
@@ -126,7 +127,7 @@ export function EauPage() {
   return (
     <div className="space-y-4 p-3">
       <PageHeader title="Essais d’eau" description="Dépouillement des essais de perméabilité in situ : Porchet à niveau variable (forage ou fouille), Matsuo en fouille avec enregistreur, charge constante au tube gradué, Lefranc à débit constant (NF EN ISO 22282-2), Lugeon, et suivi piézométrique. Les fiches Excel internes sont lues directement ; le coefficient k retenu est reporté dans les Mesures du sondage (profils, synthèse par couche)." actions={actions} />
-      <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm" multiple className="hidden" onChange={(e) => void importer(e.target.files)} />
+      <input ref={fileRef} type="file" accept=".xlsx,.xls,.xlsm,.xlsb" multiple className="hidden" onChange={(e) => void importer(e.target.files)} />
       {!list.length ? (
         <EmptyState icon={<Droplets />} title="Aucun essai d’eau" description="Importez vos fiches Excel (Matsuo avec enregistreur, PV Porchet MOD_CTS_TEC_079 / 080, débit constant NF EN ISO 22282-2), ou créez un essai et saisissez ou collez les relevés depuis Excel.">
           <Button onClick={() => fileRef.current?.click()}><FileUp /> Importer des fiches Excel</Button>
@@ -189,13 +190,15 @@ function paramsOf(e: EssaiEau): { params: Param[]; opts: Opt[] } {
     { k: 'hu', l: 'Unité des lectures', def: unitsOf(e).hu, items: [['mm', 'mm'], ['cm', 'cm'], ['m', 'm']] },
   ]
   const lecture: Opt = { k: 'lecture', l: 'Lecture', def: 'h', items: [['h', 'hauteur d’eau au-dessus du fond'], ['prof', 'profondeur du niveau d’eau sous le TN']] }
-  const calc: Opt = { k: 'calc', l: 'k retenu', def: e.type === 'matsuo' ? 'reg' : 'moy', items: [['moy', 'moyenne des k par intervalle (fiche)'], ['reg', 'régression ln(h + C) = f(t)']] }
+  const calc: Opt = { k: 'calc', l: 'k retenu', def: e.type === 'matsuo' ? 'reg' : 'moy', items: [['moy', 'moyenne des k par intervalle (fiche)'], ['reg', 'régression ln(h + C) = f(t)'], ['t0', 'moyenne des k depuis T₀ sur [T₁ ; T₂]']] }
+  const calcT0 = (e.opt.calc || calc.def) === 't0'
+  const pT0: Param[] = [{ k: 'T0', l: calcT0 ? 'T₀ début de l’essai' : 'T₀ début de l’essai (méthode « depuis T₀ »)', u: unitsOf(e).tu }]
   switch (e.type) {
     case 'porchet': return {
-      params: [{ k: 'P', l: 'Profondeur de l’essai', u: 'm' }, ...(e.opt.forme === 'rect' ? [{ k: 'l', l: 'Largeur', u: 'cm', d: 1 }, { k: 'L', l: 'Longueur', u: 'cm', d: 1 }] : [{ k: 'D', l: 'Diamètre', u: 'cm', d: 1 }]), { k: 'sat', l: 'Temps de saturation', u: 'min', d: 0 }],
+      params: [{ k: 'P', l: 'Profondeur de l’essai', u: 'm' }, ...(e.opt.forme === 'rect' ? [{ k: 'l', l: 'Largeur', u: 'cm', d: 1 }, { k: 'L', l: 'Longueur', u: 'cm', d: 1 }] : [{ k: 'D', l: 'Diamètre', u: 'cm', d: 1 }]), { k: 'sat', l: 'Temps de saturation', u: 'min', d: 0 }, ...pT0],
       opts: [{ k: 'forme', l: 'Forme', def: 'circ', items: [['circ', 'forage circulaire'], ['rect', 'fouille rectangulaire']] }, lecture, ...unit, calc],
     }
-    case 'matsuo': return { params: [{ k: 'L', l: 'Longueur de la fouille', u: 'm' }, { k: 'l', l: 'Largeur de la fouille', u: 'm' }, { k: 'P', l: 'Profondeur de la fouille / TA', u: 'm' }], opts: [lecture, ...unit, calc] }
+    case 'matsuo': return { params: [{ k: 'L', l: 'Longueur de la fouille', u: 'm' }, { k: 'l', l: 'Largeur de la fouille', u: 'm' }, { k: 'P', l: 'Profondeur de la fouille / TA', u: 'm' }, { k: 'sat', l: 'Temps de saturation', u: 'min', d: 0 }, { k: 'satDeb', l: 'Début de la saturation', u: unitsOf(e).tu }, { k: 'satFin', l: 'Fin de la saturation', u: unitsOf(e).tu }, ...pT0], opts: [lecture, ...unit, calc] }
     case 'mariotte': return { params: [{ k: 'P', l: 'Profondeur du forage', u: 'm' }, { k: 'D', l: 'Diamètre de la cavité D', u: 'mm', d: 0 }, { k: 'di', l: 'Diamètre intérieur du tube di', u: 'mm', d: 1 }, { k: 'H', l: 'Hauteur d’eau dans la cavité H', u: 'cm', d: 1 }], opts: [] }
     case 'lefranc': return {
       params: [{ k: 'Ht', l: 'Hauteur du tube Ht', u: 'm' }, { k: 'Hc', l: 'Profondeur de la cavité / TN Hc', u: 'm' }, { k: 'D', l: 'Diamètre de la cavité D', u: 'mm', d: 0 }, { k: 'L', l: 'Longueur de la cavité L', u: 'm' }, { k: 'gam', l: 'Gamelle IDF (1 à 7)', d: 0 }, { k: 'bou', l: 'Bouchon (1 à 6)', d: 0 }, { k: 'Q', l: 'ou débit Q (sans gamelle)', u: 'l/h', d: 0 }],
@@ -281,7 +284,7 @@ function Editeur({ project, e, onDelete }: { project: Project; e: EssaiEau; onDe
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {params.map((p) => (
             <Field key={p.k} label={`${p.l}${p.u ? ` (${p.u})` : ''}`}>
-              <NumInput className="border-input text-left" value={e.g[p.k] ?? null} decimals={p.d ?? 2} onCommit={(v) => editE(e.id, (x) => { x.g[p.k] = v })} />
+              <NumInput className="border-input text-left" value={e.g[p.k] ?? null} decimals={p.d ?? 2} placeholder={p.k === 'T0' && r.T0 != null && e.pts.length ? `${fmtNum(r.T0, 2)} (auto)` : undefined} onCommit={(v) => editE(e.id, (x) => { x.g[p.k] = v })} />
             </Field>
           ))}
           {opts.map((o) => (
@@ -292,8 +295,23 @@ function Editeur({ project, e, onDelete }: { project: Project; e: EssaiEau; onDe
               </Select>
             </Field>
           ))}
+          {(e.type === 'porchet' || e.type === 'matsuo' || e.type === 'mariotte') && r.win && <WinFields e={e} k="win" w={r.win} a={e.type === 'porchet' || e.type === 'matsuo' ? 'T₁ début de l’intervalle' : 't₁ début de l’intervalle'} b={e.type === 'porchet' || e.type === 'matsuo' ? 'T₂ fin de l’intervalle' : 't₂ fin de l’intervalle'} u={e.type === 'mariotte' ? 'min' : unitsOf(e).tu} />}
+          {e.type === 'lefranc' && r.win && <WinFields e={e} k="win" w={r.win} a="Injection : t₁" b="Injection : t₂" u="min" />}
+          {e.type === 'lefranc' && r.win2 && (e.pts2?.length ?? 0) > 0 && <WinFields e={e} k="win2" w={r.win2} a="Descente : t₁" b="Descente : t₂" u="min" />}
           {e.type === 'piezo' && <Field label="Cote du TN (NGF, sondage)"><div className="flex h-8 items-center px-2 text-sm tabular-nums">{sd?.zt !== undefined ? fmtNum(sd.zt, 2) : <span className="text-muted-foreground">à renseigner sur le sondage</span>}</div></Field>}
         </div>
+        {(r.auto.length > 0 || (e.imp?.length ?? 0) > 0) && (
+          <div className="mt-3 grid gap-2 text-[11px] leading-snug md:grid-cols-2">
+            {r.auto.length > 0 && <div className="rounded-md bg-sky-500/10 px-2.5 py-1.5 text-sky-900 dark:text-sky-200">
+              <div className="mb-0.5 font-semibold">Choix automatiques (saisissez la valeur pour les remplacer)</div>
+              <ul className="space-y-0.5">{r.auto.map((w) => <li key={w} className="flex gap-1.5"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</li>)}</ul>
+            </div>}
+            {(e.imp?.length ?? 0) > 0 && <div className="rounded-md bg-muted px-2.5 py-1.5">
+              <div className="mb-0.5 flex items-center gap-2 font-semibold">Interprétation à l’import <button type="button" className="ml-auto font-normal text-muted-foreground underline-offset-2 hover:underline" onClick={() => editE(e.id, (x) => { delete x.imp })}>Masquer (vérifié)</button></div>
+              <ul className="space-y-0.5">{e.imp!.map((w) => <li key={w} className="flex gap-1.5"><FileUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />{w}</li>)}</ul>
+            </div>}
+          </div>
+        )}
       </section>
 
       {e.type === 'porchet' || e.type === 'matsuo' ? <CorpsChargeVar e={e} res={res} />
@@ -303,6 +321,18 @@ function Editeur({ project, e, onDelete }: { project: Project; e: EssaiEau; onDe
         : <CorpsPiezo e={e} sd={sd} />}
 
     </div>
+  )
+}
+
+/** Saisie numérique d'un intervalle de calcul ; champ vidé : retour à l'intervalle automatique */
+function WinFields({ e, k, w, a, b, u }: { e: EssaiEau; k: 'win' | 'win2'; w: [number, number]; a: string; b: string; u: string }) {
+  const set = (i: 0 | 1) => (v: number | null) => editE(e.id, (x) => { if (v === null) { x[k] = null; return } const n: [number, number] = [...(x[k] ?? w)] as [number, number]; n[i] = v; x[k] = n })
+  const auto = !e[k]
+  return (
+    <>
+      <Field label={`${a} (${u})${auto ? ' · auto' : ''}`}><NumInput className="border-input text-left" value={e[k]?.[0] ?? null} placeholder={`${fmtNum(w[0], 2)} (auto)`} onCommit={set(0)} /></Field>
+      <Field label={`${b} (${u})${auto ? ' · auto' : ''}`}><NumInput className="border-input text-left" value={e[k]?.[1] ?? null} placeholder={`${fmtNum(w[1], 2)} (auto)`} onCommit={set(1)} /></Field>
+    </>
   )
 }
 
@@ -371,6 +401,10 @@ function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const pts = e.pts.filter((p) => isFinite(p[0]) && isFinite(p[1])).sort((a, b) => a[0] - b[0])
   const inW = (t: number) => t >= r.win[0] - 1e-9 && t <= r.win[1] + 1e-9
   const setWin = (i: 0 | 1) => (x: number) => editE(e.id, (q) => { const w: [number, number] = [...r.win]; w[i] = snap(x); q.win = w }, 'win')
+  const t0m = (e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')) === 't0'
+  const setT0 = (x: number) => editE(e.id, (q) => { q.g.T0 = snap(x) }, 'T0')
+  const sat = e.g.satDeb != null && e.g.satFin != null && isFinite(e.g.satDeb) && isFinite(e.g.satFin) ? [e.g.satDeb, e.g.satFin] as const : null
+  const debut = e.type === 'matsuo' || t0m || e.g.T0 != null
   const hpts = pts.map((p, i) => ({ x: p[0], y: r.h[i] * fh }))
   const lpts = r.C !== null ? pts.map((p, i) => ({ x: p[0], y: Math.log(r.h[i] + r.C!) })).filter((q) => isFinite(q.y)) : []
   const ft = tu === 's' ? 1 : tu === 'h' ? 3600 : 60
@@ -381,13 +415,16 @@ function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
     <div className="grid gap-4 2xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <Releves title="Relevés" rows={e.pts} cols={[`t (${tu})`, prof ? `Prof. eau / TN (${hu})` : `h (${hu})`]} onChange={(rows) => editE(e.id, (q) => { q.pts = rows })}
         hi={(i) => inW(e.pts[i]?.[0])}
-        extra={{ l: 'k (m/s)', v: (i) => { const t0 = e.pts[i]?.[0]; const it = r.inter.find((q) => q.t === t0); return it?.k != null ? <span className={cn(!it.inWin && 'opacity-50')}>{fmtKe(it.k, 2)}</span> : '' } }} />
+        extra={t0m ? { l: 'k depuis T₀ (m/s)', v: (i) => { const t0 = e.pts[i]?.[0]; const j = pts.findIndex((p) => p[0] === t0); const v = j >= 0 ? r.kT0[j] : null; return v != null ? <span className={cn(!inW(t0) && 'opacity-50')}>{fmtKe(v, 2)}</span> : '' } }
+          : { l: 'k (m/s)', v: (i) => { const t0 = e.pts[i]?.[0]; const it = r.inter.find((q) => q.t === t0); return it?.k != null ? <span className={cn(!it.inWin && 'opacity-50')}>{fmtKe(it.k, 2)}</span> : '' } }} />
       <div className="min-w-0 space-y-4">
       {res}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Hauteur d’eau au-dessus du fond" sub="Glissez t₁ et t₂ pour choisir l’intervalle de calcul.">
+        <Card title="Hauteur d’eau au-dessus du fond" sub={t0m ? 'Glissez T₀ (début de l’essai), puis T₁ et T₂ (lectures dont on moyenne k).' : 'Glissez t₁ et t₂ pour choisir l’intervalle de calcul.'}>
           <XYChart series={[{ name: 'h', pts: dec(hpts), color: C1, dots: pts.length < 120 }]} xLabel={`t (${tu})`} yLabel={`h (${hu})`}
-            handles={pts.length > 1 ? [{ x: r.win[0], label: 't₁', color: C3, onDrag: setWin(0) }, { x: r.win[1], label: 't₂', color: C2, onDrag: setWin(1) }] : []} />
+            bands={sat ? [{ x0: sat[0], x1: sat[1], label: `Saturation ${fmtNum(sat[0], 0)} → ${fmtNum(sat[1], 0)} ${tu}`, color: C3 }] : []}
+            marks={debut && r.h0 !== null ? [{ x: r.T0, y: r.h0 * fh, label: 'Début de l’essai', color: C1 }] : []}
+            handles={pts.length > 1 ? [...(t0m ? [{ x: r.T0, label: 'T₀', color: C1, onDrag: setT0 }] : []), { x: r.win[0], label: t0m ? 'T₁' : 't₁', color: C3, onDrag: setWin(0) }, { x: r.win[1], label: t0m ? 'T₂' : 't₂', color: C2, onDrag: setWin(1) }] : []} />
         </Card>
         <Card title="ln(h + C) en fonction du temps" sub={r.reg ? `Droite de régression sur l’intervalle : pente ${fmtKe(r.reg.a, 3)} s⁻¹, R² = ${fmtNum(r.reg.r2, 3)}` : 'Régression indisponible'}>
           <XYChart series={[{ name: 'ln(h + C)', pts: dec(lpts), color: C1, dots: pts.length < 120, line: pts.length >= 120 }, ...(reg.length ? [{ name: 'régression', pts: reg, color: C2, dots: false }] : [])]} xLabel={`t (${tu})`} yLabel="ln(h + C)"
@@ -559,6 +596,7 @@ function Resultat({ e, k, UL, methode, warn }: { e: EssaiEau; k: number | null; 
           <div>Intervalle retenu : {fmtNum(cv.win[0], 2)} à {fmtNum(cv.win[1], 2)} {unitsOf(e).tu}</div>
           <div>k moyen des intervalles : <KVal v={cv.kMoy} /> m/s</div>
           <div>k par régression : <KVal v={cv.reg?.k} /> m/s{cv.reg ? ` (R² = ${fmtNum(cv.reg.r2, 3)}, ${cv.reg.n} points)` : ''}</div>
+          <div>k moyen depuis T₀ = {fmtNum(cv.T0, 2)} {unitsOf(e).tu} : <KVal v={cv.kMoyT0} /> m/s{cv.h0 !== null ? ` (h₀ = ${fmtNum(cv.h0, 3)} m)` : ''}</div>
           {e.type === 'matsuo' && cv.hmax !== null && <div>Charge au démarrage Δ(t₀) = {fmtNum(cv.hmax, 3)} m{e.g.P != null ? ` · niveau d’eau maximum ${fmtNum(e.g.P - cv.hmax, 2)} m / TA` : ''}</div>}
           <div className="sm:col-span-2 xl:col-span-3 text-muted-foreground">k = C / Δt · ln[(h₁ + C) / (h₂ + C)] (fiches MOD_CTS_TEC_079 / 080, mode d’emploi INS_CTS_TEC_148)</div>
         </>}
