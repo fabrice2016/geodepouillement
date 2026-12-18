@@ -37,34 +37,36 @@ function segDansBoite(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: numb
   return true
 }
 /**
- * Place les étiquettes autour de leur point (droite, gauche, dessus, dessous…) en évitant
- * les autres étiquettes, les courbes et les symboles. Une étiquette sans place libre est omise
- * (strict) ou mise à la position la moins gênante.
+ * Place les étiquettes autour de leur point en évitant les autres étiquettes (jamais de recouvrement entre elles).
+ * 1er passage : places totalement libres (ni courbe ni symbole) ; 2e : on tolère de croiser une courbe
+ * (le liseré blanc garde la valeur lisible) mais pas un symbole ; 3e (non strict) : la place la moins gênante.
  */
 function placer<T extends { px: number; py: number; t: string }>(items: T[], courbes: Pt[][], cadre: [number, number, number, number], fs = 10.5, strict = true): (T & { x: number; y: number })[] {
   const pris: [number, number, number, number][] = []
   const segs: [Pt, Pt][] = courbes.flatMap((c) => c.slice(1).map((q, k) => [c[k], q] as [Pt, Pt]))
   const pts = courbes.flat()
-  const out: (T & { x: number; y: number })[] = []
-  items.forEach((it) => {
-    const w = it.t.length * fs * 0.58 + 3, h = fs + 1, { px, py } = it
-    const cand: Pt[] = [[px + 6, py - h - 2], [px + 6, py + 2], [px - 6 - w, py - h - 2], [px - 6 - w, py + 2], [px + 7, py - h / 2], [px - 7 - w, py - h / 2], [px - w / 2, py - h - 6], [px - w / 2, py + 6], [px + 14, py - h - 6], [px - 14 - w, py - h - 6], [px + 14, py + 6], [px - 14 - w, py + 6]]
+  const res = new Map<number, T & { x: number; y: number }>()
+  const essai = (it: T, seuil: number) => {
+    const w = it.t.length * fs * 0.58 + 3, h = fs + 2.5, { px, py } = it
+    const cand: Pt[] = [[px + 6, py - h - 2], [px + 6, py + 2], [px - 6 - w, py - h - 2], [px - 6 - w, py + 2], [px + 7, py - h / 2], [px - 7 - w, py - h / 2], [px - w / 2, py - h - 6], [px - w / 2, py + 6],
+      [px + 14, py - h - 6], [px - 14 - w, py - h - 6], [px + 14, py + 6], [px - 14 - w, py + 6], [px + 20, py - h / 2], [px - 20 - w, py - h / 2], [px - w / 2, py - 2 * h - 6], [px - w / 2, py + h + 6]]
     let best: { x: number; y: number; sc: number } | null = null
     cand.forEach(([x0, y0], k) => {
       const x1 = x0 + w, y1 = y0 + h
       if (x0 < cadre[0] || x1 > cadre[2] || y0 < cadre[1] || y1 > cadre[3]) return
       if (pris.some(([a, b, c, d]) => x0 < c && x1 > a && y0 < d && y1 > b)) return
       let sc = k * 0.01
-      segs.forEach(([a, b]) => { if (segDansBoite(a, b, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5)) sc += 3 })
-      pts.forEach(([qx, qy]) => { if (qx > x0 - 4 && qx < x1 + 4 && qy > y0 - 4 && qy < y1 + 4) sc += 5 })
+      segs.forEach(([a, b]) => { if (segDansBoite(a, b, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5)) sc += 1 })
+      pts.forEach(([qx, qy]) => { if (qx > x0 - 3 && qx < x1 + 3 && qy > y0 - 3 && qy < y1 + 3) sc += 50 })
       if (!best || sc < best.sc) best = { x: x0, y: y0, sc }
     })
     const b = best as { x: number; y: number; sc: number } | null
-    if (!b || (strict && b.sc >= 1)) return
+    if (!b || b.sc >= seuil) return null
     pris.push([b.x, b.y, b.x + w, b.y + h])
-    out.push({ ...it, x: b.x + 1.5, y: b.y + fs * 0.82 + 0.5 })
-  })
-  return out
+    return { ...it, x: b.x + 1.5, y: b.y + fs * 0.85 + 1 }
+  }
+  for (const seuil of strict ? [1, 50] : [1, 50, Infinity]) items.forEach((it, n) => { if (!res.has(n)) { const r = essai(it, seuil); if (r) res.set(n, r) } })
+  return [...res.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
 }
 
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
