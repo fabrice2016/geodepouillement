@@ -23,6 +23,7 @@ import { useUI } from '@/store/ui'
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
+import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { ProfilInset } from '@/features/coupe/ProfilInset'
 
 /** Découpe un libellé en lignes d'au plus n caractères (coupure aux espaces) */
@@ -30,8 +31,11 @@ const wrapTxt = (t: string, n: number) => t.split(/\s+/).reduce<string[]>((a, w)
 const AXW = 56, LW = 96, NW = 124, GAP = 10, SNAP = 0.05
 
 export function CoupePage() {
-  const { project, list, active } = useVisible()
+  const { project, list: visibles, active } = useVisible()
   const ui = useUI()
+  // coupe multi-sondages : filtre par type de sondage (préfixe du nom), puis ordre du profil tracé sur le plan
+  const { filtree } = useFiltreType(visibles, ui.coupeTyp)
+  const list = ui.coupeMode === 'multi' ? filtree : visibles
   const wrapRef = React.useRef<HTMLDivElement>(null)
   const [wrapW, setWrapW] = React.useState<number | undefined>(undefined)
   const [wrapH, setWrapH] = React.useState<number | undefined>(undefined)
@@ -93,6 +97,17 @@ export function CoupePage() {
 }
 
 /* ---------------------------------------------------------------- barre d'outils */
+/** Filtres de la coupe multi-sondages : ouvrage (filtre commun de l'appli) et type de sondage */
+function ToolbarFiltres() {
+  const { project, list } = useVisible()
+  const coupeTyp = useUI((s) => s.coupeTyp)
+  const { types, typ } = useFiltreType(list, coupeTyp)
+  return <>
+    <OuvrageSelect project={project} />
+    <TypeSelect types={types} total={list.length} typ={typ} onChange={(t) => useUI.getState().set({ coupeTyp: t })} />
+  </>
+}
+
 function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () => void; active: Sondage }) {
   const ui = useUI()
   const { project } = useVisible()
@@ -148,6 +163,7 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
           </SelectContent>
         </Select>
       )}
+      {multi && <ToolbarFiltres />}
       {multi && (
         <Tip label={ui.coupeProfil?.on ? 'Désactiver le profil : retour à l’ordre initial des sondages' : 'Ranger les sondages le long d’un profil tracé sur le plan d’implantation'}>
           <Button variant={ui.coupeProfil?.on ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={!!ui.coupeProfil?.on}

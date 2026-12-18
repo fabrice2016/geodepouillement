@@ -20,7 +20,7 @@ import type { SceneApi } from '@/features/iso/Scene3D'
 import { Vol3DSvg, type Vol3DApi } from '@/features/iso/Vol3DSvg'
 import { useVisible } from '@/lib/useVisible'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
-import { prefixeLabel, prefixeNom } from '@/features/plan/sondIcon'
+import { TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { ChevronsDownUp, ChevronsUpDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
@@ -41,8 +41,6 @@ const Row = ({ label, children, val }: { label: string; children: React.ReactNod
 const Sw = ({ label, v, on }: { label: string; v: boolean; on: (b: boolean) => void }) => <label className="flex items-center justify-between gap-3 text-sm">{label}<Switch checked={v} onCheckedChange={on} /></label>
 const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [string, string][] }) => <Select value={v} onValueChange={on}><SelectTrigger className="h-8"><SelectValue /></SelectTrigger><SelectContent>{opts.map(([k, l]) => <SelectItem key={k || '_'} value={k || '__all'}>{l}</SelectItem>)}</SelectContent></Select>
 
-/** Type d'un sondage pour le filtre : préfixe du nom (« # » s'il n'en a pas) */
-const cleType = (name: string) => prefixeNom(name) || '#'
 /** Paramètre vide : coupe stratigraphique sans valeurs (aucune mesure n'est lue pour un essai inexistant) */
 const SANS_PARAM = { id: '', test: '__aucun', param: { id: '', l: 'aucun paramètre', u: '' } as unknown as ParamOpt['param'], label: 'la stratigraphie', unit: '', n: 0 } satisfies ParamOpt
 
@@ -52,13 +50,7 @@ export function IsoPage() {
   const cfg: IsoCfg = React.useMemo(() => ({ ...ISO_INIT, ...uiIso }), [uiIso]) // référence stable : les vues ne se redessinent que si un réglage change
   // ordre du profil tracé sur le plan (page Coupe) : la coupe iso de A à B et les rideaux 3D le suivent
   // filtre par type de sondage (préfixe du nom) : toutes les vues (coupe, plan, 3D, isopièzes)
-  const types = React.useMemo(() => {
-    const m = new Map<string, number>()
-    for (const s of tousVisibles) { const k = cleType(s.name); m.set(k, (m.get(k) ?? 0) + 1) }
-    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  }, [tousVisibles])
-  const typ = cfg.typ && types.some(([k]) => k === cfg.typ) ? cfg.typ : ''
-  const visibles = React.useMemo(() => (typ ? tousVisibles.filter((s) => cleType(s.name) === typ) : tousVisibles), [tousVisibles, typ])
+  const { types, typ, filtree: visibles } = useFiltreType(tousVisibles, cfg.typ)
   const { on: profilOn, ordered: all } = useOrdreProfil(project, visibles)
   const set = (p: Partial<IsoCfg>) => useUI.getState().set({ iso: { ...cfg, ...p } })
   setPalette(cfg.pal, cfg.palRev) // palette des iso-valeurs, lue par ramp() pendant le rendu des vues
@@ -107,8 +99,7 @@ export function IsoPage() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
         <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger><TabsTrigger value="piezo">Isopièzes</TabsTrigger></TabsList></Tabs>
-        {types.length > 1 && <div className="w-56" title="Ne garder que les sondages d’un même type (d’après le début de leur nom)"><Sel v={typ || '__all'} on={(v) => set({ typ: v === '__all' ? '' : v, pa: '', pb: '' })}
-          opts={[['', `Tous les sondages · ${tousVisibles.length}`], ...types.map(([k, n]) => [k, `${k === '#' ? 'Sans préfixe' : k}${prefixeLabel(k) ? ` · ${prefixeLabel(k)}` : ''} · ${n}`] as [string, string])]} /></div>}
+        <TypeSelect types={types} total={tousVisibles.length} typ={typ} onChange={(t) => set({ typ: t, pa: '', pb: '' })} />
         <div className="w-72"><Sel v={opt?.id ?? '__all'} on={(v) => v !== '__all' && set({ param: v })} opts={opts.length ? opts.map((o) => [o.id, `${o.label}${o.unit ? ` (${o.unit})` : ''} · ${o.n}`]) : [['', 'Aucun paramètre (≥ 3 valeurs)']]} /></div>
         {view === '3d' && <div className="flex gap-1">{(['iso', 'front', 'side', 'top'] as const).map((k) => <Button key={k} size="xs" variant="outline" onClick={() => (vol2d ? vol3.current : scene.current)?.view(k)}>{{ iso: 'Iso', front: 'Face', side: 'Côté', top: 'Dessus' }[k]}</Button>)}</div>}
         <div className="ml-auto flex gap-1.5">

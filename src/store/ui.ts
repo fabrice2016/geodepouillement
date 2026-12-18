@@ -46,6 +46,8 @@ interface Prefs {
   coupeScale: number // px par mètre
   coupeValues: boolean
   /** Coupe multi-sondages ordonnée le long d'un profil tracé sur le plan : az = direction du profil (°, 0 = nord, 90 = est), null = axe principal des sondages */
+  /** coupe multi-sondages : ne garder qu'un type de sondage (préfixe du nom) ; '' = tous */
+  coupeTyp?: string
   coupeProfil: { on: boolean; az: number | null; /** encart du plan affiché (le fermer garde l'ordre du profil) */ encart?: boolean }
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean
