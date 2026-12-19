@@ -23,6 +23,11 @@ import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { TerrassCoupe } from './TerrassCoupe'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { construireModele } from '@/features/terrass/modele'
+import { TerrassPlan } from '@/features/terrass/TerrassPlan'
+import { PhaseBar } from '@/features/terrass/phasage'
+const TerrassScene3D = React.lazy(() => import('@/features/terrass/TerrassScene3D'))
 
 const f2 = (v: number | null | undefined, d = 2) => (ok(v) ? fmtNum(v as number, d) : '—')
 const SANS = '__sans'
@@ -93,6 +98,11 @@ export function TerrassPage() {
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const hMax = t.hMax ?? H_MAX
   const hSem = t.hSem ?? 1 // épaisseur maximale de semelle (m), au-delà : gros béton
+  // onglets Coupe / Vue de dessus / 3D (mémorisé) et modèle de terrain pour les deux derniers
+  const [onglet, setOnglet0] = React.useState(() => localStorage.getItem('gd.terrass.onglet') ?? 'coupe')
+  const setOnglet = (v: string) => { setOnglet0(v); try { localStorage.setItem('gd.terrass.onglet', v) } catch { /* stockage indisponible */ } }
+  const modele = React.useMemo(() => (onglet === 'coupe' ? null : construireModele(project, lignes, (sd) => posOf(project, sd))), [onglet, project, lignes])
+  const sansXY = list.some((sd) => posOf(project, sd).auto)
 
   const ajouter = (grp = groupes[0] ?? '') => editT((x) => { x.plats.push({ id: uid('pf'), nom: x.plats.some((q) => q.grp === grp) ? 'Sous-sol' : 'RDC', grp, zFini: null, ep: 0.5 }) })
   const parOuvrage = () => {
@@ -348,8 +358,36 @@ export function TerrassPage() {
           </div>
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">Épaisseurs moyennes aux sondages de chaque plateforme × surface saisie : ordre de grandeur, à affiner avec un modèle de terrain. Les couches à purger sont évacuées ; transport = (à évacuer + excédent réutilisable) × foisonnement. Classe GTR : la plus fréquente sur les PV de granulométrie de la couche.</p>
         </Card>
-        <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+<Tabs value={onglet} onValueChange={setOnglet}>
+          <TabsList data-tonglets>
+            <TabsTrigger value="coupe">Coupe</TabsTrigger>
+            <TabsTrigger value="dessus">Vue de dessus</TabsTrigger>
+            <TabsTrigger value="3d">3D</TabsTrigger>
+          </TabsList>
+          <TabsContent value="coupe">
+            <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+          </TabsContent>
+          <TabsContent value="dessus">
+            {modele ? <>{sansXY && <Avert />}<TerrassPlan project={project} m={modele} hSem={hSem} /></> : <SansModele />}
+          </TabsContent>
+          <TabsContent value="3d">
+            {modele ? <>{sansXY && <Avert />}<Card className="overflow-hidden">
+              <div className="border-b px-4 py-3"><h2 className="text-sm font-semibold">Bloc 3D des terrassements</h2></div>
+              <PhaseBar />
+              <React.Suspense fallback={<div className="grid h-[560px] place-items-center text-sm text-muted-foreground">Chargement de la 3D…</div>}>
+                <TerrassScene3D project={project} m={modele} hSem={hSem} />
+              </React.Suspense>
+            </Card></> : <SansModele />}
+          </TabsContent>
+        </Tabs>
       </>}
     </div>
   )
+}
+
+function Avert() {
+  return <p className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">Certains sondages n’ont pas de coordonnées : ils sont placés automatiquement, la vue est indicative. Renseignez leurs X / Y ou placez-les sur le plan d’implantation.</p>
+}
+function SansModele() {
+  return <Card className="px-4 py-10 text-center text-sm text-muted-foreground">Il faut au moins un sondage avec une cote de terrain naturel et une plateforme projetée (niveau fini) pour construire la vue.</Card>
 }

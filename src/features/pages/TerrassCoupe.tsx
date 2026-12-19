@@ -1,15 +1,15 @@
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Card } from '@/components/ui/card'
-import { Slider } from '@/components/ui/slider'
 import { depthMax } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
 import { TALUS, type LigneTerrass } from '@/core/terrass'
 import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
+import { PhaseBar, usePhase, usePhasage } from '@/features/terrass/phasage'
 import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -18,15 +18,6 @@ const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE 
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
 const ASS = '#7c3aed'
 const f2 = (v: number) => fmtNum(v, 2)
-/** phasage des travaux : chaque élément de la coupe apparaît à partir de sa phase (affichage cumulatif) */
-const PHASES = [
-  { n: 'Terrain naturel', d: 'État initial : terrain naturel, sondages et nappe. Le niveau fini projeté est rappelé en grisé.' },
-  { n: 'Déblais', d: 'Terrassement en déblai jusqu’au fond de forme, talus de déblai ; rabattement de nappe si les travaux passent dessous.' },
-  { n: 'Purges et substitution', d: 'Purge des sols médiocres sous le fond de forme, remplacés par un matériau de substitution.' },
-  { n: 'Remblais', d: 'Remblais compactés jusqu’au fond de forme, talus de remblai.' },
-  { n: 'Fouilles des fondations', d: 'Ouverture des fouilles jusqu’à la cote d’assise (blindage là où il est signalé).' },
-  { n: 'Fondations et dallage', d: 'Fondations coulées, dallage au niveau fini.' },
-]
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
 export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; hSem?: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
@@ -34,17 +25,9 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const [entier, setEntier] = React.useState(false)
   const [reel, setReel] = React.useState(true) // distances réelles entre sondages (si coordonnées connues)
   const [correl, setCorrel] = React.useState(true) // couches reliées d'un sondage à l'autre
-  // phasage des travaux : affiché ou non, et phase (1 à 6), mémorisés entre deux visites
-  const [phOn, setPhOn0] = React.useState(() => localStorage.getItem('gd.terrass.phasage') === '1')
-  const [ph, setPh0] = React.useState(() => Math.min(6, Math.max(1, Number(localStorage.getItem('gd.terrass.phase')) || 1)))
-  const garde = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } }
-  const setPhOn = (v: boolean) => { setPhOn0(v); garde('gd.terrass.phasage', v ? '1' : '0') }
-  const setPh = (v: number) => { setPh0(v); garde('gd.terrass.phase', String(v)) }
-  const [vides, setVides0] = React.useState(() => localStorage.getItem('gd.terrass.vides') !== '0') // volumes retirés (hachures de déblai) montrés pendant le phasage
-  const [vs, setVs0] = React.useState(() => localStorage.getItem('gd.terrass.vs') === '1') // plancher porté sur vide sanitaire (au lieu d'un dallage sur couche de forme)
-  const setVs = (v: boolean) => { setVs0(v); garde('gd.terrass.vs', v ? '1' : '0') }
-  const setVides = (v: boolean) => { setVides0(v); garde('gd.terrass.vides', v ? '1' : '0') }
-  const phase = phOn ? ph : 0
+  // phasage des travaux : partagé avec la vue de dessus et la 3D
+  const { vides, vs, setVs } = usePhasage()
+  const phase = usePhase()
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
   const vis = (p: number) => phase === 0 || phase >= p
   /** volumes retirés masqués : en phasage, on ne garde que le vide (sans hachure de déblai) */
@@ -315,20 +298,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-xs">
-        <label className="flex cursor-pointer items-center gap-1.5 font-medium" title="Afficher la coupe phase par phase : chaque étape ajoute ce qui est réalisé"><Switch checked={phOn} onCheckedChange={setPhOn} />Phasage des travaux</label>
-        {phOn ? <>
-          <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
-          <div className="w-48">
-            <Slider min={1} max={PHASES.length} step={1} value={[ph]} onValueChange={([v]) => setPh(v)} aria-label="Phase des travaux" />
-            <div className="mt-1 flex justify-between px-0.5 text-[10px] text-muted-foreground">{PHASES.map((_, i) => <button key={i} type="button" className={cn('w-3 text-center', i + 1 === ph && 'font-bold text-foreground')} onClick={() => setPh(i + 1)}>{i + 1}</button>)}</div>
-          </div>
-          <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph >= PHASES.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
-          <span className="font-semibold">{`Phase ${ph}/${PHASES.length} · ${PHASES[ph - 1].n}`}</span>
-          <span className="text-muted-foreground">{PHASES[ph - 1].d}</span>
-          {ph >= 2 && <label className="ml-auto flex cursor-pointer items-center gap-1.5" title="Hachure orange des terres déblayées (et des fouilles ouvertes) : décochée, il ne reste que le vide, le fond de forme et le terrain naturel initial en tireté"><Switch checked={vides} onCheckedChange={setVides} />Volumes déblayés</label>}
-        </> : <span className="text-muted-foreground">vue complète (toutes les phases)</span>}
-      </div>
+      <PhaseBar />
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Coupe des terrassements" className="max-w-none">
           <defs>
