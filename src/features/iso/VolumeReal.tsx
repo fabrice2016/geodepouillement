@@ -77,8 +77,12 @@ type Tex = { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }
 interface Job { mesh: THREE.Mesh; key: string; make: (stale: () => boolean) => Promise<Tex> }
 interface Built { jobs: Job[]; group: THREE.Group; size: number; height: number; yFloor: number; yTop: number; labels: { name: string; v: THREE.Vector3 }[]; dispose: () => void }
 
-function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; y: number }[], o: { ve: number; grass: boolean; water: boolean; ngf: boolean; hidden: Set<string>; field: FieldFn | null; figs: Record<string, FigMask | null> }): Built {
+function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; y: number }[], o: { ve: number; grass: boolean; water: boolean; ngf: boolean; hidden: Set<string>; field: FieldFn | null; figs: Record<string, FigMask | null>; cut?: number }): Built {
   const K = g.order.length, W_ = g.nx * g.step, D_ = g.ny * g.step, size = Math.max(W_, D_), x0 = g.x0, y0 = g.y0, cx = x0 + W_ / 2, cy = y0 + D_ / 2
+  // découpe : le bloc est construit jusqu'à xc (et non masqué par un plan) : la face coupée est une vraie paroi, couches et champ compris
+  const cut = Math.max(0.05, Math.min(1, o.cut ?? 1)), coupe = cut < 0.999, xc = x0 + W_ * cut, Wc = xc - x0
+  /** altitude de l'interface k au point (X, Y), interpolée dans la maille */
+  const sAt = (k: number, X: number, Y: number) => topElev(g, g.S[k], X, Y)
   // altitudes de référence
   let eMax = -1e9, eMin = 1e9; for (let n = 0; n < g.S[0].length; n++) { eMax = Math.max(eMax, g.S[0][n]); eMin = Math.min(eMin, g.S[K][n]) }
   const span = Math.max(1, eMax - eMin), zbase = eMin - 0.05 * span, jag = (X: number, Y: number) => zbase - span * (0.05 * fbm(X * 7 / size, Y * 7 / size, 3) + 0.015 * fbm(X * 25 / size, Y * 25 / size, 2))
@@ -94,21 +98,22 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
   const track = <T extends { dispose: () => void }>(x: T) => { disposables.push(x); return x }
 
   // quatre parois : noeuds de la grille le long de l'arête, direction vers l'extérieur
-  const edges: { n: [number, number][]; out: [number, number] }[] = [
-    { n: Array.from({ length: g.nx + 1 }, (_, i) => [i, 0] as [number, number]), out: [0, -1] },
-    { n: Array.from({ length: g.ny + 1 }, (_, j) => [g.nx, j] as [number, number]), out: [1, 0] },
-    { n: Array.from({ length: g.nx + 1 }, (_, i) => [g.nx - i, g.ny] as [number, number]), out: [0, 1] },
-    { n: Array.from({ length: g.ny + 1 }, (_, j) => [0, g.ny - j] as [number, number]), out: [-1, 0] },
+  const y1 = y0 + D_
+  const edges: { a: [number, number]; b: [number, number]; out: [number, number]; nette?: boolean }[] = [
+    { a: [x0, y0], b: [xc, y0], out: [0, -1] },
+    { a: [xc, y0], b: [xc, y1], out: [1, 0], nette: coupe }, // face coupée : plane (pas de bord irrégulier)
+    { a: [xc, y1], b: [x0, y1], out: [0, 1] },
+    { a: [x0, y1], b: [x0, y0], out: [-1, 0] },
   ]
   const wallFns = (e: typeof edges[number]) => {
-    const m = e.n.length - 1, len = m * g.step
-    const at = (t: number) => { const f = Math.max(0, Math.min(m - 1e-9, t * m)), a = Math.floor(f), u = f - a, [i0, j0] = e.n[a], [i1, j1] = e.n[a + 1]; return { a: idxAt(g, i0, j0), b: idxAt(g, i1, j1), u, X: x0 + (i0 + (i1 - i0) * u) * g.step, Y: y0 + (j0 + (j1 - j0) * u) * g.step } }
-    const elev = (t: number) => { const p = at(t), E = new Float32Array(K + 1); for (let k = 0; k < K; k++) E[k] = g.S[k][p.a] * (1 - p.u) + g.S[k][p.b] * p.u; E[K] = jag(p.X, p.Y); for (let k = K - 1; k >= 1; k--) E[k] = Math.max(E[k], E[K] + (K - k) * 1e-4 * span); for (let k = 1; k < K; k++) E[k] = Math.min(E[k], E[k - 1]); return E }
+    const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])
+    const at = (t: number) => ({ X: e.a[0] + (e.b[0] - e.a[0]) * t, Y: e.a[1] + (e.b[1] - e.a[1]) * t })
+    const elev = (t: number) => { const p = at(t), E = new Float32Array(K + 1); for (let k = 0; k < K; k++) E[k] = sAt(k, p.X, p.Y); E[K] = jag(p.X, p.Y); for (let k = K - 1; k >= 1; k--) E[k] = Math.max(E[k], E[K] + (K - k) * 1e-4 * span); for (let k = 1; k < K; k++) E[k] = Math.min(E[k], E[k - 1]); return E }
     return { at, elev, len }
   }
   const RR = 110
   edges.forEach((e, wi) => {
-    const { at, elev, len } = wallFns(e), Mc = Math.min(420, (e.n.length - 1) * 5)
+    const { at, elev, len } = wallFns(e), Mc = Math.min(420, Math.max(8, Math.round(len / g.step) * 5))
     const make = async (stale: () => boolean) => {
       await tick(); if (stale()) throw STALE
       const K1 = K + 1, cols = new Float32Array(TEXW * K1), xy: [number, number][] = []
@@ -123,7 +128,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
       for (let r = 0; r <= RR; r++) {
         const v = r / RR, ev = E[0] - v * sp
         const deep = ev < E[K - 1] ? 1 + (kLast === 'roche' ? 6 : 2.2) * Math.min(1, (E[K - 1] - ev) / (0.25 * span)) : 1
-        const d = (fbm(t * len * 14 / size + wi * 9, (ev - eMax) * 8 / span, 3) - 0.5) * 2 * 0.004 * size * deep * wnd
+        const d = e.nette ? 0 : (fbm(t * len * 14 / size + wi * 9, (ev - eMax) * 8 / span, 3) - 0.5) * 2 * 0.004 * size * deep * wnd
         const q = V(p.X + e.out[0] * d, p.Y + e.out[1] * d, ev), n = (r * (Mc + 1) + c) * 3
         pos3[n] = q.x; pos3[n + 1] = q.y; pos3[n + 2] = q.z
         uv[(r * (Mc + 1) + c) * 2] = t; uv[(r * (Mc + 1) + c) * 2 + 1] = 1 - v
@@ -132,42 +137,43 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
     }
     const geo = track(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.BufferAttribute(pos3, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals()
     const mat = track(new THREE.MeshStandardMaterial({ color: 0xd9d2c3, bumpScale: 2.2, roughness: 0.96, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 }))
-    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); jobs.push({ mesh, key: 'w' + wi, make })
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = e.nette ? 'Face coupée' : ['Paroi sud', 'Paroi est', 'Paroi nord', 'Paroi ouest'][wi]; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); jobs.push({ mesh, key: 'w' + wi, make })
   })
 
   // dessus : relief doux, estompé près des bords pour rester collé aux parois
-  const RT = Math.min(220, Math.max(g.nx, g.ny) * 3), nxT = Math.round(RT * W_ / size), nyT = Math.round(RT * D_ / size)
+  const RT = Math.min(220, Math.max(g.nx, g.ny) * 3), nxT = Math.max(2, Math.round(RT * Wc / size)), nyT = Math.round(RT * D_ / size)
   const tp = new Float32Array((nxT + 1) * (nyT + 1) * 3), tu = new Float32Array((nxT + 1) * (nyT + 1) * 2), ti: number[] = []
   for (let j = 0; j <= nyT; j++) for (let i = 0; i <= nxT; i++) {
-    const X = x0 + (i / nxT) * W_, Y = y0 + (j / nyT) * D_, bx = Math.min(i, nxT - i) / nxT, by = Math.min(j, nyT - j) / nyT, wnd = sm(Math.min(1, Math.min(bx, by) / 0.03))
+    const X = x0 + (i / nxT) * Wc, Y = y0 + (j / nyT) * D_, bx = Math.min(X - x0, xc - X) / W_, by = Math.min(j, nyT - j) / nyT, wnd = sm(Math.min(1, Math.min(bx, by) / 0.03))
     const relief = ((fbm(X * 9 / size, Y * 9 / size, 4) - 0.5) * 0.9 + (vn(X * 60 / size, Y * 60 / size) - 0.5) * 0.12) * span * 0.035 * wnd
     const q = V(X, Y, topElev(g, topN, X, Y) + relief), n = (j * (nxT + 1) + i) * 3
-    tp[n] = q.x; tp[n + 1] = q.y; tp[n + 2] = q.z; tu[(j * (nxT + 1) + i) * 2] = i / nxT; tu[(j * (nxT + 1) + i) * 2 + 1] = j / nyT
+    tp[n] = q.x; tp[n + 1] = q.y; tp[n + 2] = q.z; tu[(j * (nxT + 1) + i) * 2] = (X - x0) / W_; tu[(j * (nxT + 1) + i) * 2 + 1] = j / nyT
     if (i < nxT && j < nyT) { const a = j * (nxT + 1) + i, b = a + 1, c = a + nxT + 1, d = c + 1; ti.push(a, c, b, b, c, d) }
   }
   const tg = track(new THREE.BufferGeometry()); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(tu, 2)); tg.setIndex(ti); tg.computeVertexNormals()
   const tm = track(new THREE.MeshStandardMaterial({ color: 0xcfd6c0, bumpScale: 3, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 }))
-  const top = new THREE.Mesh(tg, tm); top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintAsync({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), grass: o.grass, field, mm: { du: W_ / (S - 1) / wpm, dv: D_ / (S - 1) / wpm } } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
+  const top = new THREE.Mesh(tg, tm); top.name = 'Dessus'; top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintAsync({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), grass: o.grass, field, mm: { du: W_ / (S - 1) / wpm, dv: D_ / (S - 1) / wpm } } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
 
   // fond du bloc (jamais vu d'en dessous, mais ferme le volume)
-  const bg = track(new THREE.PlaneGeometry(W_, D_)); bg.rotateX(Math.PI / 2)
-  const bot = new THREE.Mesh(bg, track(new THREE.MeshStandardMaterial({ color: 0x1a1d21, roughness: 1 }))); bot.position.set(0, (zbase - 0.03 * span - eMax) * o.ve, 0); group.add(bot)
+  const bg = track(new THREE.PlaneGeometry(Wc, D_)); bg.rotateX(Math.PI / 2)
+  const bot = new THREE.Mesh(bg, track(new THREE.MeshStandardMaterial({ color: 0x1a1d21, roughness: 1 }))); bot.position.set((x0 + xc) / 2 - cx, (zbase - 0.03 * span - eMax) * o.ve, 0); bot.name = 'Fond'; group.add(bot)
 
   // nappe : plan translucide à l'altitude moyenne
   if (o.water) {
     const hs = pos.filter((p) => ok(p.s.nappe)).map((p) => (o.ngf && ok(p.s.zt) ? (p.s.zt as number) : 0) - (p.s.nappe as number))
-    if (hs.length) { const h = hs.reduce((a, b) => a + b, 0) / hs.length, wg = track(new THREE.PlaneGeometry(W_ * 1.002, D_ * 1.002)); wg.rotateX(-Math.PI / 2); const wm = new THREE.Mesh(wg, track(new THREE.MeshStandardMaterial({ color: 0x3b82c4, transparent: true, opacity: 0.32, roughness: 0.15, metalness: 0.1, depthWrite: false }))); wm.position.set(0, (h - eMax) * o.ve, 0); group.add(wm) }
+    if (hs.length) { const h = hs.reduce((a, b) => a + b, 0) / hs.length, wg = track(new THREE.PlaneGeometry(Wc * 1.002, D_ * 1.002)); wg.rotateX(-Math.PI / 2); const wm = new THREE.Mesh(wg, track(new THREE.MeshStandardMaterial({ color: 0x3b82c4, transparent: true, opacity: 0.32, roughness: 0.15, metalness: 0.1, depthWrite: false }))); wm.position.set((x0 + xc) / 2 - cx, (h - eMax) * o.ve, 0); wm.name = 'Nappe'; group.add(wm) }
   }
 
   // sondages : tubes blancs dépassant du sol
   const labels: { name: string; v: THREE.Vector3 }[] = []
   const hp = size * 0.05
   pos.forEach((p) => {
+    if (p.x > xc + 1e-6) return // sondage dans la partie retirée par la découpe
     const e0 = topElev(g, topN, p.x, p.y), base = V(p.x, p.y, e0), pz = ok(p.s.nappe) && (p.s.equip?.tubes.length ?? 0) > 0
     const cg = track(new THREE.CylinderGeometry(size * 0.0045, size * 0.0045, hp, 14)), cm = track(new THREE.MeshStandardMaterial({ color: 0xf4f4f1, roughness: 0.5 }))
-    const m = new THREE.Mesh(cg, cm); m.position.set(base.x, base.y + hp / 2 - size * 0.003, base.z); m.castShadow = true; group.add(m)
+    const m = new THREE.Mesh(cg, cm); m.position.set(base.x, base.y + hp / 2 - size * 0.003, base.z); m.castShadow = true; m.name = 'Sondage ' + p.s.name; group.add(m)
     const kg = track(new THREE.CylinderGeometry(size * 0.0055, size * 0.0055, size * 0.007, 14)), km = track(new THREE.MeshStandardMaterial({ color: pz ? 0x2563eb : 0x6b7280, roughness: 0.6 }))
-    const cap = new THREE.Mesh(kg, km); cap.position.set(base.x, base.y + hp - size * 0.001, base.z); cap.castShadow = true; group.add(cap)
+    const cap = new THREE.Mesh(kg, km); cap.position.set(base.x, base.y + hp - size * 0.001, base.z); cap.castShadow = true; cap.name = 'Tête ' + p.s.name; group.add(cap)
     labels.push({ name: p.s.name, v: new THREE.Vector3(base.x, base.y + hp + size * 0.012, base.z) })
   })
   const yFloor = (zbase - 0.03 * span - eMax) * o.ve - size * 0.002
@@ -180,6 +186,7 @@ const idOf = (o: object | null) => (o ? ids.get(o) ?? (ids.set(o, ++idn), idn) :
 
 export default function VolumeReal({ project, list, opt, cfg, api }: { project: Project; list: Sondage[]; opt?: ParamOpt; cfg: IsoCfg; api: React.MutableRefObject<SceneApi | null> }) {
   const mount = React.useRef<HTMLDivElement>(null), labelBox = React.useRef<HTMLDivElement>(null)
+  const cfg_ = React.useRef(cfg); cfg_.current = cfg
   const st = React.useRef<{ renderer?: THREE.WebGLRenderer; scene?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; sun?: THREE.DirectionalLight; floor?: THREE.Mesh; built?: Built; render?: () => void; placed?: boolean; els?: HTMLElement[]; lastView?: 'iso' | 'front' | 'side' | 'top'; touched?: boolean }>({})
   const pos = React.useMemo(() => list.map((s) => ({ s, ...posOf(project, s) })), [project, list])
   const vol = React.useMemo(() => buildVolumes({ project, list, xy: pos, ngf: cfg.ngf, res: 64 }), [project.sondages, project.layers, list, pos, cfg.ngf]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -253,6 +260,15 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
         S.ctl.target.copy(tgt); S.ctl.update(); S.render?.()
       },
       png: () => { st.current.render?.(); return st.current.renderer?.domElement.toDataURL('image/png') ?? null },
+      glb: async () => {
+        const b = st.current.built; if (!b) return null
+        const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
+        // échelle réelle (l'exagération verticale est retirée) ; textures des parois et du dessus comprises
+        const g = b.group.clone(); g.scale.set(1, 1 / cfg_.current.ve, 1); g.name = 'Bloc géologique'
+        g.userData = { exageration_retiree: cfg_.current.ve, decoupe_pct: cfg_.current.vcut ?? 100, unite: 'm' }
+        const out = await new GLTFExporter().parseAsync(g, { binary: true })
+        return new Blob([out as ArrayBuffer], { type: 'model/gltf-binary' })
+      },
     }
     return () => { shutdownPool(); texCache.current.m.forEach((t) => { t.map.dispose(); t.bump.dispose() }); texCache.current.m = new Map(); ro.disconnect(); ctl.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); st.current = {}; api.current = null }
   }, [])
@@ -264,7 +280,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
     setBusy(true); let dead = false
     const id = window.setTimeout(() => { // laisse l'écran se peindre avant le calcul des textures
       S.built?.dispose(); if (S.built) S.scene!.remove(S.built.group)
-      const b = buildBlock(vol.grid, project, pos, { ve: cfg.ve, grass: cfg.vgrass, water: cfg.wSurf, ngf: cfg.ngf, hidden: new Set(cfg.volHide), field, figs })
+      const b = buildBlock(vol.grid, project, pos, { ve: cfg.ve, grass: cfg.vgrass, water: cfg.wSurf, ngf: cfg.ngf, hidden: new Set(cfg.volHide), field, figs, cut: (cfg.vcut ?? 100) / 100 })
       S.scene!.add(b.group); S.built = b
       // sol et lumière à la taille du bloc
       S.floor!.scale.setScalar(b.size * 7); S.floor!.position.y = b.yFloor
@@ -275,7 +291,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
       const box = labelBox.current; if (box) { box.innerHTML = ''; S.els = []; if (cfg.names) b.labels.forEach((l) => { const d = document.createElement('div'); d.textContent = l.name; d.style.cssText = 'position:absolute;left:0;top:0;font:600 11px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap'; box.appendChild(d); S.els!.push(d) }) }
       if (!S.placed) { S.placed = true; api.current?.view('iso') } else S.render?.()
       // textures : réutilisées tant que les données, les couches visibles, le champ et le terrain ne changent pas ; sinon dessinées pièce par pièce
-      const key = `${idOf(vol)}|${idOf(field)}|${idOf(figs)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}|${cfg.ve}`, C = texCache.current
+      const key = `${idOf(vol)}|${idOf(field)}|${idOf(figs)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}|${cfg.ve}|${cfg.vcut ?? 100}`, C = texCache.current
       C.key = key
       const stale = () => dead
       const pend = b.jobs.map((j) => { // tout est lancé d'un coup : les Workers dessinent en parallèle, le dessus passe en premier
@@ -297,7 +313,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
       })()
     }, 30)
     return () => { dead = true; window.clearTimeout(id) }
-  }, [vol, project.layers, cfg.ve, cfg.vgrass, cfg.wSurf, cfg.names, cfg.ngf, pos, field, hiddenKey, figs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vol, project.layers, cfg.ve, cfg.vgrass, cfg.wSurf, cfg.names, cfg.ngf, pos, field, hiddenKey, figs, cfg.vcut]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="relative h-[calc(100%-1.75rem)] min-h-[460px] w-full overflow-hidden rounded-xl border bg-[#e9edf2]">

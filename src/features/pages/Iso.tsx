@@ -109,6 +109,7 @@ export function IsoPage() {
           {view !== '3d' && <Button size="sm" variant="ghost" aria-pressed={fit} onClick={() => setFit((v) => !v)} title={fit ? 'Afficher à la taille réelle (défilement)' : 'Ajuster à la fenêtre'}>{fit ? <Minimize2 /> : <Maximize2 />}{fit ? 'Taille réelle' : 'Ajuster à la fenêtre'}</Button>}
           {(view !== '3d' || vol2d) && <Button size="sm" variant="outline" onClick={() => exp('svg')}><Download /> SVG</Button>}
           <Button size="sm" variant="outline" onClick={() => exp('png')}><Download /> PNG</Button>
+          {real && <Button size="sm" variant="outline" title="Modèle 3D à l'échelle réelle, à ouvrir dans Blender" onClick={() => { void scene.current?.glb?.().then((b) => { if (b) download(b, `${slug(project.name)}_3d_${stamp()}.glb`, 'model/gltf-binary') }) }}><Box /> glTF</Button>}
           <Button size="sm" variant="ghost" onClick={() => setHide((h) => !h)}>{hide ? <PanelRightOpen /> : <PanelRightClose />}{hide ? 'Afficher' : 'Masquer'} le panneau</Button>
         </div>
       </div>
@@ -206,8 +207,9 @@ export function IsoPage() {
               {cfg.v3 === 'vol' && <>
                 <Row label="Style du rendu"><Sel v={cfg.vreal ? 'real' : 'tech'} on={(v) => set({ vreal: v === 'real' })} opts={[['tech', 'Technique (SVG, exportable)'], ['real', 'Réaliste (WebGL : matières, ombres)']]} /></Row>
                 {cfg.vreal && <>
+                  <Row label="Découpe du bloc" val={(cfg.vcut ?? 100) >= 100 ? 'aucune' : `${cfg.vcut} %`}><Slider min={10} max={100} step={1} value={[cfg.vcut ?? 100]} onValueChange={(v) => set({ vcut: v[0] })} /></Row>
                   {cfg.vcol === 'layer' && <Sw label="Terrain en herbe (sinon sol de la 1re couche)" v={cfg.vgrass} on={(b) => set({ vgrass: b })} />}
-                  <p className="text-[11px] text-muted-foreground">Parois habillées du figuré géologique de chaque couche (celui des coupes, sinon déduit de son nom) ; matière générique pour une couche sans figuré. Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. Export PNG uniquement.</p>
+                  <p className="text-[11px] text-muted-foreground">Parois habillées du figuré géologique de chaque couche (celui des coupes, sinon déduit de son nom) ; matière générique pour une couche sans figuré. Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. La découpe garde la partie ouest du bloc : la face coupée montre les couches et le champ. Export PNG, ou glTF pour Blender.</p>
                 </>}
                 {!cfg.vreal && <Sw label="Afficher les tubes des sondages" v={cfg.tubes} on={(b) => set({ tubes: b })} />}
                 <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>

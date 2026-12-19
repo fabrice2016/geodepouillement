@@ -11,7 +11,7 @@ import { buildVolumes, buildWater, fieldSampler } from './volume'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
 
-export interface SceneApi { view: (k: 'iso' | 'front' | 'side' | 'top') => void; png: () => string | null }
+export interface SceneApi { view: (k: 'iso' | 'front' | 'side' | 'top') => void; png: () => string | null; /** modèle glTF binaire (.glb), pour Blender */ glb?: () => Promise<Blob | null> }
 
 export default function Scene3D({ project, list, opt, cfg, api }: { project: Project; list: Sondage[]; opt?: ParamOpt; cfg: IsoCfg; api: React.MutableRefObject<SceneApi | null> }) {
   const mount = React.useRef<HTMLDivElement>(null)

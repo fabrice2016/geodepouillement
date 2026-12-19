@@ -25,7 +25,7 @@ export interface IsoCfg {
   typ?: string
   cmode: 'bands' | 'smooth' | 'lines'; lab: 'none' | 'name' | 'value' | 'both'; hulls: boolean
   pz: 'iso' | 'arrows' | 'both'; pzfill: boolean
-  v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; vreal: boolean; vgrass: boolean; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
+  v3: 'vol' | 'tubes' | 'fence' | 'slab' | 'cont' | 'curves'; vreal: boolean; /** rendu réaliste : part du bloc gardée d'ouest en est (%), 100 = bloc entier */ vcut?: number; vgrass: boolean; ve: number; vop: number; xray: boolean; cw: number; ngf: boolean; names: boolean; volHide: string[]
   pal: string; palRev: boolean
   vcol: 'layer' | 'param'; tubes: boolean; vfield: 'cont' | 'layer'; wSurf: boolean; wVol: boolean; wFlow: boolean; wAnim: boolean; npor: number
   open: Record<string, boolean>
