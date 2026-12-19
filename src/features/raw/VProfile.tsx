@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useFigs } from '@/lib/figures'
 import { AlertTriangle, BookMarked, FileUp, SlidersHorizontal, MousePointerClick, Plus, RotateCcw, Scissors, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -120,6 +121,7 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
   const layers = project.layers
   const strata = sd ? [...sd.strata].sort((a, b) => a.top - b.top) : []
   const layerName = (z: number) => { const st = strata.find((q) => z >= q.top && z < q.base) ?? [...strata].reverse().find((q) => z >= q.top); return layers.find((l) => l.id === st?.layerId)?.name ?? '' }
+  const fg = useFigs(layers.map((l) => l.id), 2)
   if (rows.length < 2 || !T.length) return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Aucune mesure : saisissez ou importez des relevés.</p>
 
   const zmaxD = Math.max(...rows.map((r) => r.z as number))
@@ -193,10 +195,12 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
         </div>
         <div className="overflow-hidden rounded-xl border bg-card" style={{ cursor: pick ? 'crosshair' : undefined }}>
           <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label={`Profil vertical : ${T.map((t) => t.l).join(', ')} en fonction de la profondeur`} style={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} onClick={onClickChart}>
+            {fg.defs}
             <defs><clipPath id="vp-cl"><rect x={ml} y={mt} width={W - ml - mr} height={H - mt - mb} /></clipPath></defs>
             <text x={11} y={(mt + H - mb) / 2} textAnchor="middle" transform={`rotate(-90 11 ${(mt + H - mb) / 2})`}>z (m)</text>
             {zt.map((v) => <text key={v} x={ml - 24} y={Y(v) + 4} textAnchor="end">{String(v).replace('.', ',')}</text>)}
             {strata.map((q) => { if (q.base <= z0 || q.top >= z1) return null; const l = layers.find((x) => x.id === q.layerId); return <rect key={q.id} x={ml - 20} y={Y(Math.max(q.top, z0))} width={16} height={Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))} fill={l?.color ?? '#ddd'} opacity={0.75} stroke="#555" strokeWidth={0.6}><title>{`${l?.name} · ${fmtNum(q.top)} → ${fmtNum(q.base)} m`}</title></rect> })}
+            {strata.map((q) => { if (q.base <= z0 || q.top >= z1 || !fg.has(q.layerId)) return null; return <rect key={'f' + q.id} x={ml - 20} y={Y(Math.max(q.top, z0))} width={16} height={Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))} fill={fg.fill(q.layerId)} pointerEvents="none" /> })}
             {T.map((t, i) => {
               const a = ml + i * (tw + gap)
               const pp = rows.filter((r, j) => ok(t.f(r)) && (r.z as number) >= z0 && (r.z as number) <= z1 && j % step === 0)

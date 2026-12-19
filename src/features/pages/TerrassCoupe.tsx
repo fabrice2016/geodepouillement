@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useFigs } from '@/lib/figures'
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -44,6 +45,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const [dragF, setDragF] = React.useState<{ id: string; z: number; y0: number; bouge: boolean } | null>(null) // niveau fini d'une plateforme
   const ouvrir = (id: string) => { useProject.getState().setActive(id); useUI.getState().setPage('sondages') }
   const L = lignes.filter((l) => l.tn !== null)
+  const fg = useFigs(project.layers.map((q) => q.id))
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
   const CW = 24, ML = 64, n = L.length, MR = L.some((l) => l.plFaible) ? 140 : 92 // marge droite : place pour la dernière étiquette d’assise (avec Pl*)
   const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
@@ -242,14 +244,15 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
     const xa = xc(k) + CW / 2, xb = xc(k + 1) - CW / 2, xm = (xa + xb) / 2
     if (xb - xa < 2) continue
     const col = (id: string) => project.layers.find((q) => q.id === id)?.color ?? '#ccc'
-    const biseau = (x: number, t: number, top: number, base: number, id: string, key: string) => correlNodes.push(<polygon key={key} points={`${x},${Y(t - top)} ${xm},${Y(t - (top + base) / 2)} ${x},${Y(t - base)}`} fill={col(id)} fillOpacity={0.3} />)
+    const biseau = (x: number, t: number, top: number, base: number, id: string, key: string) => { const p = `${x},${Y(t - top)} ${xm},${Y(t - (top + base) / 2)} ${x},${Y(t - base)}`; correlNodes.push(<g key={key}><polygon points={p} fill={col(id)} fillOpacity={0.3} />{fg.has(id) && <polygon points={p} fill={fg.fill(id)} opacity={0.45} />}</g>) }
     let j = 0
     A.forEach((a, i) => {
       const m = B.findIndex((b, q) => q >= j && b.layerId === a.layerId)
       if (m < 0) { biseau(xa, ta, a.top, a.base, a.layerId, `ca${k}-${i}`); return }
       for (let q = j; q < m; q++) biseau(xb, tb, B[q].top, B[q].base, B[q].layerId, `cb${k}-${q}`)
       const b = B[m]; j = m + 1
-      correlNodes.push(<polygon key={`cc${k}-${i}`} points={`${xa},${Y(ta - a.top)} ${xb},${Y(tb - b.top)} ${xb},${Y(tb - b.base)} ${xa},${Y(ta - a.base)}`} fill={col(a.layerId)} fillOpacity={0.3} stroke={col(a.layerId)} strokeOpacity={0.5} strokeWidth={0.6} />)
+      const pc = `${xa},${Y(ta - a.top)} ${xb},${Y(tb - b.top)} ${xb},${Y(tb - b.base)} ${xa},${Y(ta - a.base)}`
+      correlNodes.push(<g key={`cc${k}-${i}`}><polygon points={pc} fill={col(a.layerId)} fillOpacity={0.3} stroke={col(a.layerId)} strokeOpacity={0.5} strokeWidth={0.6} />{fg.has(a.layerId) && <polygon points={pc} fill={fg.fill(a.layerId)} opacity={0.45} />}</g>)
     })
     for (let q = j; q < B.length; q++) biseau(xb, tb, B[q].top, B[q].base, B[q].layerId, `cb${k}-${q}`)
   }
@@ -301,6 +304,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       <PhaseBar />
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Coupe des terrassements" className="max-w-none">
+          {fg.defs}
           <defs>
             {([['d', DEB], ['r', REM]] as const).map(([k, c]) => (
               <pattern key={k} id={`tr-${k}`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform={`rotate(${k === 'd' ? 45 : -45})`}>
@@ -335,7 +339,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
           </g>}
           {L.map((l, k) => (
             <g key={l.sd.id}>
-              <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}</g></g>
+              <g mask={phase >= 2 ? 'url(#tr-exc)' : undefined}><g clipPath="url(#tr-clip)">{[...l.sd.strata].filter((s) => s.base > s.top).map((s) => { const c = project.layers.find((q) => q.id === s.layerId)?.color ?? '#ccc'; return <rect key={s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={c} stroke="#475569" strokeWidth={0.6}><title>{`${project.layers.find((q) => q.id === s.layerId)?.name ?? ''} · ${f2(s.top)} à ${f2(s.base)} m`}</title></rect> })}{[...l.sd.strata].filter((s) => s.base > s.top && fg.has(s.layerId)).map((s) => <rect key={'f' + s.id} x={xc(k) - CW / 2} y={Y((l.tn as number) - s.top)} width={CW} height={(s.base - s.top) * pxm} fill={fg.fill(s.layerId)} pointerEvents="none" />)}</g></g>
               {!entier && (l.tn as number) - depthMax(l.sd) < zBot && <path d={`M${xc(k) - CW / 2 - 3},${Y(zBot) - 3} l${CW / 2 + 3},6 l${CW / 2 + 3},-6`} fill="none" stroke="#475569" strokeWidth={1} />}
               {l.nappeSrc !== 'mesuree' || l.zNappe === null || l.zNappe < zBot ? null : <path d={`M${xc(k) + CW / 2 + 2},${Y(l.zNappe) - 7} l10,0 l-5,7 z`} fill="#2563eb"><title>{`Nappe ${f2(l.zNappe)} NGF`}</title></path>}
               {lane[k] === null ? <text x={xc(k)} y={ecart(k) < 44 && k % 2 ? 40 : 22} textAnchor="middle" fontSize={11} fontWeight={600} fill="hsl(var(--foreground))" style={{ cursor: 'pointer' }} onClick={() => ouvrir(l.sd.id)}>{l.sd.name}<title>{[`TN ${f2(l.tn as number)}`, l.deblai ? `déblai ${f2(l.deblai)} m` : l.remblai ? `remblai ${f2(l.remblai)} m` : '', l.purge ? `purge ${f2(l.purge)} m` : '', l.blindage.length ? 'blindage' : '', l.manque ?? ''].filter(Boolean).join(' · ') + ' · clic : ouvrir le sondage'}</title></text> : <g transform={`translate(0,${(lane[k] ?? 0) * LANE})`}>

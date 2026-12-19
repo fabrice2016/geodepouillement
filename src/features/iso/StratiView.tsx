@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useFigs } from '@/lib/figures'
 import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { posOf } from '@/features/pages/Plan'
@@ -186,17 +187,20 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
   const wl = list.map((s, k) => (ok(s.nappe) ? [xs[k], Y(h[k] - s.nappe)] as [number, number] : null))
   const wv = wl.filter(Boolean) as [number, number][]
   const hasVals = raw.some((r) => r.length)
+  const fg = useFigs(project.layers.map((l) => l.id))
+  const fgOp = hasVals ? 0.4 : 0.7
 
   return (
     <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Coupe stratigraphique de ${opt.label}`} className="max-w-none bg-card">
       <defs><pattern id="iso-hch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#6b7788" strokeOpacity={0.5} strokeWidth={1} /></pattern></defs>
+      {fg.defs}
       {Array.from({ length: Math.floor((vtop - vbot) / tick) + 2 }, (_, i) => Math.ceil(vbot / tick) * tick + i * tick).filter((v) => v <= vtop + 1e-9).map((v) => <g key={v}><line x1={L - 4} x2={W - R + 20} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" /><text x={L - 8} y={Y(v) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{cfg.ngf ? v : fmtV(vtop - v)}</text></g>)}
       <text x={L - 8} y={T - 14} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{cfg.ngf ? 'm NGF' : 'm/TN'}</text>
       {/* panneaux de lithologie corrélés */}
       {wedges.map(({ k, pl }, i) => { const c = col(pl.id)?.color ?? '#ccc'; return cfg.wm === 'hatch'
-        ? <g key={'w' + i}><polygon points={pts(k, pl)} fill={c} fillOpacity={0.16} stroke="#6b7788" strokeOpacity={0.55} strokeWidth={0.7} strokeDasharray="4 3"><title>{`${col(pl.id)?.name ?? ''} : non corrélée entre ces deux sondages`}</title></polygon><polygon points={pts(k, pl)} fill="url(#iso-hch)" /></g>
-        : <polygon key={'w' + i} points={pts(k, pl)} fill={c} fillOpacity={0.5} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{col(pl.id)?.name ?? ''}</title></polygon> })}
-      {polys.map((P, i) => <polygon key={'p' + i} points={pts(P.k, { id: P.id, pts: P.pts })} fill={col(P.id)?.color ?? '#ccc'} fillOpacity={hasVals ? 0.35 : 0.62} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{P.name}</title></polygon>)}
+        ? <g key={'w' + i}><polygon points={pts(k, pl)} fill={c} fillOpacity={0.16} stroke="#6b7788" strokeOpacity={0.55} strokeWidth={0.7} strokeDasharray="4 3"><title>{`${col(pl.id)?.name ?? ''} : non corrélée entre ces deux sondages`}</title></polygon><polygon points={pts(k, pl)} fill="url(#iso-hch)" />{fg.has(pl.id) && <polygon points={pts(k, pl)} fill={fg.fill(pl.id)} opacity={fgOp * 0.6} pointerEvents="none" />}</g>
+        : <g key={'w' + i}><polygon points={pts(k, pl)} fill={c} fillOpacity={0.5} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{col(pl.id)?.name ?? ''}</title></polygon>{fg.has(pl.id) && <polygon points={pts(k, pl)} fill={fg.fill(pl.id)} opacity={fgOp} pointerEvents="none" />}</g> })}
+      {polys.map((P, i) => <g key={'p' + i}><polygon points={pts(P.k, { id: P.id, pts: P.pts })} fill={col(P.id)?.color ?? '#ccc'} fillOpacity={hasVals ? 0.35 : 0.62} stroke="#4a5a6d" strokeOpacity={0.45} strokeWidth={0.6}><title>{P.name}</title></polygon>{fg.has(P.id) && <polygon points={pts(P.k, { id: P.id, pts: P.pts })} fill={fg.fill(P.id)} opacity={fgOp} pointerEvents="none" />}</g>)}
       <g opacity={cfg.fop} pointerEvents="none">{raster}{els}</g>
       <polyline points={list.map((_, k) => `${xs[k].toFixed(1)},${Y(h[k]).toFixed(1)}`).join(' ')} fill="none" stroke="#8a6a3b" strokeWidth={2.2} />
       {wv.length > 1 && <polyline points={wv.map((q) => q.join(',')).join(' ')} fill="none" stroke="#1d7fd1" strokeWidth={1.8} strokeDasharray="7 3" />}
@@ -204,6 +208,7 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
         <g key={s.id}>
           <text x={xs[k]} y={T - 24} textAnchor="middle" fontSize={11} fontWeight={700} fill="hsl(var(--foreground))">{s.name}</text>{s.grp && <text x={xs[k]} y={T - 38} textAnchor="middle" fontSize={9} fontWeight={600} fill={groupColor(project, s.grp)}>{s.grp}</text>}
           {s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={xs[k] - hw} y={Y(h[k] - t.top)} width={hw * 2} height={Math.max(1, (t.base - t.top) * pxm)} fill={col(t.layerId)?.color ?? '#ccc'} stroke="#2f3d4f" strokeWidth={1}><title>{`${col(t.layerId)?.name ?? ''} — ${fmtV(t.top)} à ${fmtV(t.base)} m`}</title></rect>)}
+          {s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={xs[k] - hw} y={Y(h[k] - t.top)} width={hw * 2} height={Math.max(1, (t.base - t.top) * pxm)} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
           {cfg.pts && (raw[k].length > 40
             ? dense[k]
             : raw[k].map((p, i) => <circle key={i} cx={xs[k]} cy={Y(h[k] - p.z)} r={3} fill={fT(p.v)} stroke="#fff" strokeWidth={1.2}><title>{`${s.name} · z=${fmtV(p.z)} m · ${fmtV(p.v)} ${opt.unit}`}</title></circle>))}
@@ -212,7 +217,7 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
         </g>
       ))}
       {hasVals && <SvgLegend opt={opt} lo={lo} hi={hi} log={log} bands={cfg.fmode === 'bands'} n={model.nl} x={W - R + 40} y={T + 10} />}
-      {used.map((l, j) => <g key={l!.id} transform={`translate(${W - R + 40},${T + 190 + j * 16})`}><rect width={11} height={11} fill={l!.color} stroke="#2f3d4f" strokeWidth={0.6} /><text x={16} y={9} fontSize={10} fill="hsl(var(--foreground))">{l!.name}</text></g>)}
+      {used.map((l, j) => <g key={l!.id} transform={`translate(${W - R + 40},${T + 190 + j * 16})`}><rect width={11} height={11} fill={l!.color} stroke="#2f3d4f" strokeWidth={0.6} />{fg.has(l!.id) && <rect width={11} height={11} fill={fg.fill(l!.id)} />}<text x={16} y={9} fontSize={10} fill="hsl(var(--foreground))">{l!.name}</text></g>)}
       <g transform={`translate(${W - R + 40},${T + 196 + used.length * 16})`}><line x2={14} y1={4} y2={4} stroke="#1d7fd1" strokeWidth={2} strokeDasharray="5 2" /><text x={20} y={8} fontSize={10} fill="hsl(var(--foreground))">nappe</text></g>
       <text x={L} y={H - 10} fontSize={10} fill="hsl(var(--muted-foreground))">Profil {list[0].name} → {list[n - 1].name} · {cfg.real ? 'distances réelles' : 'espacement régulier'}{cfg.layer ? ` · couche : ${col(cfg.layer)?.name ?? ''}` : ''}</text>
     </svg>

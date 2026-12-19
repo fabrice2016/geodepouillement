@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useFigs } from '@/lib/figures'
 import { Droplets, Download, Maximize2, Minus, Plus, Scissors, Trash2, Layers as LayersIcon, Link2, Merge, Compass, Map as MapIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { EquipDraw } from '@/components/EquipDraw'
@@ -251,10 +252,12 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const onMove = (e: React.PointerEvent) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }
   const xTrack = (i: number) => AXW + LW + NW + 24 + eqW + i * (TW + GAP)
   const tipV = ok(hoverZ) ? hoverZ : null
+  const fg = useFigs(project.layers.map((l) => l.id))
 
   return (
     <svg ref={svgRef} width={W} height={H} className="block select-none bg-background" onPointerMove={onMove} onPointerLeave={() => setHoverZ(null)} role="img" aria-label={`Coupe du sondage ${sd.name}`}
       onClick={() => setSelId(null)}>
+      {fg.defs}
       <text x={AXW} y={20} fontSize={14} fontWeight={700} fill="hsl(var(--foreground))">{sd.name}</text>
       <text x={AXW + 70} y={20} fontSize={11} fill="hsl(var(--muted-foreground))">{sd.grp ?? ''}{ok(sd.zt) ? ` · tête ${fmtNum(sd.zt)} m NGF` : ''}</text>
       <text x={AXW - 6} y={yTop - 8} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{ui.coupeAxis === 'ngf' && ok(sd.zt) ? 'NGF' : 'm/TN'}</text>
@@ -273,6 +276,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
             <g key={t.id}>
               <rect x={AXW} y={y(t.top)} width={LW} height={Math.max(1, y(t.base) - y(t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={isSel ? 2 : 0.8}
                 onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY), false)) }} style={{ cursor: 'pointer' }} />
+              {fg.has(t.layerId) && <rect x={AXW} y={y(t.top)} width={LW} height={Math.max(1, y(t.base) - y(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />}
               <rect x={AXW + LW} y={y(t.top)} width={NW} height={Math.max(1, y(t.base) - y(t.top))} fill="hsl(var(--card))" stroke="hsl(var(--foreground) / 0.45)" strokeWidth={0.8} onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} style={{ cursor: 'pointer' }} />
               {(() => { const hh = y(t.base) - y(t.top), L = wrapTxt(l?.name ?? '', 19).slice(0, Math.max(1, Math.floor((hh - 2) / 13))); return hh > 11 ? <text x={AXW + LW + NW / 2} y={(y(t.top) + y(t.base)) / 2 + 4 - (L.length - 1) * 6.5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))" pointerEvents="none">{L.map((q, i) => <tspan key={i} x={AXW + LW + NW / 2} dy={i ? 13 : 0}>{q}</tspan>)}</text> : null })()}
             </g>
@@ -429,7 +433,7 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
   const links = list.slice(0, -1).flatMap((a, i) => {
     const b = list[i + 1]
     const sa = sortedStrata(a), sb = sortedStrata(b)
-    const out: { key: string; pts: string; color: string }[] = []
+    const out: { key: string; lid: string; pts: string; color: string }[] = []
     const seen: Record<string, number> = {}
     sa.forEach((t) => {
       const name = (lay(t.layerId)?.name ?? '').trim().toLowerCase()
@@ -437,17 +441,19 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
       const m = sb.filter((u) => (lay(u.layerId)?.name ?? '').trim().toLowerCase() === name)[rk]
       if (!m) return
       const x1 = xOf(i) + CW, x2 = xOf(i + 1)
-      out.push({ key: `${a.id}-${t.id}`, color: lay(t.layerId)?.color ?? '#ccc', pts: `${x1},${y(top(a) + t.top)} ${x2},${y(top(b) + m.top)} ${x2},${y(top(b) + m.base)} ${x1},${y(top(a) + t.base)}` })
+      out.push({ key: `${a.id}-${t.id}`, lid: t.layerId, color: lay(t.layerId)?.color ?? '#ccc', pts: `${x1},${y(top(a) + t.top)} ${x2},${y(top(b) + m.top)} ${x2},${y(top(b) + m.base)} ${x1},${y(top(a) + t.base)}` })
     })
     return out
   })
+  const fg = useFigs(project.layers.map((l) => l.id))
 
   return (
     <svg ref={svgRef} width={W} height={H} className="block select-none bg-background" role="img" aria-label="Coupe multi-sondages" onClick={() => setSelId(null)}
       onPointerMove={(e) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }} onPointerLeave={() => setHoverZ(null)}>
+      {fg.defs}
       <text x={AXW - 6} y={yTop - 8} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{ngf ? 'NGF' : 'm/TN'}</text>
       {ticks.map((t) => (<g key={t}><line x1={AXW - 4} x2={W - 10} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" /><text x={AXW - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{lab(t)}</text></g>))}
-      {links.map((l) => <polygon key={l.key} points={l.pts} fill={l.color} fillOpacity={0.4} stroke="hsl(var(--foreground) / 0.25)" strokeWidth={0.6} />)}
+      {links.map((l) => <g key={l.key}><polygon points={l.pts} fill={l.color} fillOpacity={0.4} stroke="hsl(var(--foreground) / 0.25)" strokeWidth={0.6} />{fg.has(l.lid) && <polygon points={l.pts} fill={fg.fill(l.lid)} opacity={0.55} pointerEvents="none" />}</g>)}
       {list.map((sd, i) => {
         const x = xOf(i)
         const strata = sortedStrata(sd)
@@ -478,6 +484,7 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
                 <g key={t.id}>
                   <rect x={x} y={y(o + t.top)} width={CW} height={Math.max(1, y(o + t.base) - y(o + t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={selId === t.id ? 2 : 0.8}
                     onClick={(e) => { e.stopPropagation(); useProject_setActive(sd.id); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY) - o, false)) }} style={{ cursor: 'pointer' }} />
+                  {fg.has(t.layerId) && <rect x={x} y={y(o + t.top)} width={CW} height={Math.max(1, y(o + t.base) - y(o + t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />}
                   {(y(o + t.base) - y(o + t.top)) > 14 && <text x={x + CW / 2} y={(y(o + t.top) + y(o + t.base)) / 2 + 4} textAnchor="middle" fontSize={10} fill="hsl(0 0% 12%)" pointerEvents="none" stroke="rgba(255,255,255,.55)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{(l?.name ?? '').slice(0, 12)}</text>}
                 </g>
               )

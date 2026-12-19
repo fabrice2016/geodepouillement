@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useFigs } from '@/lib/figures'
 import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { ChartSpline, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, Trash2, X } from 'lucide-react'
@@ -80,6 +81,7 @@ export function ProfilsPage() {
   }, [project, list, cur, editing])
   const on = (id: string) => (pick ? pick.includes(id) : true)
   const shown = series.filter((x) => on(x.s.id))
+  const fg = useFigs(project.layers.map((l) => l.id), 1.8)
   if (!list.length || !cur) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<ChartSpline />} title="Pas de profil à tracer" description="Il faut un paramètre avec au moins 3 mesures dans les sondages affichés." /></div>
 
   const W = 760, H = 620, L = 54, R = 20, T = 28, B = 40
@@ -161,6 +163,7 @@ export function ProfilsPage() {
     const W2 = cols * PW, H2 = rows * PH
     return (
       <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full select-none" role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
+        {fg.defs}
         {panels.map((P, n) => {
           const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
           const pv = parPanneau ? P.xs.flatMap((x) => x.pts.map((p) => p.v)) : vals
@@ -176,6 +179,7 @@ export function ProfilsPage() {
               {pxt.map((v, i) => <line key={'gx' + i} x1={Xp(v)} x2={Xp(v)} y1={y0} y2={y1} stroke="hsl(var(--border))" strokeOpacity={0.6} strokeDasharray="2 3" />)}
               {pxt.filter((_, i) => pxt.length <= Math.max(3, Math.floor((x1 - x0) / 34)) || i % 2 === 0 || i === pxt.length - 1).map((v, i, arr) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{ps.fmt(v)}</text>)}
               {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'}><title>{project.layers.find((l) => l.id === t.layerId)?.name ?? ''}</title></rect>)}
+              {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
               {P.xs.map((x) => <g key={x.s.id}>
                 {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
                 {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
