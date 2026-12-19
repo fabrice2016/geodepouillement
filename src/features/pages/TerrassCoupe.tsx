@@ -4,7 +4,7 @@ import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Card } from '@/components/ui/card'
-import { depthMax } from '@/core/calc'
+import { depthMax, groupColor } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
 import { TALUS, type LigneTerrass } from '@/core/terrass'
@@ -53,12 +53,14 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
   // élévation (phase 8) : étages au-dessus du RDC de chaque plateforme
   const elev = L.map((l) => (vis(8) ? elevationDe(l.pl) : null))
-  const zs = L.flatMap((l, k) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : []), ...(elev[k] ? [elev[k]!.zHaut + hToit(elev[k]!)] : [])])
+  // échelle fixe d'une phase à l'autre : le toit des bâtiments compte dès la 1re phase, même s'il n'est pas encore monté
+  const elevAll = L.map((l) => elevationDe(l.pl))
+  const zs = L.flatMap((l, k) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : []), ...(elevAll[k] ? [elevAll[k]!.zHaut + hToit(elevAll[k]!)] : [])])
   const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
   const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
   // haut de l'échelle : au-dessus de la plus haute élévation, avec la place du nom du bâtiment posé sur le toit ; graduation du haut ≥ cette cote
-  const zBot = Math.floor(Math.min(...bas) - 0.2), haut = Math.max(...zs) + (elev.some(Boolean) ? 1.2 : 0.3)
+  const zBot = Math.floor(Math.min(...bas) - 0.2), haut = Math.max(...zs) + (elevAll.some(Boolean) ? 1.2 : 0.3)
   let zTop = Math.ceil(haut - 1e-6); if (zTop - zBot > 12 && (zTop - zBot) % 2) zTop++
   const pxm = Math.max(14, Math.min(80, 420 / ((zTop - zBot) || 1)))
   // talus (pente du projet, H/V), tracés à l'angle vrai : place réservée aux deux bouts pour qu'ils ne chevauchent pas l'axe des cotes
@@ -327,7 +329,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       {(() => { // nom du bâtiment : une seule fois, au-dessus du toit ; abrégé puis resserré si le bâtiment est étroit
         const long = `${nom ? nom + ' · ' : ''}${libelleElev(e)} · ${e.niveaux.length} niveau${e.niveaux.length > 1 ? 'x' : ''} de ${f2(e.hEt)} m`, court = nom || libelleElev(e)
         const larg = x1 - x0, t = long.length * 6.2 <= larg ? long : court, tl = t.length * 6.2 > larg ? larg : undefined
-        return <text x={(x0 + x1) / 2} y={Y(zt + h0) - 7} textAnchor="middle" fontSize={11} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3} textLength={tl} lengthAdjust={tl ? 'spacingAndGlyphs' : undefined}><title>{long}</title>{t}</text>
+        return <text x={(x0 + x1) / 2} y={Y(zt + h0) - 7} textAnchor="middle" fontSize={11} fontWeight={600} fill={nom ? groupColor(project, nom) : BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3} textLength={tl} lengthAdjust={tl ? 'spacingAndGlyphs' : undefined}><title>{long}</title>{t}</text>
       })()}
     </g> })
   }
