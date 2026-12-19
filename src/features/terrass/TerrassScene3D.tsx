@@ -238,7 +238,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
      * keep : ne garder que l'intérieur (côté ≥ 0).
      */
     type Env = { tn: number; des: number; purge: number; S: number[]; k: number; /** fond de la fouille de fondation la plus proche (phases 5–6) */ zp: number }
-    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais' | 'fosse'; keep?: boolean }
+    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais' | 'fosse'; keep?: boolean; /** coupe nette : paroi verticale tracée sur le contour exact, pas sur la grille */ net?: boolean }
     type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env }
     let zF: Float32Array | null = null // fond de fouille au nœud (fouille la plus proche), défini plus bas
     const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n], zp: zF ? zF[n] : 1e9 })
@@ -252,10 +252,10 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const bad = (n: number) => !inc(n) || Number.isNaN(T[n]) || Number.isNaN(B[n])
       const keepOut = (c: number[]) => cuts.some((k) => k.keep && c.every((n) => k.f[n] < 0))
       const mixed = (c: number[]) => cuts.some((k) => { const sg = c.map((n) => k.f[n] >= 0); return sg.some(Boolean) && !sg.every(Boolean) })
-      const present = (i: number, j: number) => {
+      const present = (i: number, j: number, sansNet = false) => {
         if (i < 0 || j < 0 || i >= icut || i >= nx || j >= ny) return false
         const c = ids(i, j)
-        if (c.some(bad) || keepOut(c)) return false
+        if (c.some(bad) || (sansNet ? cuts.some((k) => k.keep && !k.net && c.every((n) => k.f[n] < 0)) : keepOut(c))) return false
         return mixed(c) || Math.max(...c.map(th)) > (min >= 0 ? EPS : min)
       }
       const P = (i: number, j: number, top: boolean) => { const n = j * W1 + i; out.push(X(x0 + i * step), Y(top ? T[n] : Math.min(B[n], T[n])), Z(y0 + j * step)) }
@@ -298,13 +298,22 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           for (const pl of polys) {
             if (Math.max(...pl.map((v) => v.t - v.b)) <= 1e-4) continue
             for (let q = 1; q + 1 < pl.length; q++) { pt(pl[0], true); pt(pl[q], true); pt(pl[q + 1], true); pt(pl[0], false); pt(pl[q + 1], false); pt(pl[q], false) }
+            // paroi verticale sur le contour exact d'une coupe nette
+            cuts.forEach((k, q) => {
+              if (!k.net) return
+              for (let r = 0; r < pl.length; r++) {
+                const A = pl[r], Bv = pl[(r + 1) % pl.length]
+                if (Math.abs(A.f[q]) > 1e-5 || Math.abs(Bv.f[q]) > 1e-5) continue
+                pt(A, true); pt(Bv, true); pt(Bv, false); pt(A, true); pt(Bv, false); pt(A, false)
+              }
+            })
           }
         }
         // parois là où le volume s'arrête (bord du bloc, découpe, fin d'une couche)
-        if (!present(i, j - 1)) wall([i, j], [i + 1, j])
-        if (!present(i + 1, j)) wall([i + 1, j], [i + 1, j + 1])
-        if (!present(i, j + 1)) wall([i + 1, j + 1], [i, j + 1])
-        if (!present(i - 1, j)) wall([i, j + 1], [i, j])
+        if (!present(i, j - 1) && !(mixed(c) && present(i, j - 1, true))) wall([i, j], [i + 1, j])
+        if (!present(i + 1, j) && !(mixed(c) && present(i + 1, j, true))) wall([i + 1, j], [i + 1, j + 1])
+        if (!present(i, j + 1) && !(mixed(c) && present(i, j + 1, true))) wall([i + 1, j + 1], [i, j + 1])
+        if (!present(i - 1, j) && !(mixed(c) && present(i - 1, j, true))) wall([i, j + 1], [i, j])
       }
       return out
     }
@@ -413,7 +422,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         ...[...ossa.values()].flatMap((o) => o.cols.map((c) => ({ cx: c[0], cy: c[1], ux: o.R.ux, uy: o.R.uy, h: 0.9, z: o.zAss(c[0], c[1]) }))),
       ]
       fF = new Float32Array(N).fill(1e9); zF = new Float32Array(N).fill(1e9)
-      const os = [...ossa.entries()].map(([k, o]) => ({ ...o, pts: fondDroit(m.emps[k]), c: m.emps[k].pen <= 0.01 ? FIL_SOUT + 0.45 : 0.125 })) // axe de la tranchée
+      const os = [...ossa.entries()].map(([k, o]) => ({ ...o, pts: fondDroit(m.emps[k]), c: m.emps[k].pen <= 0.01 ? FIL_SOUT + 0.45 : 0.45 })) // axe de la tranchée
       /** fouille la plus proche d'un point : [distance signée au bord, cote du fond] */
       pitAt = (x, y) => {
         let dm = 1e9, zm = 1e9
@@ -423,7 +432,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           const d = Math.max(Math.abs(dx * q.ux[0] + dy * q.ux[1]), Math.abs(dx * q.uy[0] + dy * q.uy[1])) - q.h
           if (d < dm) { dm = d; zm = q.z }
         }
-        // tranchée de la semelle filante, le long du contour (de −0,175 à +0,425 m, plus 0,15 m de part et d'autre)
+        // tranchée de la semelle filante, le long du contour (semelle de 0 à 0,6 m à l'intérieur, tranchée de 0 à 0,9 m)
         for (const o of os) { const dd = o.pts ? distPoly(x, y, o.pts) : 0; if (dd > 6) continue; const fb = o.pts ? (dansPolygone(x, y, o.pts) ? dd : -dd) : echantillon(m, o.fb, x, y) // distance exacte au contour droit du fond de forme (tranchée rectiligne)
           ; const d = Math.abs(fb - o.c) - 0.45; if (d < dm && Math.abs(fb) < 6) { dm = d; zm = o.zAss(x, y) } }
         return [dm, zm]
@@ -432,7 +441,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       negF = Float32Array.from(fF, (v) => -v)
     }
     /** volume de sol : hors des fouilles tel quel, dans les fouilles arasé au fond de fouille ; même matériau */
-    const sol2 = (T: Float32Array, B: Float32Array, inc: ((n: number) => boolean) | undefined, min: number, cuts: Cut[], at: ((e: Env) => [number, number]) | undefined, ma: THREE.Material, order = 0, edges?: string) => {
+    const sol2 = (T: Float32Array, B: Float32Array, inc: ((n: number) => boolean) | undefined, min: number, cuts: Cut[], at: ((e: Env) => [number, number]) | undefined, ma: THREE.Material, order = 0, edges?: string, garde?: (x: number, y: number) => boolean) => {
       if (!fF || !zF || !negF) { add(prism(T, B, inc, min, cuts, at), ma, order, edges); return }
       const zf = zF
       const out = prism(T, B, inc, min, [...cuts, { f: fF, kind: 'fosse', keep: true }], at) // un seul maillage : pas d'arêtes parasites le long des fouilles
@@ -442,6 +451,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const xl = x0 + Math.min(icut, nx) * step
       for (const [a, b] of segF) {
         if (Math.min(a[0], b[0]) >= xl - 1e-6) continue
+        if (garde && !garde((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue // paroi hors du volume (remblai arrêté au voile)
         const zp = pitAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)[1] // fond de la fouille bordée par ce segment (pas d'interpolation entre deux fouilles)
         const v = [a, b].map((q) => { const t = echantillonCote(m, T, q[0], q[1]); return [t, Math.min(t, Math.max(zp, echantillonCote(m, B, q[0], q[1])))] })
         if (v[0][0] - v[0][1] < 1e-3 && v[1][0] - v[1][1] < 1e-3) continue
@@ -486,11 +496,25 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n] }
       sol2(Ts, B, undefined, 0.01, DANS, (e) => { const top = Math.min(e.tn, e.des); return e.purge > 0.01 ? [top, top - e.purge] : [top, top] }, mat(C.sub), 0, '#78716c')
     }
+    // plateforme en remblai : le remblai s'arrête net au droit du voile (contour droit du fond de forme), sans talus derrière la paroi.
+    // limR : distance signée à ce contour (> 0 dedans) dans les emprises en talus, 1 dans un soutènement, -1 hors emprise
+    const limR = new Float32Array(N).fill(-1)
+    {
+      const fd = m.emps.map((e) => (e.pen > 0.01 ? fondDroit(e) : null))
+      for (let n = 0; n < N; n++) {
+        const k = m.emp[n], P = k >= 0 ? fd[k] : null
+        if (!P) { if (k >= 0) limR[n] = 1; continue }
+        const x = x0 + (n % W1) * step, y = y0 + Math.floor(n / W1) * step, d = Math.min(distPoly(x, y, P), 0.999)
+        limR[n] = dansPolygone(x, y, P) ? d : -d
+      }
+    }
     // remblais
     if (ph >= 4) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Number.isNaN(rem[n]) ? m.tn[n] : rem[n]; B[n] = m.tn[n] }
-      sol2(T, B, () => true, 0.03, DANS, (e) => [e.des > e.tn + 0.01 ? e.des : e.tn, e.tn], mat(C.rem), 0, '#15803d')
+      // plateforme pleine jusqu'au voile : dessus du remblai au niveau du fond de forme jusqu'au contour droit
+      for (let n = 0; n < N; n++) { const k = m.emp[n]; if (k >= 0 && limR[n] >= 0 && limR[n] < 1 && !Number.isNaN(rem[n])) T[n] = Math.max(T[n], m.emps[k].zFF) }
+      sol2(T, B, () => true, 0.03, [DANS[0], { f: limR, kind: 'bord', keep: true, net: true }], (e) => [e.des > e.tn + 0.01 ? e.des : e.tn, e.tn], mat(C.rem), 0, '#15803d', (x, y) => echantillon(m, limR, x, y) > 0.02)
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
@@ -506,7 +530,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // terre végétale : herbe sur le terrain naturel intact (tout le dessus en phase 1, hors emprises ensuite : déblais, talus et remblais y restent)
     if (voir.herbe) {
       const f = new Float32Array(m.dedans.length)
-      for (let n = 0; n < f.length; n++) f[n] = ph >= 2 ? -m.dedans[n] : 1
+      for (let n = 0; n < f.length; n++) f[n] = ph >= 2 ? Math.max(-m.dedans[n], m.des[n] >= m.tn[n] - 0.01 ? -limR[n] : -1) : 1 // herbe conservée derrière le voile d'une plateforme en remblai
       const { polys } = decoupe(m, f), W = m.nx * m.step, H = m.ny * m.step, pos: number[] = [], uv: number[] = [], lift = 0.02
       const v = (q: [number, number]) => { pos.push(X(q[0]), Y(echantillon(m, m.tn, q[0], q[1])) + lift, Z(q[1])); uv.push((q[0] - m.x0) / W, (q[1] - m.y0) / H) }
       for (const P of polys) for (let q = 1; q + 1 < P.length; q++) { v(P[0]); v(P[q]); v(P[q + 1]) }
@@ -671,7 +695,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         for (const c of cols) pose(R.carre(c, 0.6), zAss(c[0], c[1]))
         // semelle filante de 60 cm sous le contour (sous le voile ou la façade)
         const fil: number[] = []
-        bande(fil, li, e.zFF, (x, y) => zAss(x, y), 0.6, e.pen <= 0.01 ? FIL_SOUT : -0.175) // contre un soutènement, la semelle reste à l'intérieur de la paroi
+        bande(fil, li, e.zFF, (x, y) => zAss(x, y), 0.6, e.pen <= 0.01 ? FIL_SOUT : -0.02) // contre un soutènement, la semelle reste à l'intérieur de la paroi ; sinon son parement extérieur affleure le bord du remblai (2 cm devant, sans scintillement)
         add(se, matB(C.sem), 0, '#475569'); add(gb, matB(C.gb), 0, '#64748b'); add(fil, matB(C.sem)); traits(li, '#475569')
       }
       if (ph < 8) {
