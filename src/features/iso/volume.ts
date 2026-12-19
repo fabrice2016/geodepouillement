@@ -187,8 +187,9 @@ export function buildWater(g: VolGrid, P: number[][], heads: number[], disp: num
 export function fieldSampler(P: number[][], prof: Map<string, { e: number; v: number }[]>[], reach: number, log: boolean) {
   const val = (arr: { e: number; v: number }[], e: number) => {
     if (!arr.length) return null
-    let k = 0
-    while (k < arr.length && arr[k].e > e) k++ // profils triés par altitude décroissante
+    let lo = 0, hi = arr.length // profils triés par altitude décroissante : premier point à l'altitude ≤ e (dichotomie)
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid].e > e) lo = mid + 1; else hi = mid }
+    const k = lo
     if (k === 0) return e - arr[0].e <= reach ? arr[0].v : null
     if (k === arr.length) return arr[k - 1].e - e <= reach ? arr[k - 1].v : null
     const a = arr[k - 1], b = arr[k], t = (a.e - e) / (a.e - b.e || 1)

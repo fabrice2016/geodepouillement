@@ -74,17 +74,17 @@ const fieldAt = (f: FieldGrid | null, x: number, y: number, k: number): [number,
 const NEUTRE = (rgb: [number, number, number]): [number, number, number] => [rgb[0] * 0.45 + 126, rgb[1] * 0.45 + 126, rgb[2] * 0.45 + 126]
 
 /** `mm` : échelle des figurés — longueur de paroi par pixel (mm de motif), altitude de référence, exagération et taille d'un mm de motif (m) */
-export interface WallIn { W: number; H: number; K: number; cols: Float32Array /* W × (K+1) altitudes d'interfaces */; layers: TexLayer[]; hidden: boolean[]; turf: boolean; field: FieldGrid | null; mm?: { du: number; e0: number; ve: number; m: number } }
+export interface WallIn { /** bande de lignes à dessiner [y0, y1) : la texture est partagée entre plusieurs Workers */ y0?: number; y1?: number; W: number; H: number; K: number; cols: Float32Array /* W × (K+1) altitudes d'interfaces */; layers: TexLayer[]; hidden: boolean[]; turf: boolean; field: FieldGrid | null; mm?: { du: number; e0: number; ve: number; m: number } }
 
 /** Texture d'une paroi : une colonne de pixels par abscisse, avec les altitudes des interfaces propres à cette colonne */
 export function paintWallPx(o: WallIn): TexOut {
-  const { W, H, K, cols, layers } = o, rgba = new Uint8ClampedArray(W * H * 4), bump = new Uint8ClampedArray(W * H * 4), K1 = K + 1
+  const { W, H, K, cols, layers } = o, ya = o.y0 ?? 0, yb = o.y1 ?? H, rgba = new Uint8ClampedArray(W * (yb - ya) * 4), bump = new Uint8ClampedArray(W * (yb - ya) * 4), K1 = K + 1
   for (let x = 0; x < W; x++) {
     const b0 = x * K1, top = cols[b0], span = top - cols[b0 + K] || 1; let k = 0
-    for (let y = 0; y < H; y++) {
+    for (let y = ya; y < yb; y++) {
       const v = (y + 0.5) / H, e = top - v * span
       while (k < K - 1 && e < cols[b0 + k + 1]) k++
-      const i = (y * W + x) * 4
+      const i = ((y - ya) * W + x) * 4
       bump[i + 3] = 255
       if (o.hidden[k]) continue // couche masquée : paroi transparente (alpha 0)
       const L = layers[k], dTop = ((cols[b0 + k] - e) / span) * H
@@ -102,13 +102,13 @@ export function paintWallPx(o: WallIn): TexOut {
   return { rgba, bump }
 }
 
-export interface TopIn { S: number; nx: number; ny: number; kv: Int8Array; layers: TexLayer[]; grass: boolean; field: FieldGrid | null; mm?: { du: number; dv: number } }
+export interface TopIn { y0?: number; y1?: number; S: number; nx: number; ny: number; kv: Int8Array; layers: TexLayer[]; grass: boolean; field: FieldGrid | null; mm?: { du: number; dv: number } }
 
 /** Texture du dessus : herbe et plages de terre nue (si la 1re couche est visible), sinon sol de la couche visible ; ou couleur du champ */
 export function paintTopPx(o: TopIn): TexOut {
-  const { S, nx, ny, kv, layers } = o, rgba = new Uint8ClampedArray(S * S * 4), bump = new Uint8ClampedArray(S * S * 4)
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = (y * S + x) * 4, ni = Math.min(nx, Math.round((x / (S - 1)) * nx)), nj = Math.min(ny, Math.round((y / (S - 1)) * ny)), k = kv[nj * (nx + 1) + ni]
+  const { S, nx, ny, kv, layers } = o, ya = o.y0 ?? 0, yb = o.y1 ?? S, rgba = new Uint8ClampedArray(S * (yb - ya) * 4), bump = new Uint8ClampedArray(S * (yb - ya) * 4)
+  for (let y = ya; y < yb; y++) for (let x = 0; x < S; x++) {
+    const i = ((y - ya) * S + x) * 4, ni = Math.min(nx, Math.round((x / (S - 1)) * nx)), nj = Math.min(ny, Math.round((y / (S - 1)) * ny)), k = kv[nj * (nx + 1) + ni]
     bump[i + 3] = 255
     if (k < 0) continue
     const L = layers[k]; let r: number, gg: number, b: number, h: number

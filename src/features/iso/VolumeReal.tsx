@@ -8,7 +8,7 @@ import { colorOf, pointsOf, type ParamOpt, type Pt } from './field'
 import { Legend } from './shared'
 import { kindOf, type Kind } from './lithologie'
 import { BLK, fbm, sm, vn, type FieldGrid, type TexOut } from './texPaint'
-import { paintAsync, shutdownPool } from './texPool'
+import { paintBands, shutdownPool } from './texPool'
 import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
 import { useUI } from '@/store/ui'
 import type { SceneApi } from './Scene3D'
@@ -111,7 +111,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
     const elev = (t: number) => { const p = at(t), E = new Float32Array(K + 1); for (let k = 0; k < K; k++) E[k] = sAt(k, p.X, p.Y); E[K] = zbase; for (let k = K - 1; k >= 1; k--) E[k] = Math.max(E[k], E[K] + (K - k) * 1e-4 * span); for (let k = 1; k < K; k++) E[k] = Math.min(E[k], E[k - 1]); return E }
     return { at, elev, len }
   }
-  const RR = 110
+  const RR = 1 // parois planes : une colonne est un segment, 2 sommets suffisent (texture et ombrage identiques)
   edges.forEach((e, wi) => {
     const { at, elev, len } = wallFns(e), Mc = Math.min(420, Math.max(8, Math.round(len / g.step) * 5))
     const make = async (stale: () => boolean) => {
@@ -119,7 +119,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
       const K1 = K + 1, cols = new Float32Array(TEXW * K1), xy: [number, number][] = []
       for (let c = 0; c < TEXW; c++) { const t = c / (TEXW - 1), p = at(t); cols.set(elev(t), c * K1); xy.push([p.X, p.Y]) }
       const field = o.field ? wallField(cols, xy, K, hid, g.order, o.field) : null
-      const out = await paintAsync({ type: 'wall', input: { W: TEXW, H: TEXH, K, cols, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), hidden: hid, turf: o.grass, field, mm: { du: len / (TEXW - 1) / wpm, e0: eMax, ve: o.ve, m: wpm } } }, stale)
+      const out = await paintBands({ type: 'wall', input: { W: TEXW, H: TEXH, K, cols, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), hidden: hid, turf: o.grass, field, mm: { du: len / (TEXW - 1) / wpm, e0: eMax, ve: o.ve, m: wpm } } }, stale)
       return toTex(out, TEXW, TEXH)
     }
     const pos3 = new Float32Array((Mc + 1) * (RR + 1) * 3), uv = new Float32Array((Mc + 1) * (RR + 1) * 2), idx: number[] = []
@@ -135,7 +135,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
     }
     const geo = track(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.BufferAttribute(pos3, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals()
     const mat = track(new THREE.MeshStandardMaterial({ color: 0xd9d2c3, bumpScale: 2.2, roughness: 0.96, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 }))
-    const mesh = new THREE.Mesh(geo, mat); mesh.name = e.nette ? 'Face coupée' : ['Paroi sud', 'Paroi est', 'Paroi nord', 'Paroi ouest'][wi]; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); jobs.push({ mesh, key: 'w' + wi, make })
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = e.nette ? 'Face coupée' : ['Paroi sud', 'Paroi est', 'Paroi nord', 'Paroi ouest'][wi]; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); jobs.push({ mesh, key: `w${e.a.map((v) => v.toFixed(3))}>${e.b.map((v) => v.toFixed(3))}|${o.ve}`, make }) // paroi : ses extrémités et l'exagération (échelle des figurés)
   })
 
   // dessus : relief doux, estompé près des bords pour rester collé aux parois
@@ -150,7 +150,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
   }
   const tg = track(new THREE.BufferGeometry()); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(tu, 2)); tg.setIndex(ti); tg.computeVertexNormals()
   const tm = track(new THREE.MeshStandardMaterial({ color: 0xcfd6c0, bumpScale: 3, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 }))
-  const top = new THREE.Mesh(tg, tm); top.name = 'Dessus'; top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintAsync({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), grass: o.grass, field, mm: { du: W_ / (S - 1) / wpm, dv: D_ / (S - 1) / wpm } } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
+  const top = new THREE.Mesh(tg, tm); top.name = 'Dessus'; top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintBands({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), grass: o.grass, field, mm: { du: W_ / (S - 1) / wpm, dv: D_ / (S - 1) / wpm } } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
 
   // fond du bloc (jamais vu d'en dessous, mais ferme le volume)
   const bg = track(new THREE.PlaneGeometry(Wc, D_)); bg.rotateX(Math.PI / 2)
@@ -289,7 +289,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
       const box = labelBox.current; if (box) { box.innerHTML = ''; S.els = []; if (cfg.names) b.labels.forEach((l) => { const d = document.createElement('div'); d.textContent = l.name; d.style.cssText = 'position:absolute;left:0;top:0;font:600 11px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap'; box.appendChild(d); S.els!.push(d) }) }
       if (!S.placed) { S.placed = true; api.current?.view('iso') } else S.render?.()
       // textures : réutilisées tant que les données, les couches visibles, le champ et le terrain ne changent pas ; sinon dessinées pièce par pièce
-      const key = `${idOf(vol)}|${idOf(field)}|${idOf(figs)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}|${cfg.ve}|${cfg.vcut ?? 100}`, C = texCache.current
+      const key = `${idOf(vol)}|${idOf(field)}|${idOf(figs)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}`, C = texCache.current // découpe et exagération : dans la clé de chaque paroi, pas du dessus
       C.key = key
       const stale = () => dead
       const pend = b.jobs.map((j) => { // tout est lancé d'un coup : les Workers dessinent en parallèle, le dessus passe en premier
@@ -301,6 +301,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
           return t
         })
       })
+      pend.forEach((p) => p.catch(() => {})) // texturage abandonné : pas d'erreur « non gérée » dans la console
       void (async () => {
         for (let q = 0; q < b.jobs.length; q++) {
           let t: Tex; try { t = await pend[q] } catch { return } // texturage abandonné (nouvelle demande ou fermeture)
