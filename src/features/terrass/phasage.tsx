@@ -44,11 +44,41 @@ export const usePhasage = create<Phasage>((set) => ({
 /** phase affichée (bornée au nombre de phases du projet) : 0 = vue complète */
 export const usePhase = () => { const n = usePhases().length; return usePhasage((s) => (s.on ? Math.min(s.ph, n) : 0)) }
 
+/** barres de phasage visibles à l'écran : la pilule flottante n'apparaît que s'il n'y en a aucune */
+const useBarres = create<{ vis: Record<string, boolean> }>(() => ({ vis: {} }))
+function useSuiviBarre() {
+  const ref = React.useRef<HTMLDivElement>(null), id = React.useId()
+  React.useEffect(() => {
+    const el = ref.current; if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => useBarres.setState((s) => ({ vis: { ...s.vis, [id]: e.isIntersecting } })), { rootMargin: '-56px 0px 0px 0px' })
+    io.observe(el)
+    return () => { io.disconnect(); useBarres.setState((s) => { const v = { ...s.vis }; delete v[id]; return { vis: v } }) }
+  }, [id])
+  return ref
+}
+
+/** Pilule de phasage en bas de l'écran, quand le phasage est actif et qu'aucune barre de phasage n'est visible (page qui défile) */
+export function PhaseFlottante() {
+  const { on, setPh } = usePhasage(), P = usePhases(), ph = Math.min(usePhasage((s) => s.ph), P.length)
+  const vis = useBarres((s) => s.vis), cachee = !Object.values(vis).some(Boolean)
+  if (!on || !P.length || !cachee) return null
+  const cur = P[ph - 1]
+  return (
+    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-card/95 px-2 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui>
+      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
+      <div style={{ width: Math.max(120, P.length * 12) }}><Slider min={1} max={P.length} step={1} value={[ph]} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
+      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
+      <span className="max-w-[18rem] truncate pr-2 font-semibold" title={cur?.d}>{`Phase ${ph}/${P.length} · ${cur?.n ?? ''}`}</span>
+    </div>
+  )
+}
+
 /** Barre de phasage : interrupteur, curseur 1–8, précédent / suivant, nom et description de la phase */
 export function PhaseBar({ vides = true }: { vides?: boolean }) {
   const { on, setOn, setPh, vides: v, setVides } = usePhasage(), P = usePhases(), ph = Math.min(usePhasage((s) => s.ph), P.length)
+  const ref = useSuiviBarre()
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-xs">
+    <div ref={ref} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-xs">
       <label className="flex cursor-pointer items-center gap-1.5 font-medium" title="Afficher les travaux phase par phase : chaque étape ajoute ce qui est réalisé"><Switch checked={on} onCheckedChange={setOn} />Phasage des travaux</label>
       {on ? <>
         <Button variant="outline" size="icon" className="h-7 w-7" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>

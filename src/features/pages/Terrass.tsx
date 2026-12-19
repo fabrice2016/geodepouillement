@@ -29,7 +29,7 @@ import { TerrassCoupe } from './TerrassCoupe'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { construireModele } from '@/features/terrass/modele'
 import { TerrassPlan } from '@/features/terrass/TerrassPlan'
-import { PhaseBar } from '@/features/terrass/phasage'
+import { PhaseBar, PhaseFlottante } from '@/features/terrass/phasage'
 const TerrassScene3D = React.lazy(() => import('@/features/terrass/TerrassScene3D'))
 
 const f2 = (v: number | null | undefined, d = 2) => (ok(v) ? fmtNum(v as number, d) : '—')
@@ -244,6 +244,7 @@ export function TerrassPage() {
           <Button variant="outline" size="sm" onClick={imprimer} disabled={!t.plats.length} title="Coupe, tableau des sondages et volumes, en A4 paysage (enregistrer en PDF depuis la boîte d’impression)"><Printer /> Imprimer / PDF</Button>
         </>} />
       <style>{'@media print { @page { size: A4 landscape; margin: 10mm } }'}</style>
+      <PhaseFlottante />
       <ProfilEncart project={project} list={filtree} className="fixed bottom-12 right-4 print:hidden" />
 
       <Card className="overflow-hidden">
