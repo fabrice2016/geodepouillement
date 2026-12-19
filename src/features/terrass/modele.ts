@@ -218,6 +218,20 @@ export function decoupe(m: Modele, f: ArrayLike<number>) {
 }
 
 /** valeur d'un champ de la grille en un point du plan (interpolation bilinéaire) */
+/**
+ * Comme echantillon(), mais en ne retenant que les nœuds du même côté du contour des emprises que le point
+ * (pas de mélange entre plateforme et terrain naturel de part et d'autre d'un soutènement).
+ */
+export function echantillonCote(m: Modele, f: ArrayLike<number>, x: number, y: number): number {
+  const u = Math.max(0, Math.min(m.nx - 1e-6, (x - m.x0) / m.step)), v = Math.max(0, Math.min(m.ny - 1e-6, (y - m.y0) / m.step))
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = m.nx + 1, n = j * W + i
+  const ns = [n, n + 1, n + W, n + W + 1], ws = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b]
+  const cote = echantillon(m, m.dedans, x, y) >= 0
+  let s = 0, w = 0
+  ns.forEach((q, k) => { if ((m.dedans[q] >= 0) === cote) { s += f[q] * ws[k]; w += ws[k] } })
+  return w > 1e-9 ? s / w : echantillon(m, f, x, y)
+}
+
 export function echantillon(m: Modele, f: ArrayLike<number>, x: number, y: number): number {
   const u = Math.max(0, Math.min(m.nx - 1e-6, (x - m.x0) / m.step)), v = Math.max(0, Math.min(m.ny - 1e-6, (y - m.y0) / m.step))
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = m.nx + 1, n = j * W + i
