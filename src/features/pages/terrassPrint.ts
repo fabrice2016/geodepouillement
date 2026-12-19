@@ -3,7 +3,8 @@
  * On copie le rendu à l'écran dans une zone #print-area (classe pp-root, voir index.css) : les champs de saisie
  * sont remplacés par leur valeur, les boutons retirés, la coupe est remise à la largeur de la page.
  */
-export function imprimerTerrass(projet: string) {
+/** extra : tableaux ajoutés à la fin (titre, en-tête puis lignes) */
+export function imprimerTerrass(projet: string, extra: { titre: string; lignes: (string | number)[][] }[] = []) {
   document.getElementById('print-area')?.remove()
   const root = document.createElement('div')
   root.id = 'print-area'
@@ -31,6 +32,13 @@ export function imprimerTerrass(projet: string) {
     sec.appendChild(nettoie(el))
     root.appendChild(sec)
   })
+  for (const x of extra) {
+    if (x.lignes.length < 2) continue
+    const sec = bloc(x.titre), tb = document.createElement('table')
+    tb.className = 'w-full text-sm'
+    x.lignes.forEach((r, i) => { const tr = tb.insertRow(); r.forEach((v) => { const c = document.createElement(i ? 'td' : 'th'); c.textContent = typeof v === 'number' ? v.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : v; c.style.padding = '1mm 2mm'; c.style.textAlign = 'left'; if (i) c.style.borderTop = '1px solid #ddd'; tr.appendChild(c) }) })
+    sec.appendChild(tb); root.appendChild(sec)
+  }
   document.body.appendChild(root)
   const fin = () => { root.remove(); window.removeEventListener('afterprint', fin) }
   window.addEventListener('afterprint', fin)

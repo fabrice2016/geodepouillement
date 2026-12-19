@@ -12,7 +12,7 @@ import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
 import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import { F_TALUS, angleTalus, penteTalus } from '@/core/talus'
-import { H_ETAGE } from '@/core/elevation'
+import { H_ETAGE, elevationDe, hToit, libelleElev, type Elevation } from '@/core/elevation'
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
@@ -41,6 +41,8 @@ const GLOB = '__glob'
 const editT = (fn: (t: Terrass) => void, merge?: string) =>
   useProject.getState().edit((d) => { if (!d.terrass) d.terrass = { plats: [], forc: {} }; fn(d.terrass as Terrass) }, merge ? { merge } : undefined)
 
+/** Élévation en clair : « R+2 · 2,80 m · toit-terrasse · acrotère 32,00 NGF » */
+const resumeElev = (e: Elevation | null) => (e ? `${libelleElev(e)} · ${fmtNum(e.hEt, 2)} m · ${e.toit === 'pans' ? 'deux pans · faîtage' : 'toit-terrasse · acrotère'} ${fmtNum(e.zHaut + hToit(e), 2)} NGF` : '')
 const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Sondage', (l) => l.sd.name],
   ['Ouvrage', (l) => l.sd.grp ?? ''],
@@ -73,6 +75,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Travaux sous la nappe (m)', (l) => l.sousNappe ?? ''],
   ['Pl* min. sous l’assise (MPa)', (l) => l.plAss ?? ''],
   ['Blindage', (l) => l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée de fondation')).join(', ')],
+  ['Élévation du bâtiment', (l) => resumeElev(elevationDe(l.pl))],
   ['Remarque', (l) => [l.manque, l.noteAssise].filter(Boolean).join(' · ')],
 ]
 
@@ -133,11 +136,13 @@ export function TerrassPage() {
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const hMax = t.hMax ?? H_MAX
   // impression : la page est recopiée telle qu'affichée, on déplie donc les blocs le temps de l'impression
+  // tableau des niveaux (élévation) ajouté à l'impression
+  const niveauxImp = () => [{ titre: 'Élévation des bâtiments', lignes: [['Ouvrage', 'Plateforme', 'Élévation', 'Niveaux (cote des planchers, NGF)', 'Toiture (NGF)'], ...t.plats.flatMap((p) => { const e = elevationDe(p); return e ? [[p.grp || '(sans ouvrage)', p.nom, `${libelleElev(e)} · ${fmtNum(e.hEt, 2)} m`, e.niveaux.map((nv) => `${nv.nom} ${fmtNum(nv.z, 2)}`).join(' · '), `${e.toit === 'pans' ? 'égout' : 'dalle'} ${fmtNum(e.zHaut, 2)} · ${e.toit === 'pans' ? 'faîtage' : 'acrotère'} ${fmtNum(e.zHaut + hToit(e), 2)}`]] : [] })] }]
   const imprimer = () => {
     const avant = useUI.getState().terrPlie ?? []
-    if (!avant.length) { imprimerTerrass(project.name); return }
+    if (!avant.length) { imprimerTerrass(project.name, niveauxImp()); return }
     useUI.getState().set({ terrPlie: [] })
-    setTimeout(() => { imprimerTerrass(project.name); setTimeout(() => useUI.getState().set({ terrPlie: avant }), 1000) }, 300)
+    setTimeout(() => { imprimerTerrass(project.name, niveauxImp()); setTimeout(() => useUI.getState().set({ terrPlie: avant }), 1000) }, 300)
   }
   const pPlats = usePli('plats'), pSd = usePli('sondages'), pVol = usePli('volumes'), pVues = usePli('vues')
   const hSem = t.hSem ?? 1 // épaisseur maximale de semelle (m), au-delà : gros béton
@@ -167,9 +172,11 @@ export function TerrassPage() {
     const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows()), 'Terrassements')
-    const pf = [['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Épaisseur structure (m)', 'Fond de forme (NGF)', 'Surface (m²)', 'Sondages', 'Déblai moyen (m)', 'Remblai moyen (m)', 'Volume déblai (m³)', 'Volume remblai (m³)'],
-      ...t.plats.map((p) => { const v = volumes(toutes, p); return [p.grp || '(sans ouvrage)', p.nom, p.zFini ?? '', p.ep, ok(p.zFini) ? Math.round(((p.zFini as number) - p.ep) * 1000) / 1000 : '', p.surf ?? '', v.n, v.hD ?? '', v.hR ?? '', v.vD ?? '', v.vR ?? ''] })]
+    const pf = [['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Épaisseur structure (m)', 'Fond de forme (NGF)', 'Surface (m²)', 'Sondages', 'Déblai moyen (m)', 'Remblai moyen (m)', 'Volume déblai (m³)', 'Volume remblai (m³)', 'Élévation', 'Hauteur d’étage (m)', 'Toiture', 'Haut du dernier niveau (NGF)', 'Acrotère / faîtage (NGF)'],
+      ...t.plats.map((p) => { const v = volumes(toutes, p); return [p.grp || '(sans ouvrage)', p.nom, p.zFini ?? '', p.ep, ok(p.zFini) ? Math.round(((p.zFini as number) - p.ep) * 1000) / 1000 : '', p.surf ?? '', v.n, v.hD ?? '', v.hR ?? '', v.vD ?? '', v.vR ?? '', ...((e) => (e ? [libelleElev(e), e.hEt, e.toit === 'pans' ? 'deux pans' : 'toit-terrasse', e.zHaut, Math.round((e.zHaut + hToit(e)) * 1000) / 1000] : ['', '', '', '', '']))(elevationDe(p))] })]
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pf), 'Plateformes')
+    const niv = t.plats.flatMap((p) => { const e = elevationDe(p); return e ? [...e.niveaux.map((nv) => [p.grp || '(sans ouvrage)', p.nom, nv.nom, nv.z]), [p.grp || '(sans ouvrage)', p.nom, e.toit === 'pans' ? 'Égout de toiture' : 'Toiture', e.zHaut], [p.grp || '(sans ouvrage)', p.nom, e.toit === 'pans' ? 'Faîtage' : 'Acrotère', Math.round((e.zHaut + hToit(e)) * 1000) / 1000]] : [] })
+    if (niv.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ouvrage', 'Plateforme', 'Niveau', 'Cote (NGF)'], ...niv]), 'Niveaux')
     download(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), `${slug(project.name)}_terrassements_${stamp()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     toast.success('Classeur Excel exporté')
   }
@@ -222,7 +229,8 @@ export function TerrassPage() {
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-20" value={p.ep} decimals={2} min={0} ariaLabel="Épaisseur de structure (m)" title="Dallage + couche de forme, sous le niveau fini" onCommit={(z) => editT((x) => { x.plats[i].ep = Math.max(0, z ?? 0) })} /></td>
                       <td className="num whitespace-nowrap px-3 py-1.5">{ok(p.zFini) ? `${f2((p.zFini as number) - p.ep)} NGF` : '—'}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-xs">
-                        <div className="flex items-center gap-1" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 7 sur la coupe, la vue de dessus et la 3D.">
+                        <span className="hidden print:inline">{resumeElev(elevationDe(p)) || '—'}</span>
+                        <div className="flex items-center gap-1 print:hidden" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 7 sur la coupe, la vue de dessus et la 3D.">
                           <span className="text-muted-foreground">R+</span>
                           <NumInput className="h-8 w-11" value={p.etages ?? null} decimals={0} min={0} max={60} placeholder="—" ariaLabel="Nombre d’étages au-dessus du RDC" onCommit={(z) => editT((x) => { if (z === null) delete x.plats[i].etages; else x.plats[i].etages = Math.max(0, Math.round(z)) })} />
                           <span className="ml-1 text-muted-foreground">×</span>
