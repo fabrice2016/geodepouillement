@@ -135,7 +135,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // déblais retirés (fantôme)
     if (ph >= 2 && vides) {
       const T = new Float32Array(N), B = new Float32Array(N)
-      for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 6 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // phase 6 : le fantôme s'arrête sur le dallage
+      for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 && m.plein[n] ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 6 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // phase 6 : le fantôme s'arrête sur le dallage
       add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03), mat(C.deb, 0.18), 3)
     }
     // purges : matériau de substitution
@@ -155,16 +155,14 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const h = p.zFF - p.z
       if (h > hSem + 0.01) { box(p.x, p.y, p.b, p.z + hSem, p.z, C.sem); box(p.x, p.y, p.b, p.zFF, p.z + hSem, C.gb) } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem)
     }
-    // dallage sur couche de forme, ou plancher porté sur vide sanitaire, à l'emprise exacte
-    if (ph >= 6) m.emps.forEach((e) => {
+    // dallage sur couche de forme, ou plancher porté sur vide sanitaire : sur le fond de forme plein de l'emprise (talus exclus)
+    if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
       if (zf === null) return
-      const shape = new THREE.Shape(e.pts.map(([x, y]) => new THREE.Vector2(x - cx, y - cy)))
-      const slab = (zt: number, zb: number, c: string, op = 1) => {
+      const dans = (n: number) => m.emp[n] === k && m.plein[n] === 1
+      const slab = (zt: number, zb: number, c: string) => {
         if (zt - zb < 0.005) return
-        const g = new THREE.ExtrudeGeometry(shape, { depth: (zt - zb) * ve, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, Y(zb), 0)
-        const me = new THREE.Mesh(g, mat(c, op)); root.add(me)
-        const eg = new THREE.EdgesGeometry(g, 30); root.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: '#475569', clippingPlanes: clip })))
+        add(prism(new Float32Array(N).fill(zt), new Float32Array(N).fill(zb), dans, 0.001), mat(c), 0, '#64748b')
       }
       if (vs) {
         slab(zf, zf - DAL_EP, C.dal)

@@ -48,8 +48,8 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
       const n = j * w + i, d = m.tn[n] - m.des[n], o = ((ny - j) * w + i) * 4 // ligne retournée : le nord en haut
       let c: number[] | null = null, a = 150
-      if (ph >= 6 && m.emp[n] >= 0) { c = DAL; a = 225 }
-      else if (ph >= 3 && m.purge[n] > 0.02 && m.emp[n] >= 0) c = mix(hex('#e7e5e4'), PUR, m.purge[n] / mp)
+      if (ph >= 6 && m.plein[n]) { c = DAL; a = 225 }
+      else if (ph >= 3 && m.purge[n] > 0.02 && m.plein[n]) c = mix(hex('#e7e5e4'), PUR, m.purge[n] / mp)
       else if (ph >= 4 && d < -0.02) c = mix(REM0, REM1, -d / mr)
       else if (ph >= 2 && d > 0.02) { c = vides ? mix(DEB0, DEB1, d / mc) : VIDE; a = vides ? 150 : 235 }
       else if (ph === 1) { c = mix(TN0, TN1, (m.tn[n] - t0) / ((t1 - t0) || 1)); a = 70 }
@@ -126,7 +126,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
         {hv >= 0 && hover && (() => { const t = m.tn[hv], d = m.des[hv], k = m.emp[hv]
           return <div className="pointer-events-none absolute z-10 rounded-md border bg-card/95 px-2.5 py-1.5 text-[11px] shadow" style={{ left: Math.min(hover.px + 14, W - 200), top: Math.max(4, hover.py - 70) }}>
             {k >= 0 && <div className="font-semibold">{empNom(k).grp || 'Sans ouvrage'}</div>}
-            <div>TN <b className="num">{f2(t)}</b>{Math.abs(t - d) > 0.02 && <> · {k >= 0 ? 'fond de forme' : 'talus'} <b className="num">{f2(d)}</b></>}</div>
+            <div>TN <b className="num">{f2(t)}</b>{Math.abs(t - d) > 0.02 && <> · {m.plein[hv] ? 'fond de forme' : 'talus'} <b className="num">{f2(d)}</b></>}</div>
             {Math.abs(t - d) > 0.02 && <div className={cn('font-semibold', t > d ? 'text-[#c2410c]' : 'text-[#15803d]')}>{t > d ? 'Déblai' : 'Remblai'} {f2(Math.abs(t - d))} m</div>}
             {m.purge[hv] > 0.02 && <div className="text-[#78716c]">Purge {f2(m.purge[hv])} m</div>}
           </div> })()}
@@ -140,7 +140,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
         <span>Volumes du modèle (talus compris) : déblai <b className="num text-foreground">{fmtNum(m.vol.deb, 0)} m³</b> · remblai <b className="num text-foreground">{fmtNum(m.vol.rem, 0)} m³</b>{m.vol.purge > 0.5 && <> · purges <b className="num text-foreground">{fmtNum(m.vol.purge, 0)} m³</b></>}</span>
-        <span className="ml-auto">Terrain naturel et purges interpolés entre sondages ; emprises tracées sur le plan d’implantation (tirets : enveloppe des sondages élargie de 2 m) ; talus {fmtNum(m.pen, 2)} H / 1 V. Ordres de grandeur, à confirmer avec un levé topographique.</span>
+        <span className="ml-auto">Terrain naturel et purges interpolés entre sondages ; tout reste dans les emprises tracées sur le plan d’implantation (tirets : enveloppe des sondages élargie de 2 m), talus compris, crête sur le contour ; talus {fmtNum(m.pen, 2)} H / 1 V. Ordres de grandeur, à confirmer avec un levé topographique.</span>
       </div>
     </Card>
   )

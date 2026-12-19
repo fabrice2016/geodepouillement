@@ -12,21 +12,26 @@ describe('modèle de terrain des terrassements', () => {
   const S = [sd('a', 0, 0), sd('b', 20, 0), sd('c', 20, 20), sd('d', 0, 20)]
   const project = { crs: 'local', sondages: S, layers: [{ id: 'L1', name: 'Limon', color: '#aaa' }], emprises: [{ id: 'e', grp: 'A', pts: [[5, 5], [15, 5], [15, 15], [5, 15]] }] } as unknown as Project
 
-  it('déblaie l’emprise jusqu’au fond de forme et raccorde le terrain par un talus', () => {
+  it('déblaie l’emprise jusqu’au fond de forme, talus compris dans l’emprise', () => {
     const m = construireModele(project, S.map((s) => ligne(s)), pos)!
     expect(m.emps).toHaveLength(1)
     expect(m.emps[0].trace).toBe(true)
     const at = (x: number, y: number) => { const i = Math.round((x - m.x0) / m.step), j = Math.round((y - m.y0) / m.step); return j * (m.nx + 1) + i }
     expect(m.des[at(10, 10)]).toBeCloseTo(9, 5) // dans l'emprise : fond de forme
     expect(m.tn[at(10, 10)]).toBeCloseTo(10, 3)
-    expect(m.des[at(10, 0)]).toBeCloseTo(10, 3) // à 5 m de l'emprise, au-delà du talus (1 m × 1,5) : terrain naturel
-    expect(m.vol.deb).toBeGreaterThan(100) // ≈ 100 m² × 1 m + talus
+    expect(m.des[at(10, 0)]).toBeCloseTo(10, 3) // hors de l'emprise : terrain naturel intact
+    expect(m.des[at(5, 10)]).toBeCloseTo(10, 1) // crête du talus sur le contour
+    expect(Math.abs(m.des[at(5.75, 10)] - 9.5)).toBeLessThan(0.15) // talus 3/2 à l'intérieur (nœud de grille le plus proche)
+    expect(m.plein[at(10, 10)]).toBe(1)
+    expect(m.plein[at(5.75, 10)]).toBe(0)
+    expect(m.vol.deb).toBeGreaterThan(70) // ≈ 100 m² × 1 m moins le talus intérieur
+    expect(m.vol.deb).toBeLessThan(100)
     expect(m.vol.rem).toBeLessThan(1)
   })
 
   it('retire le sol déblayé à partir de la phase 2', () => {
     const m = construireModele(project, S.map((s) => ligne(s)), pos)!
-    const n = m.emp.findIndex((k) => k === 0)
+    const n = m.plein.findIndex((v) => v === 1)
     expect(surfaces(m, 1).sol[n]).toBeCloseTo(10, 3)
     expect(surfaces(m, 2).sol[n]).toBeCloseTo(9, 3)
   })

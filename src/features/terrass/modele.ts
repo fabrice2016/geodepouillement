@@ -8,7 +8,8 @@ import { interfacesOf, layerOrder, smoothR2 } from '@/features/iso/volume'
  * Modèle de terrain des terrassements (vue de dessus et 3D), sur une grille régulière en coordonnées du plan (m) :
  *  · terrain naturel interpolé entre les sondages (inverse de la distance au carré, lissé) ;
  *  · emprise de chaque ouvrage : celle tracée sur le plan d'implantation, sinon l'enveloppe de ses sondages élargie de 2 m ;
- *  · fond de terrassement : fond de forme de la plateforme dans l'emprise, puis talus (pente du projet) jusqu'au terrain naturel autour ;
+ *  · fond de terrassement : tout reste dans l'emprise ; la crête (ou le pied) du talus est sur son contour, puis le talus (pente du projet)
+ *    rejoint le fond de forme en retrait à l'intérieur (« plein ») ; hors des emprises, le terrain naturel n'est pas touché ;
  *  · purges : épaisseur interpolée entre les sondages de l'ouvrage, sous le fond de forme (déblai) ou sous le terrain naturel (remblai) ;
  *  · couches de sol : interfaces interpolées entre sondages, comme le modèle en volume des iso-valeurs ;
  *  · fondations : un plot au droit de chaque sondage qui a une cote d'assise.
@@ -19,6 +20,8 @@ export interface Modele {
   x0: number; y0: number; step: number; nx: number; ny: number
   /** valeurs aux nœuds ((nx + 1) × (ny + 1), ligne par ligne) */
   tn: Float32Array; des: Float32Array; purge: Float32Array; emp: Int16Array
+  /** nœud sur le fond de forme plein de l'emprise (hors talus) */
+  plein: Uint8Array
   /** interfaces des couches (NGF) : S[0] = terrain naturel … S[K] = fond des sondages */
   S: Float32Array[]; order: string[]
   nappe: Float32Array | null
@@ -83,12 +86,12 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   }
 
   // grille : emprises, talus et sondages
-  const reach = Math.min(30, Math.max(3, ...emps.map((e) => Math.max(...L.map((l) => Math.abs((l.tn as number) - e.zFF))) * pen + 2)))
+  const reach = 4 // marge de terrain naturel autour des emprises et des sondages (m)
   const xs = [...P.map((p) => p[0]), ...emps.flatMap((e) => e.pts.map((q) => q[0]))], ys = [...P.map((p) => p[1]), ...emps.flatMap((e) => e.pts.map((q) => q[1]))]
   const x0 = Math.min(...xs) - reach, x1 = Math.max(...xs) + reach, y0 = Math.min(...ys) - reach, y1 = Math.max(...ys) + reach
   const step = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 110)
   const nx = Math.max(2, Math.ceil((x1 - x0) / step)), ny = Math.max(2, Math.ceil((y1 - y0) / step)), N = (nx + 1) * (ny + 1)
-  const tn = new Float32Array(N), des = new Float32Array(N), purge = new Float32Array(N), emp = new Int16Array(N).fill(-1)
+  const tn = new Float32Array(N), des = new Float32Array(N), purge = new Float32Array(N), emp = new Int16Array(N).fill(-1), plein = new Uint8Array(N)
   const aires = emps.map((e) => aire(e.pts))
   // purges : interpolées entre les sondages de chaque ouvrage
   const purgeAt = emps.map((e) => {
@@ -102,16 +105,11 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
     let k = -1
     emps.forEach((e, q) => { if (dansPolygone(x, y, e.pts) && (k < 0 || aires[q] < aires[k])) k = q })
     if (k >= 0) {
-      emp[n] = k; des[n] = emps[k].zFF
-      const pa = purgeAt[k]; if (pa) purge[n] = Math.max(0, pa(x, y))
-    } else { // talus autour des emprises : on garde celui qui écarte le plus du terrain naturel
-      let d = t
-      for (const e of emps) {
-        const dd = distPoly(x, y, e.pts), c = t > e.zFF ? Math.min(t, e.zFF + dd / pen) : Math.max(t, e.zFF - dd / pen)
-        if (Math.abs(t - c) > Math.abs(t - d)) d = c
-      }
-      des[n] = d
-    }
+      emp[n] = k
+      const e = emps[k], dd = distPoly(x, y, e.pts)
+      des[n] = t > e.zFF ? Math.max(e.zFF, t - dd / pen) : Math.min(e.zFF, t + dd / pen) // talus intérieur depuis le contour
+      if (Math.abs(des[n] - e.zFF) < 1e-4) { plein[n] = 1; const pa = purgeAt[k]; if (pa) purge[n] = Math.max(0, pa(x, y)) }
+    } else des[n] = t
   }
 
   // couches de sol (interfaces interpolées, en NGF)
@@ -152,7 +150,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   let zMin = Math.min(...zs.map((z, n) => z - (n < N ? 0 : purge[n - N]))), zMax = Math.max(...zs, ...emps.map((e) => e.zFini ?? e.zFF))
   for (const p of plots) zMin = Math.min(zMin, p.z)
   if (K) { let m = Infinity; const B = S[K]; for (let n = 0; n < N; n++) m = Math.min(m, B[n]); zMin = Math.min(zMin, m) }
-  return { x0, y0, step, nx, ny, tn, des, purge, emp, S, order, nappe, emps, plots, sond, pen, zMin, zMax, vol: { deb, rem, purge: vp } }
+  return { x0, y0, step, nx, ny, tn, des, purge, emp, plein, S, order, nappe, emps, plots, sond, pen, zMin, zMax, vol: { deb, rem, purge: vp } }
 }
 
 /**
