@@ -77,57 +77,82 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     }
     /**
      * Volume entre deux surfaces de la grille, fermé par des parois là où il s'arrête.
-     * clip : champ signé (≥ 0 gardé) ; les cellules traversées sont découpées exactement sur son isoligne 0
-     * (carrés marchants), où l'épaisseur est nulle (pied ou crête de talus sur le contour de l'emprise) : pas de marches.
+     * Les cellules traversées par une ligne de rupture sont découpées exactement sur cette ligne (carrés marchants)
+     * au lieu d'être pliées en diagonale : pas de marches d'escalier. Sur la ligne, les cotes sont recalculées (at) :
+     *  · « bord » : pied ou tête du talus sur le fond de forme plein → fond de forme de l'emprise ;
+     *  · « dedans » : contour de l'emprise → terrain naturel intact (crête du déblai, pied du remblai).
+     * keep : ne garder que l'intérieur (côté ≥ 0).
      */
-    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, clip?: ArrayLike<number>) => {
+    type Env = { tn: number; des: number; purge: number; S: number[]; k: number }
+    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans'; keep?: boolean }
+    type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env }
+    const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n] })
+    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, cuts: Cut[] = [], at?: (e: Env) => [number, number]) => {
       const out: number[] = []
       const th = (n: number) => T[n] - B[n]
       const ids = (i: number, j: number) => { const a = j * W1 + i; return [a, a + 1, a + W1 + 1, a + W1] }
       const bad = (n: number) => !inc(n) || Number.isNaN(T[n]) || Number.isNaN(B[n])
-      const full = (i: number, j: number) => {
-        if (i < 0 || j < 0 || i >= icut || j >= ny) return false
+      const keepOut = (c: number[]) => cuts.some((k) => k.keep && c.every((n) => k.f[n] < 0))
+      const mixed = (c: number[]) => cuts.some((k) => { const sg = c.map((n) => k.f[n] >= 0); return sg.some(Boolean) && !sg.every(Boolean) })
+      const present = (i: number, j: number) => {
+        if (i < 0 || j < 0 || i >= icut || i >= nx || j >= ny) return false
         const c = ids(i, j)
-        if (c.some(bad)) return false
-        if (clip && c.some((n) => clip[n] < 0)) return false
-        return Math.max(...c.map(th)) > min
+        if (c.some(bad) || keepOut(c)) return false
+        return mixed(c) || Math.max(...c.map(th)) > min
       }
       const P = (i: number, j: number, top: boolean) => { const n = j * W1 + i; out.push(X(x0 + i * step), Y(top ? T[n] : Math.min(B[n], T[n])), Z(y0 + j * step)) }
       const wall = (a: [number, number], b: [number, number]) => { P(a[0], a[1], true); P(b[0], b[1], true); P(b[0], b[1], false); P(a[0], a[1], true); P(b[0], b[1], false); P(a[0], a[1], false) }
-      const tri = (p: number[][], top: boolean) => { for (let q = 1; q + 1 < p.length; q++) { const o = top ? [0, q, q + 1] : [0, q + 1, q]; for (const r of o) out.push(p[r][0], p[r][1], p[r][2]) } }
-      for (let j = 0; j < ny; j++) for (let i = 0; i < Math.min(nx, icut); i++) {
-        if (full(i, j)) {
-          P(i, j, true); P(i + 1, j, true); P(i + 1, j + 1, true); P(i, j, true); P(i + 1, j + 1, true); P(i, j + 1, true)
-          P(i, j, false); P(i + 1, j + 1, false); P(i + 1, j, false); P(i, j, false); P(i, j + 1, false); P(i + 1, j + 1, false)
-          // parois là où le volume s'arrête (sauf contre une cellule découpée : épaisseur nulle sur le contour)
-          const cut = (a: number, b: number) => !!clip && a >= 0 && b >= 0 && a < icut && b < ny && ids(a, b).some((n) => clip[n] < 0) && ids(a, b).some((n) => clip[n] >= 0)
-          if (!full(i, j - 1) && !cut(i, j - 1)) wall([i, j], [i + 1, j])
-          if (!full(i + 1, j) && !cut(i + 1, j)) wall([i + 1, j], [i + 1, j + 1])
-          if (!full(i, j + 1) && !cut(i, j + 1)) wall([i + 1, j + 1], [i, j + 1])
-          if (!full(i - 1, j) && !cut(i - 1, j)) wall([i, j + 1], [i, j])
-          continue
-        }
-        if (!clip) continue
-        const c = ids(i, j)
-        if (c.some(bad)) continue
-        const v = c.map((n) => clip[n])
-        if (v.every((q) => q < 0) || v.every((q) => q >= 0)) continue
-        if (Math.max(...c.filter((n, q) => v[q] >= 0).map(th)) <= min) continue
-        const G: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
-        const top: number[][] = [], bot: number[][] = []
-        for (let e = 0; e < 4; e++) {
-          const na = c[e], nb = c[(e + 1) % 4], a = v[e], b = v[(e + 1) % 4], ga = G[e], gb = G[(e + 1) % 4]
-          if (a >= 0) { const x = X(x0 + ga[0] * step), z = Z(y0 + ga[1] * step); top.push([x, Y(T[na]), z]); bot.push([x, Y(Math.min(B[na], T[na])), z]) }
-          if ((a >= 0) !== (b >= 0)) {
-            const t = a / (a - b), x = X(x0 + (ga[0] + (gb[0] - ga[0]) * t) * step), z = Z(y0 + (ga[1] + (gb[1] - ga[1]) * t) * step)
-            const yb = Y(B[na] + (B[nb] - B[na]) * t) // épaisseur nulle sur le contour
-            top.push([x, yb, z]); bot.push([x, yb, z])
+      const pt = (v: V, top: boolean) => out.push(X(x0 + v.gx * step), Y(top ? v.t : Math.min(v.b, v.t)), Z(y0 + v.gy * step))
+      const lerp = (p: number, q: number, u: number) => p + (q - p) * u
+      /** coupe un polygone selon le signe du champ de rupture q : [côté ≥ 0, côté < 0] */
+      const split = (poly: V[], q: number, kind: Cut['kind']): [V[], V[]] => {
+        const pos: V[] = [], neg: V[] = []
+        for (let r = 0; r < poly.length; r++) {
+          const A = poly[r], Bv = poly[(r + 1) % poly.length], fa = A.f[q], fb = Bv.f[q]
+          ;(fa >= 0 ? pos : neg).push(A)
+          if ((fa >= 0) !== (fb >= 0)) {
+            const u = fa / (fa - fb), dIn = fa >= 0 ? A : Bv
+            const tn = lerp(A.e.tn, Bv.e.tn, u), k = dIn.e.k >= 0 ? dIn.e.k : A.e.k >= 0 ? A.e.k : Bv.e.k
+            const des = kind === 'bord' && k >= 0 ? m.emps[k].zFF : kind === 'dedans' ? tn : lerp(A.e.des, Bv.e.des, u)
+            const e: Env = { tn, des, purge: lerp(A.e.purge, Bv.e.purge, u), S: A.e.S.map((v, r2) => lerp(v, Bv.e.S[r2], u)), k }
+            const [t, b] = at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
+            const X0: V = { gx: lerp(A.gx, Bv.gx, u), gy: lerp(A.gy, Bv.gy, u), t, b, f: A.f.map((v, r2) => lerp(v, Bv.f[r2], u)), e }
+            pos.push(X0); neg.push(X0)
           }
         }
-        tri(top, true); tri(bot, false)
+        return [pos, neg]
+      }
+      for (let j = 0; j < ny; j++) for (let i = 0; i < Math.min(nx, icut); i++) {
+        if (!present(i, j)) continue
+        const c = ids(i, j)
+        if (!mixed(c)) {
+          P(i, j, true); P(i + 1, j, true); P(i + 1, j + 1, true); P(i, j, true); P(i + 1, j + 1, true); P(i, j + 1, true)
+          P(i, j, false); P(i + 1, j + 1, false); P(i + 1, j, false); P(i, j, false); P(i, j + 1, false); P(i + 1, j + 1, false)
+        } else {
+          const G: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
+          let polys: V[][] = [c.map((n, q) => ({ gx: G[q][0], gy: G[q][1], t: T[n], b: B[n], f: cuts.map((k) => k.f[n]), e: envAt(n) }))]
+          cuts.forEach((k, q) => {
+            const nxt: V[][] = []
+            for (const pl of polys) { const [ps, ng] = split(pl, q, k.kind); if (ps.length >= 3) nxt.push(ps); if (!k.keep && ng.length >= 3) nxt.push(ng) }
+            polys = nxt
+          })
+          for (const pl of polys) {
+            if (Math.max(...pl.map((v) => v.t - v.b)) <= 0.002) continue
+            for (let q = 1; q + 1 < pl.length; q++) { pt(pl[0], true); pt(pl[q], true); pt(pl[q + 1], true); pt(pl[0], false); pt(pl[q + 1], false); pt(pl[q], false) }
+          }
+        }
+        // parois là où le volume s'arrête (bord du bloc, découpe, fin d'une couche)
+        if (!present(i, j - 1)) wall([i, j], [i + 1, j])
+        if (!present(i + 1, j)) wall([i + 1, j], [i + 1, j + 1])
+        if (!present(i, j + 1)) wall([i + 1, j + 1], [i, j + 1])
+        if (!present(i - 1, j)) wall([i, j + 1], [i, j])
       }
       return out
     }
+    const RUPT: Cut[] = [{ f: m.bord, kind: 'bord' }, { f: m.dedans, kind: 'dedans' }]
+    const DANS: Cut[] = [{ f: m.dedans, kind: 'dedans', keep: true }, { f: m.bord, kind: 'bord' }]
+    /** toit du sol en place en un point quelconque (même règle que surfaces(), hors fouilles) */
+    const solAt = (e: Env) => { let v = ph >= 2 ? Math.min(e.tn, e.des) : e.tn; if (ph >= 3 && e.purge > 0.01) v = Math.min(v, Math.min(e.tn, e.des) - e.purge); return v }
     const box = (x: number, y: number, b: number, zt: number, zb: number, c: string, op = 1, edge = '#334155') => {
       const g = new THREE.BoxGeometry(b, Math.max(0.01, (zt - zb) * ve), b), me = new THREE.Mesh(g, mat(c, op))
       me.position.set(X(x), (Y(zt) + Y(zb)) / 2, Z(y)); me.renderOrder = op < 1 ? 2 : 0; root.add(me)
@@ -153,30 +178,32 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Math.max(zBot, Math.min(m.S[k][n], sol[n])); B[n] = Math.max(zBot, Math.min(m.S[k + 1][n], sol[n])) }
       const L = project.layers.find((l) => l.id === m.order[k])
-      add(prism(T, B), mat(L?.color ?? C.sol), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
+      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), Math.max(zBot, Math.min(e.S[k + 1], v))] }), mat(L?.color ?? C.sol), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
     }
     // sous le dernier sondage : terrain non reconnu, grisé
     const S_K = K ? m.S[K] : null
     const T0 = new Float32Array(N), B0 = new Float32Array(N).fill(zBot)
     for (let n = 0; n < N; n++) T0[n] = Math.max(zBot, Math.min(S_K ? S_K[n] : sol[n], sol[n]))
-    add(prism(T0, B0), mat(K ? '#e5e7eb' : C.sol, K ? 0.55 : 1), 0, '#9ca3af')
+    add(prism(T0, B0, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(K ? e.S[K] : v, v)), zBot] }), mat(K ? '#e5e7eb' : C.sol, K ? 0.55 : 1), 0, '#9ca3af')
 
     // déblais retirés (fantôme)
     if (ph >= 2 && vides) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 && m.plein[n] ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 6 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // phase 6 : le fantôme s'arrête sur le dallage
-      add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03, m.dedans), mat(C.deb, 0.18), 3)
+      add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03, DANS, (e) => [e.tn, Math.min(e.tn, e.des)]), mat(C.deb, 0.18), 3)
     }
     // purges : matériau de substitution
     if (ph >= 3) {
-      const B = new Float32Array(N); for (let n = 0; n < N; n++) B[n] = sub[n] - m.purge[n]
-      add(prism(sub, B, (n) => !Number.isNaN(sub[n]) || m.purge[n] <= 0.01), mat(C.sub), 0, '#78716c')
+      // substitution : sous le fond de forme plein, amincie jusqu'au pied du talus
+      const Ts = new Float32Array(N), B = new Float32Array(N)
+      for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n] }
+      add(prism(Ts, B, undefined, 0.01, DANS, (e) => { const top = Math.min(e.tn, e.des); return e.purge > 0.01 ? [top, top - e.purge] : [top, top] }), mat(C.sub), 0, '#78716c')
     }
     // remblais
     if (ph >= 4) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Number.isNaN(rem[n]) ? m.tn[n] : rem[n]; B[n] = m.tn[n] }
-      add(prism(T, B, () => true, 0.03, m.dedans), mat(C.rem), 0, '#15803d')
+      add(prism(T, B, () => true, 0.03, DANS, (e) => [e.des > e.tn + 0.01 ? e.des : e.tn, e.tn]), mat(C.rem), 0, '#15803d')
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
