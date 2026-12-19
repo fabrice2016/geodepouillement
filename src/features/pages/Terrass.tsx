@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown, Download, FileSpreadsheet, Mountain, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
+import { ChevronDown, Copy, Download, FileSpreadsheet, Mountain, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
 import { imprimerTerrass } from './terrassPrint'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, NumInput, PageHeader, Swatch } from '@/components/common'
+import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
 import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
@@ -32,6 +33,36 @@ import { PhaseBar } from '@/features/terrass/phasage'
 const TerrassScene3D = React.lazy(() => import('@/features/terrass/TerrassScene3D'))
 
 const f2 = (v: number | null | undefined, d = 2) => (ok(v) ? fmtNum(v as number, d) : '—')
+/** Colonnes du tableau « Au droit des sondages » : clé, en-tête à l'écran, en-tête dans Word, valeur copiée */
+const pos = (v: number | null | undefined) => ((v ?? 0) > 0 ? f2(v) : '—')
+const SCOL: [string, string, string, (l: LigneTerrass) => string][] = [
+  ['sd', 'Sondage', 'Sondage', (l) => l.sd.name],
+  ['pf', 'Plateforme', 'Plateforme', (l) => l.pl?.nom ?? '—'],
+  ['tn', 'TN (NGF)', 'TN (NGF)', (l) => f2(l.tn)],
+  ['fini', 'Niveau fini (NGF)', 'Niveau fini (NGF)', (l) => f2(l.zFini)],
+  ['pfini', 'Prof. /TN', 'Prof. niveau fini /TN (m)', (l) => f2(l.profFini)],
+  ['ff', 'Fond de forme (NGF)', 'Fond de forme (NGF)', (l) => f2(l.zFF)],
+  ['pff', 'Prof. /TN', 'Prof. fond de forme /TN (m)', (l) => f2(l.profFF)],
+  ['deb', 'Déblai (m)', 'Déblai (m)', (l) => pos(l.deblai)],
+  ['rem', 'Remblai (m)', 'Remblai (m)', (l) => pos(l.remblai)],
+  ['couche', 'Couche au fond de forme', 'Couche au fond de forme', (l) => l.couche ?? '—'],
+  ['purge', 'Purge (m)', 'Purge (m)', (l) => pos(l.purge)],
+  ['nappe', 'Nappe (NGF)', 'Nappe (NGF)', (l) => f2(l.zNappe)],
+  ['mnappe', 'Marge / nappe', 'Marge fond de forme / nappe (m)', (l) => f2(l.margeNappe)],
+  ['anc', 'Couche d’ancrage', 'Couche d’ancrage', (l) => (l.ancNom ? `${l.ancNom} + ${f2(l.ancH)} m` : '—')],
+  ['toit', 'Toit (m/TN)', 'Toit couche d’ancrage (m/TN)', (l) => f2(l.toitAnc)],
+  ['ass', 'Assise (NGF)', 'Assise (NGF)', (l) => f2(l.zAssise) + (l.assiseForcee ? ' (forcée)' : '')],
+  ['pass', 'Prof. assise /TN', 'Prof. d’assise /TN (m)', (l) => f2(l.profAssise)],
+  ['hfond', 'Fondation /FF', 'Fondation sous fond de forme (m)', (l) => f2(l.hFond)],
+  ['mass', 'Assise / nappe', 'Marge assise / nappe (m)', (l) => f2(l.margeNappeAssise)],
+  ['fouille', 'Fouille /TN', 'Fouille /TN (m)', (l) => pos(l.fouille)],
+  ['talus', 'Talus (m)', 'Emprise du talus (m)', (l) => pos(l.emprise)],
+  ['F', 'F talus', 'F talus', (l) => (l.paroi && (l.fouille ?? 0) > 0 ? 'soutènement' : ok(l.stab?.F) && (l.fouille ?? 0) > 0 ? `${f2(l.stab!.F)} ${l.stab!.cond ?? ''}`.trim() : '—')],
+  ['sousn', 'Sous nappe', 'Sous la nappe (m)', (l) => pos(l.sousNappe)],
+  ['pl', 'Pl* sous assise', 'Pl* sous assise (MPa)', (l) => f2(l.plAss)],
+  ['blind', 'Blindage', 'Blindage', (l) => l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée')).join(' · ') || '—'],
+]
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const SANS = '__sans'
 const AUTO = '__auto'
 const AUCUNE = '__aucune'
@@ -130,6 +161,21 @@ export function TerrassPage() {
   const sansOuvrage = project.sondages.some((s) => !s.grp)
   const ouvrages: [string, string][] = [...groupes.map((g) => [g, g] as [string, string]), ...(sansOuvrage || !groupes.length ? [[SANS, groupes.length ? '(sans ouvrage)' : 'Tous les sondages'] as [string, string]] : [])]
   const lignes = React.useMemo(() => list.map((s) => ligneTerrass(project, s)), [project, list])
+  // tableau « Au droit des sondages » : colonnes masquées et sondages écartés (menu Colonnes & sondages), repris par la copie Word et l'impression
+  const hideCols = useUI((st) => st.terrHideCols) ?? [], offSd = useUI((st) => st.terrOffSd) ?? []
+  const v = (k: string) => !hideCols.includes(k)
+  const span = (a: string, b: string) => { const i = SCOL.findIndex((c) => c[0] === a), j = SCOL.findIndex((c) => c[0] === b); return Math.max(1, SCOL.slice(i, j + 1).filter(([k]) => v(k)).length) }
+  const lignesV = lignes.filter((l) => !offSd.includes(l.sd.id))
+  const copyWord = async () => {
+    const cols = SCOL.filter(([k]) => v(k))
+    const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999;font-weight:bold">${esc(t)}</th>`
+    const td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i === 0 || /couche|anc|pf|blind/.test(cols[i][0]) ? 'left' : 'center'}">${esc(t)}</td>`
+    const head = cols.map((c) => c[2]), lines = lignesV.map((l) => cols.map((c) => c[3](l)))
+    const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${lines.map((r, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${r.map(td).join('')}</tr>`).join('')}</table>`
+    const txt = [head, ...lines].map((r) => r.join('\t')).join('\n')
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Tableau copié : collez-le dans Word', { description: `${lines.length} sondage(s), ${cols.length} colonne(s)` }) }
+    catch { try { await navigator.clipboard.writeText(txt); toast.success('Tableau copié (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
+  }
   const toutes = React.useMemo(() => project.sondages.map((s) => ligneTerrass(project, s)), [project])
   const purge = new Set(purgeIds(project))
   const gtrCls = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), g.clsPv])), [project, list])
@@ -328,20 +374,25 @@ export function TerrassPage() {
           <div className={cn('flex items-center gap-2 px-4 py-3', !pSd.plie && 'border-b')}>
             <TitrePli titre="Au droit des sondages" {...pSd} />
             <span className="text-xs text-muted-foreground">Déblai et remblai jusqu’au fond de forme · profondeurs comptées depuis le TN</span>
+            {!pSd.plie && <>
+              <ColsTestsMenu label="Colonnes & sondages" testsTitle="Sondages pris en compte" cols={SCOL.map(([k, h, w]) => [k, h === w ? h : `${h} · ${w}`])} hiddenCols={hideCols} onCols={(x) => useUI.getState().set({ terrHideCols: x })}
+                tests={lignes.map((l) => [l.sd.id, l.sd.grp ? `${l.sd.name} · ${l.sd.grp}` : l.sd.name])} offTests={offSd} onTests={(x) => useUI.getState().set({ terrOffSd: x })} />
+              <Button size="sm" variant="outline" onClick={() => void copyWord()} disabled={!lignesV.length}><Copy /> Copier pour Word</Button>
+            </>}
           </div>
           {!pSd.plie && <>
           <div className="overflow-x-auto" data-tprint="Au droit des sondages">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Sondage', 'Plateforme', 'TN (NGF)', 'Niveau fini (NGF)', 'Prof. /TN', 'Fond de forme (NGF)', 'Prof. /TN', 'Déblai (m)', 'Remblai (m)', 'Couche au fond de forme', 'Purge (m)', 'Nappe (NGF)', 'Marge / nappe', 'Couche d’ancrage', 'Toit (m/TN)', 'Assise (NGF)', 'Prof. assise /TN', 'Fondation /FF', 'Assise / nappe', 'Fouille /TN', 'Talus (m)', 'F talus', 'Sous nappe', 'Pl* sous assise', 'Blindage'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{SCOL.filter(([k]) => v(k)).map(([, h], i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {lignes.map((l) => {
+                {lignesV.map((l) => {
                   const forc = t.forc[l.sd.id]
                   return (
                     <tr key={l.sd.id} className="border-t">
-                      <td className="whitespace-nowrap px-3 py-1.5 font-medium">{l.sd.name}{l.sd.grp && <span className="ml-1 text-xs font-normal text-muted-foreground">{l.sd.grp}</span>}</td>
-                      <td className="px-3 py-1.5">
+                      {v('sd') && <td className="whitespace-nowrap px-3 py-1.5 font-medium">{l.sd.name}{l.sd.grp && <span className="ml-1 text-xs font-normal text-muted-foreground">{l.sd.grp}</span>}</td>}
+                      {v('pf') && <td className="px-3 py-1.5">
                         <Select value={forc === undefined ? AUTO : forc || AUCUNE} onValueChange={(v) => editT((x) => { if (v === AUTO) delete x.forc[l.sd.id]; else x.forc[l.sd.id] = v === AUCUNE ? '' : v })}>
                           <SelectTrigger className={cn('h-8 w-40 text-xs', forc !== undefined && 'border-primary')} aria-label={`Plateforme de ${l.sd.name}`}><SelectValue /></SelectTrigger>
                           <SelectContent>
@@ -350,38 +401,38 @@ export function TerrassPage() {
                             <SelectItem value={AUCUNE}>Aucune</SelectItem>
                           </SelectContent>
                         </Select>
-                      </td>
-                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={23} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
-                        <td className="num px-3 py-1.5">{f2(l.tn)}</td>
-                        <td className="num px-3 py-1.5">{f2(l.zFini)}</td>
-                        <td className="num px-3 py-1.5">{f2(l.profFini)}</td>
-                        <td className="num px-3 py-1.5">{f2(l.zFF)}</td>
-                        <td className="num px-3 py-1.5">{f2(l.profFF)}</td>
-                        {l.manque ? <td colSpan={18} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
-                          <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>
-                          <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>
-                          <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>
-                          <td className={cn('num px-3 py-1.5', (l.purge ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.purge ?? 0) > 0 ? f2(l.purge) : '—'}</td>
-                          <td className="num px-3 py-1.5">{f2(l.zNappe)}</td>
-                          <td className={cn('num px-3 py-1.5', l.margeNappe !== null && l.margeNappe < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappe !== null && l.margeNappe < 0.5 ? 'Fond de forme à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappe !== null ? `${l.margeNappe >= 0 ? '+' : ''}${f2(l.margeNappe)}` : '—'}</td>
-                          {l.ancNom === null && !l.assiseForcee ? <td colSpan={6} className="px-3 py-1.5 text-xs text-muted-foreground">{t.plats.length ? 'couche d’ancrage à choisir' : ''}</td> : <>
-                            <td className="whitespace-nowrap px-3 py-1.5 text-xs">{l.ancNom ? <>{l.ancNom} <span className="text-muted-foreground">+ {f2(l.ancH)} m</span></> : '—'}</td>
-                            <td className="num px-3 py-1.5">{f2(l.toitAnc)}</td>
-                            <td className="num whitespace-nowrap px-3 py-1.5">
+                      </td>}
+                      {l.manque && l.zFF === null && l.tn === null ? <td colSpan={span('tn', 'blind')} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                        {v('tn') && <td className="num px-3 py-1.5">{f2(l.tn)}</td>}
+                        {v('fini') && <td className="num px-3 py-1.5">{f2(l.zFini)}</td>}
+                        {v('pfini') && <td className="num px-3 py-1.5">{f2(l.profFini)}</td>}
+                        {v('ff') && <td className="num px-3 py-1.5">{f2(l.zFF)}</td>}
+                        {v('pff') && <td className="num px-3 py-1.5">{f2(l.profFF)}</td>}
+                        {l.manque ? <td colSpan={span('deb', 'blind')} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
+                          {v('deb') && <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>}
+                          {v('rem') && <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>}
+                          {v('couche') && <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>}
+                          {v('purge') && <td className={cn('num px-3 py-1.5', (l.purge ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.purge ?? 0) > 0 ? f2(l.purge) : '—'}</td>}
+                          {v('nappe') && <td className="num px-3 py-1.5">{f2(l.zNappe)}</td>}
+                          {v('mnappe') && <td className={cn('num px-3 py-1.5', l.margeNappe !== null && l.margeNappe < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappe !== null && l.margeNappe < 0.5 ? 'Fond de forme à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappe !== null ? `${l.margeNappe >= 0 ? '+' : ''}${f2(l.margeNappe)}` : '—'}</td>}
+                          {l.ancNom === null && !l.assiseForcee ? <td colSpan={span('anc', 'mass')} className="px-3 py-1.5 text-xs text-muted-foreground">{t.plats.length ? 'couche d’ancrage à choisir' : ''}</td> : <>
+                            {v('anc') && <td className="whitespace-nowrap px-3 py-1.5 text-xs">{l.ancNom ? <>{l.ancNom} <span className="text-muted-foreground">+ {f2(l.ancH)} m</span></> : '—'}</td>}
+                            {v('toit') && <td className="num px-3 py-1.5">{f2(l.toitAnc)}</td>}
+                            {v('ass') && <td className="num whitespace-nowrap px-3 py-1.5">
                               {l.zAssise !== null ? <span className={cn(l.assiseForcee && 'font-semibold text-primary')} title={l.assiseForcee ? 'Cote d’assise forcée sur la coupe' : undefined}>{f2(l.zAssise)}</span> : <span className="text-xs text-[#c2410c] dark:text-orange-400">{l.noteAssise ?? '—'}</span>}
                               {l.assiseForcee && <button type="button" className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent" aria-label={`Revenir à l’assise calculée pour ${l.sd.name}`} title="Revenir à l’assise calculée" onClick={() => editT((x) => { if (x.assise) delete x.assise[l.sd.id] })}><X className="h-3 w-3" /></button>}
                               {l.zAssise !== null && l.noteAssise && <div className="text-[11px] text-[#c2410c] dark:text-orange-400">{l.noteAssise}</div>}
-                            </td>
-                            <td className="num px-3 py-1.5">{f2(l.profAssise)}</td>
-                            <td className={cn('num px-3 py-1.5', l.hFond !== null && l.hFond > hMax && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.hFond !== null && l.hFond > hMax ? `Plus de ${f2(hMax)} m sous le fond de forme : puits, gros béton ou fondations profondes ?` : undefined}>{f2(l.hFond)}</td>
-                            <td className={cn('num px-3 py-1.5', l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 ? 'Assise à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappeAssise !== null ? `${l.margeNappeAssise >= 0 ? '+' : ''}${f2(l.margeNappeAssise)}` : '—'}</td>
+                            </td>}
+                            {v('pass') && <td className="num px-3 py-1.5">{f2(l.profAssise)}</td>}
+                            {v('hfond') && <td className={cn('num px-3 py-1.5', l.hFond !== null && l.hFond > hMax && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.hFond !== null && l.hFond > hMax ? `Plus de ${f2(hMax)} m sous le fond de forme : puits, gros béton ou fondations profondes ?` : undefined}>{f2(l.hFond)}</td>}
+                            {v('mass') && <td className={cn('num px-3 py-1.5', l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappeAssise !== null && l.margeNappeAssise < 0.5 ? 'Assise à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappeAssise !== null ? `${l.margeNappeAssise >= 0 ? '+' : ''}${f2(l.margeNappeAssise)}` : '—'}</td>}
                           </>}
-                          <td className="num px-3 py-1.5">{(l.fouille ?? 0) > 0 ? f2(l.fouille) : '—'}</td>
-                          <td className="num px-3 py-1.5" title={(l.emprise ?? 0) > 0 ? 'Emprise horizontale du talus depuis le pied de fouille' : undefined}>{(l.emprise ?? 0) > 0 ? f2(l.emprise) : '—'}</td>
-                          <StabCell l={l} fMin={fMin} />
-                          <td className={cn('num px-3 py-1.5', (l.sousNappe ?? 0) > 0 && 'font-semibold text-[#1d4ed8] dark:text-blue-400')} title={(l.sousNappe ?? 0) > 0 ? `Travaux ${f2(l.sousNappe)} m sous la nappe${l.nappeSrc === 'projet' ? ' de projet' : ''} : rabattement ou épuisement à prévoir` : undefined}>{l.sousNappe === null ? '—' : l.sousNappe > 0 ? f2(l.sousNappe) : 'hors d’eau'}</td>
-                          <td className={cn('num px-3 py-1.5', l.plFaible && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.plAss !== null ? `${l.plN} mesure(s) entre l’assise et ${fmtNum(ZONE_PL, 2)} m dessous${l.plFaible ? ' : sol de faible résistance sous l’assise' : ''}` : l.zAssise !== null ? 'Pas d’essai pressiométrique sous l’assise dans ce sondage' : undefined}>{f2(l.plAss)}</td>
-                          <td className="whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-[#c2410c] dark:text-orange-400">{l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée')).join(' · ') || <span className="font-normal text-muted-foreground">—</span>}</td>
+                          {v('fouille') && <td className="num px-3 py-1.5">{(l.fouille ?? 0) > 0 ? f2(l.fouille) : '—'}</td>}
+                          {v('talus') && <td className="num px-3 py-1.5" title={(l.emprise ?? 0) > 0 ? 'Emprise horizontale du talus depuis le pied de fouille' : undefined}>{(l.emprise ?? 0) > 0 ? f2(l.emprise) : '—'}</td>}
+                          {v('F') && <StabCell l={l} fMin={fMin} />}
+                          {v('sousn') && <td className={cn('num px-3 py-1.5', (l.sousNappe ?? 0) > 0 && 'font-semibold text-[#1d4ed8] dark:text-blue-400')} title={(l.sousNappe ?? 0) > 0 ? `Travaux ${f2(l.sousNappe)} m sous la nappe${l.nappeSrc === 'projet' ? ' de projet' : ''} : rabattement ou épuisement à prévoir` : undefined}>{l.sousNappe === null ? '—' : l.sousNappe > 0 ? f2(l.sousNappe) : 'hors d’eau'}</td>}
+                          {v('pl') && <td className={cn('num px-3 py-1.5', l.plFaible && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.plAss !== null ? `${l.plN} mesure(s) entre l’assise et ${fmtNum(ZONE_PL, 2)} m dessous${l.plFaible ? ' : sol de faible résistance sous l’assise' : ''}` : l.zAssise !== null ? 'Pas d’essai pressiométrique sous l’assise dans ce sondage' : undefined}>{f2(l.plAss)}</td>}
+                          {v('blind') && <td className="whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-[#c2410c] dark:text-orange-400">{l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée')).join(' · ') || <span className="font-normal text-muted-foreground">—</span>}</td>}
                         </>}
                       </>}
                     </tr>
