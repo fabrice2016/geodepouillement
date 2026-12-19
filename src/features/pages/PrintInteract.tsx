@@ -14,7 +14,7 @@ import { ok } from '@/core/geocore'
 import { actions, useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { CP_INIT, useUI } from '@/store/ui'
-import { FigPicker, NameCombo } from './PrintFigs'
+import { LitEdit } from './PrintFigs'
 import { cn, fmtNum } from '@/lib/utils'
 
 /**
@@ -229,19 +229,11 @@ function LithPop({ pop, close, more }: { pop: Extract<Pop, { k: 'name' | 'fig' }
   const sd = project.sondages.find((x) => x.id === pop.sd)
   if (!L || !sd) return <p className="text-sm">Couche introuvable.</p>
   const lc = lit[L.id] ?? {}
-  const set = (patch: { col?: string; name?: string; fig?: string }) => { const u = useUI.getState(); u.set({ cp: { ...CP_INIT, ...u.cp, lit: { ...(u.cp.lit ?? {}), [L.id]: { ...((u.cp.lit ?? {})[L.id] ?? {}), ...patch } } } }) }
-  const figName = (k: string) => (engine.coupeApi.CP_FIGS as Record<string, { l: string }>)[k]?.l
+  const set = (patch: { col?: string; name?: string; litho?: string; fig?: string }) => { const u = useUI.getState(); u.set({ cp: { ...CP_INIT, ...u.cp, lit: { ...(u.cp.lit ?? {}), [L.id]: { ...((u.cp.lit ?? {})[L.id] ?? {}), ...patch } } } }) }
   return (
     <>
-      <DialogHeader><DialogTitle>{pop.k === 'name' ? 'Nom de la couche' : 'Figuré de la lithologie'} · {lc.name ?? L.name}</DialogTitle><DialogDescription>Réglage de la coupe imprimée (le référentiel du projet n’est pas modifié). Choisir un figuré renomme la couche ; à la saisie du nom, des propositions appliquent leur figuré.</DialogDescription></DialogHeader>
-      <div className="grid gap-3">
-        <label className="grid gap-1 text-xs text-muted-foreground">Nom
-          <div className="flex items-center gap-1.5"><NameCombo value={lc.name ?? L.name} color={lc.col || L.color} onType={(v) => set({ name: v })} onPick={(n, k) => set({ name: n, fig: k })}
-            onBlurFig={(n) => { if (!lc.fig || lc.fig === 'none') { const k = engine.coupeApi.cpAutoFig(n); if (k) set({ name: n, fig: k }) } }} /></div></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Figuré
-          <FigPicker value={lc.fig || 'none'} color={lc.col || L.color} onChange={(v) => set({ fig: v, ...(v !== 'none' && figName(v) ? { name: figName(v) } : {}) })} /></label>
-        <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Couleur<input type="color" className="h-8 w-12 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || L.color || '#dddddd'} onChange={(e) => set({ col: e.target.value })} /></label>
-      </div>
+      <DialogHeader><DialogTitle>{pop.k === 'name' ? 'Nom de la couche' : 'Figuré de la lithologie'} · {L.name}</DialogTitle><DialogDescription>Réglage de la coupe imprimée (le référentiel du projet n’est pas modifié). La coupe écrit la formation ou la lithologie selon « Nom des couches » ; sans lithologie saisie, le libellé du figuré en tient lieu.</DialogDescription></DialogHeader>
+      <LitEdit layer={L} lc={lc} set={set} />
       <DialogFooter className="gap-2 sm:justify-between"><Button size="sm" variant="outline" onClick={more}>Modifier la strate…</Button><Button size="sm" onClick={close}>Terminé</Button></DialogFooter>
     </>
   )

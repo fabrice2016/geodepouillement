@@ -2034,7 +2034,7 @@ function coupeZmax(sd, trk, opt){
   if (!trk.length) return z > 0 ? Math.round(z * 100) / 100 : 1;   // l'axe s'arrête exactement à la base du sondage (ex. 1,05 m)
   return z > 0 ? Math.round(z * 100) / 100 : 1;   // l'axe s'arrête à la plus grande profondeur (piste la plus profonde ou base de la dernière strate)
 }
-const CP_DEF = { fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wNm:0, nmCol:true, wEau:8, wEch:14, wTc:12, step:0.5, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
+const CP_DEF = { nomMode:'auto', fs:1, lw:1, font:'Arial, Helvetica, sans-serif', margin:8, th:15, wAx:9, wCo:9, wLi:0, wNm:0, nmCol:true, wEau:8, wEch:14, wTc:12, step:0.5, grid:true, gridCol:'#cccccc', gridDash:false, vgrid:true, vgridCol:'#dddddd', calLab:true, litNames:true, litOp:0.75, waterCol:'#0369a1', litFig:true, hdr:true, hLogo:true, hForage:true, hBox:true, legend:true, foot:true };
 function cpLegend(trk, PW, M){
   const it = [], e2 = esc, wT = n => 9 + String(n).length * 1.42, tx = (x, y, t, ex) => `<text x="${x}" y="${y - .2}" font-size="2.5" fill="#1e293b"${ex || ''}>${e2(t)}</text>`;
   const ln = (c, d, sw) => (x, y) => `<line x1="${x}" x2="${x + 6}" y1="${y - 1}" y2="${y - 1}" stroke="${c}" stroke-width="${sw}"${d ? ` stroke-dasharray="${d}"` : ''}/>`;
@@ -2082,7 +2082,12 @@ function coupeSvg(sd, opt){
   const xr = x, f1 = v => fx(v, v % 1 ? 1 : 0), e2 = esc, date = new Date().toLocaleDateString('fr-FR');
   const zs = ok(TZ.zStart) ? TZ.zStart : 0, ze = ok(TZ.zEnd) ? TZ.zEnd : (st.length ? Math.max(...st.map(s => s.base)) : zmax);
   const logo = coupeLogo();
-  const figOf = lid => { const lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid); return cpAutoFig(lc.name || (l && l.name) || '') || ''; };
+  const figOf = lid => { const lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid); return cpAutoFig(lc.litho || (l && l.litho) || lc.name || (l && l.name) || '') || ''; };
+  /* nom écrit dans la coupe : stratigraphie (formation) ou lithologie, selon le réglage de la coupe (« auto » = celui de l'appli) */
+  const nomMode = G.nomMode === 'strat' || G.nomMode === 'litho' ? G.nomMode : (opt.nomApp === 'litho' ? 'litho' : 'strat');
+  const nomOf = lid => { const l = lay(lid), lc = (opt.lit && opt.lit[lid]) || {}, fl = lc.fig && lc.fig !== 'none' && CP_FIGS[lc.fig] ? CP_FIGS[lc.fig].l : '';
+    const strat = (lc.name && lc.name !== fl ? lc.name : '') || (l ? l.name : '?');   // un nom égal au libellé du figuré (anciens réglages) n'est pas une formation
+    return nomMode === 'litho' ? (lc.litho || (l && l.litho) || fl || strat) : strat; };
   let out = '';
   for (let k = 0; k < pages; k++) {
     const z0 = zlo + k * pd, z1 = Math.min(zmax, z0 + pd), top = M + HH + TH, Y = z => top + (z - z0) * mm, bot = Y(z1);
@@ -2132,7 +2137,7 @@ function coupeSvg(sd, opt){
     if (G.grid) for (let z = Math.ceil(z0 / step) * step; z <= z1 + 1e-9; z += step) b += `<line x1="${M}" x2="${xr}" y1="${Y(z)}" y2="${Y(z)}" stroke="${G.gridCol}" stroke-width="${Number.isInteger(z) ? .15 : .08}"${G.gridDash ? ' stroke-dasharray="2.5 1.5"' : ''}/>`;
     if (wLi && !st.length) b += `<g class="cpj" data-ns="1" style="cursor:pointer"><title>Double-clic : saisir les couches</title><rect x="${X.li}" y="${top}" width="${wLi}" height="14" fill="transparent"/><text x="${X.li + wLi / 2}" y="${top + 8}" font-size="2.4" text-anchor="middle" fill="#888">Aucune strate définie · double-clic pour saisir</text></g>`;
     const nmL = [];
-    (wLi ? st : []).forEach(s => { if (s.base <= z0 || s.top >= z1) return; const l = lay(s.layerId), lc = (opt.lit && opt.lit[s.layerId]) || {}, ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)), hgt = yb - ya, fig = G.litFig && figOf(s.layerId) && CP_FIGS[figOf(s.layerId)] && CP_FIGS[figOf(s.layerId)].d ? figOf(s.layerId) : '', nm = lc.name || (l ? l.name : '?');
+    (wLi ? st : []).forEach(s => { if (s.base <= z0 || s.top >= z1) return; const l = lay(s.layerId), lc = (opt.lit && opt.lit[s.layerId]) || {}, ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)), hgt = yb - ya, fig = G.litFig && figOf(s.layerId) && CP_FIGS[figOf(s.layerId)] && CP_FIGS[figOf(s.layerId)].d ? figOf(s.layerId) : '', nm = nomOf(s.layerId);
       b += `<g class="cpj" data-l="${e2(s.layerId)}"><title>Clic : choisir le figuré · glisser les limites</title><rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="${lc.col || (l && l.color) || '#ddd'}" fill-opacity="${G.litOp}"/>${fig ? `<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="url(#fg_${pre}${fig}_${k})"/>` : ''}<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="none" stroke="#000" stroke-width=".25"/>`;
       if (wNm) nmL.push({ s, ya, yb, nm });
       else if (hgt >= 5 && G.litNames) b += `<text x="${X.li + wLi / 2}" y="${(ya + yb) / 2 + 1}" font-size="2.6" text-anchor="middle" stroke="#fff" stroke-width="${fig ? .7 : 0}" paint-order="stroke">${e2(nm)}</text>`;
@@ -2286,7 +2291,7 @@ const CP_GF_LOOK = [
   ['Eau et étalonnage', [['waterCol','Couleur du niveau d\'eau','color'],['calLab','Valeurs d\'étalonnage sur la coupe','ck']]]
 ];
 const CP_GF_HEAD = [['hdr','En-tête','ck'],['hLogo','… logo et dossier','ck'],['hForage','… bloc forage','ck'],['hBox','… cadre Paramètres de forage','ck'],['legend','Légende','ck'],['foot','Date et pagination','ck']];
-const CP_GF_LIT = [['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['nmCol','Noms dans une colonne « Nom de la couche »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
+const CP_GF_LIT = [['nomMode','Nom des couches','sel',[['auto','Comme l\'application'],['strat','Stratigraphie (formation)'],['litho','Lithologie']]],['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['nmCol','Noms dans une colonne « Nom de la couche »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
 /* apparence par défaut des pistes (modifiable piste par piste ; « Réinitialiser » y revient) */
 const CP_TDEF = { area: { fillMode:'solid', cal:false, calCol:'#0b0a0a', op:0.5 } };
 const CP_TF = {

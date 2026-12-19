@@ -21,6 +21,11 @@ import { curvesFor, resolveCssVars, type CurveData } from '@/lib/coupe'
 import { useVisible } from '@/lib/useVisible'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { nomCouche, type Layer } from '@/core/types'
+import { NomCoucheToggle } from '@/components/NomCoucheToggle'
+
+/** nom de couche à afficher selon la bascule globale stratigraphie / lithologie */
+const useNom = () => { const m = useUI((s) => s.nomCouche ?? 'strat'); return (l?: Layer | null) => nomCouche(l, m) }
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
@@ -110,6 +115,7 @@ function ToolbarFiltres() {
 }
 
 function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () => void; active: Sondage }) {
+  const nomL = useNom()
   const ui = useUI()
   const { project } = useVisible()
   const multi = ui.coupeMode === 'multi'
@@ -177,8 +183,8 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
         </Tip>
       )}
       {multi && (
-        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Lithologies">
-          {project.layers.slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}
+        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Couches">
+          {project.layers.slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{nomL(l)}</li>)}
         </ul>
       )}
       <Button variant="outline" size="sm" className="ml-auto h-8" onClick={exportSvg}><Download /> SVG</Button>
@@ -219,6 +225,7 @@ const elevOf = (project: Project, sd: Sondage, z: number, axis: 'depth' | 'ngf')
 
 /* ---------------------------------------------------------------- un sondage */
 export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId, avail }: { avail?: number; project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
+  const nomL = useNom()
   const ui = useUI()
   const pxm = ui.coupeScale
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
@@ -278,7 +285,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
                 onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY), false)) }} style={{ cursor: 'pointer' }} />
               {fg.has(t.layerId) && <rect x={AXW} y={y(t.top)} width={LW} height={Math.max(1, y(t.base) - y(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />}
               <rect x={AXW + LW} y={y(t.top)} width={NW} height={Math.max(1, y(t.base) - y(t.top))} fill="hsl(var(--card))" stroke="hsl(var(--foreground) / 0.45)" strokeWidth={0.8} onClick={(e) => { e.stopPropagation(); setSelId(t.id) }} style={{ cursor: 'pointer' }} />
-              {(() => { const hh = y(t.base) - y(t.top), L = wrapTxt(l?.name ?? '', 19).slice(0, Math.max(1, Math.floor((hh - 2) / 13))); return hh > 11 ? <text x={AXW + LW + NW / 2} y={(y(t.top) + y(t.base)) / 2 + 4 - (L.length - 1) * 6.5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))" pointerEvents="none">{L.map((q, i) => <tspan key={i} x={AXW + LW + NW / 2} dy={i ? 13 : 0}>{q}</tspan>)}</text> : null })()}
+              {(() => { const hh = y(t.base) - y(t.top), L = wrapTxt(nomL(l), 19).slice(0, Math.max(1, Math.floor((hh - 2) / 13))); return hh > 11 ? <text x={AXW + LW + NW / 2} y={(y(t.top) + y(t.base)) / 2 + 4 - (L.length - 1) * 6.5} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))" pointerEvents="none">{L.map((q, i) => <tspan key={i} x={AXW + LW + NW / 2} dy={i ? 13 : 0}>{q}</tspan>)}</text> : null })()}
             </g>
           )
         })}
@@ -380,6 +387,7 @@ function CurvePlot({ c, x0, w, y, labels }: { c: CurveData; x0: number; w: numbe
 
 /* ---------------------------------------------------------------- multi-sondages */
 function MultiView({ availW, availH, project, list, locked = false, svgRef, hoverZ, setHoverZ, selId, setSelId }: { project: Project; list: Sondage[]; locked?: boolean; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void; availW?: number; availH?: number }) {
+  const nomL = useNom()
   const ui = useUI()
   const pxm = ui.coupeScale
   const unit = availW ? (availW - AXW - 30) / list.length : 130
@@ -485,7 +493,7 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
                   <rect x={x} y={y(o + t.top)} width={CW} height={Math.max(1, y(o + t.base) - y(o + t.top))} fill={l?.color ?? '#ccc'} stroke="hsl(var(--foreground) / 0.45)" strokeWidth={selId === t.id ? 2 : 0.8}
                     onClick={(e) => { e.stopPropagation(); useProject_setActive(sd.id); setSelId(t.id) }} onDoubleClick={(e) => { e.stopPropagation(); actions.splitStratum(sd.id, t.id, snap(yToZ(e.clientY) - o, false)) }} style={{ cursor: 'pointer' }} />
                   {fg.has(t.layerId) && <rect x={x} y={y(o + t.top)} width={CW} height={Math.max(1, y(o + t.base) - y(o + t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />}
-                  {(y(o + t.base) - y(o + t.top)) > 14 && <text x={x + CW / 2} y={(y(o + t.top) + y(o + t.base)) / 2 + 4} textAnchor="middle" fontSize={10} fill="hsl(0 0% 12%)" pointerEvents="none" stroke="rgba(255,255,255,.55)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{(l?.name ?? '').slice(0, 12)}</text>}
+                  {(y(o + t.base) - y(o + t.top)) > 14 && <text x={x + CW / 2} y={(y(o + t.top) + y(o + t.base)) / 2 + 4} textAnchor="middle" fontSize={10} fill="hsl(0 0% 12%)" pointerEvents="none" stroke="rgba(255,255,255,.55)" strokeWidth={3} style={{ paintOrder: 'stroke' }}>{nomL(l).slice(0, 12)}</text>}
                 </g>
               )
             })}
@@ -521,6 +529,7 @@ function BoundaryHandle({ x, w, yy, active, label, onStart, onEnd, onMove, onMer
 
 /* ---------------------------------------------------------------- inspecteur */
 function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { floating?: boolean; project: Project; sd: Sondage; hoverZ: number | null; selId: string | null; setSelId: (id: string | null) => void; multi: boolean }) {
+  const nomL = useNom()
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
   const sel = project.sondages.flatMap((s) => s.strata.map((t) => ({ s, t }))).find((x) => x.t.id === selId)
   const L = hoverZ !== null && !multi ? layerAt(project, sd, hoverZ) : null
@@ -535,7 +544,7 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
           <div className="flex items-center justify-between"><span className="text-sm font-semibold">Strate · {sel.s.name}</span><Button variant="ghost" size="xs" onClick={() => setSelId(null)}>Fermer</Button></div>
           <Select value={sel.t.layerId} onValueChange={(v) => actions.updateStratum(sel.s.id, sel.t.id, { layerId: v })}>
             <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-            <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent>
+            <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{nomL(l)}</span></SelectItem>)}</SelectContent>
           </Select>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-muted-foreground">Toit (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.top} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { top: v })} /></label>
@@ -561,8 +570,9 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
         </CardContent></Card>
       )}
       {!floating && <Card><CardContent className="p-3">
-        <div className="mb-2 text-xs font-medium text-muted-foreground">Lithologies</div>
-        <ul className="space-y-1">{project.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}</ul>
+        <div className="mb-2 text-xs font-medium text-muted-foreground">Couches</div>
+        <NomCoucheToggle className="mb-2 flex flex-wrap items-center gap-y-1" />
+        <ul className="space-y-1">{project.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{nomL(l)}</li>)}</ul>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"><Droplets className="mt-0.5 h-3 w-3 shrink-0" />Glisser une limite · double-clic dans une strate : la scinder · double-clic sur une limite : fusionner · Maj : pas de 1 cm.</p>
       </CardContent></Card>}
     </aside>

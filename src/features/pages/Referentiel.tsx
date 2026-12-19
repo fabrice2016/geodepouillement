@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SeuilsPanel } from './SeuilsPanel'
 import { Field, NumInput, PageHeader, TextInput } from '@/components/common'
+import { NomCoucheToggle } from '@/components/NomCoucheToggle'
 import { confirm } from '@/components/confirm'
 import { PARD } from '@/core/geocore'
 import { cisMesure } from '@/core/talus'
@@ -53,7 +54,8 @@ function Layers() {
     <Card>
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><CardTitle className="text-base">Lithologies</CardTitle><CardDescription>Un profil de sol est un jeu de couches, affectable à des groupes de sondages. Les strates de même nom sont regroupées dans la synthèse.</CardDescription></div>
+          <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Un profil de sol est un jeu de couches (formations), affectable à des groupes de sondages. La formation est le nom de référence de l’appli ; la lithologie décrit le sol et peut être affichée à sa place.</CardDescription></div>
+          <NomCoucheToggle className="flex items-center" />
         </div>
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2">
           <span className="px-1 text-xs font-medium text-muted-foreground">Profil de sol</span>
@@ -66,13 +68,14 @@ function Layers() {
       </CardHeader>
       <CardContent>
         <Table>
-          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Nom</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Couche (formation)</TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (
               <TableRow key={l.id} {...ro.row(l.id, i)}>
                 <TableCell className="px-1">{ro.handle(l.id, i, layers.length, l.name)}</TableCell>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
-                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
+                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la formation" className="font-medium" /></TableCell>
+                <TableCell><TextInput value={l.litho ?? ''} placeholder="ex. Sable graveleux brun" onCommit={(v) => actions.updateLayer(l.id, { litho: v.trim() || undefined })} ariaLabel={`Lithologie de ${l.name}`} /></TableCell>
                 <TableCell><NumInput value={l.top} decimals={2} min={0} placeholder="—" onCommit={(v) => actions.updateLayer(l.id, { top: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.base} decimals={2} min={0.01} placeholder={l === layers[layers.length - 1] ? 'fond' : '—'} onCommit={(v) => actions.updateLayer(l.id, { base: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.gam} decimals={1} min={5} max={30} placeholder={String(project.par.gam ?? PARD.gam).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { gam: v ?? undefined })} /></TableCell>
@@ -82,7 +85,7 @@ function Layers() {
                 <TableCell><Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={async () => { const n = used(l.id); if (!n || await confirm(`Supprimer « ${l.name} » ?`, `${n} strate(s) utilisant cette couche seront supprimées.`, { action: 'Supprimer', danger: true })) actions.deleteLayer(l.id) }}><Trash2 /></Button></TableCell>
               </TableRow>
             ))}
-            {!layers.length && <TableRow><TableCell colSpan={12} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
+            {!layers.length && <TableRow><TableCell colSpan={13} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
           </TableBody>
         </Table>
         <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>

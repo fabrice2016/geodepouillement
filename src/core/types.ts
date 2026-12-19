@@ -23,8 +23,9 @@ export interface Param {
   plot?: 'line' | 'linepts' | 'mark'; color?: string; log?: number; sg?: string; other?: 'harm' | 'geo'; pl?: string
 }
 
-export interface Layer { id: string; name: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number; /** cisaillement retenu pour la stabilité des talus : c' (kPa), φ' (°), cu (kPa) ; absent = moyenne des essais */ c?: number; phi?: number; cu?: number }
-/** `strat` : unité stratigraphique / formation (ex. « Alluvions anciennes »), distincte de la lithologie (`layerId`) */
+/** Couche du référentiel : `name` = unité stratigraphique / formation (nom de référence dans l'appli), `litho` = lithologie (ex. « Sable graveleux brun ») */
+export interface Layer { id: string; name: string; litho?: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number; /** cisaillement retenu pour la stabilité des talus : c' (kPa), φ' (°), cu (kPa) ; absent = moyenne des essais */ c?: number; phi?: number; cu?: number }
+/** `strat` : nom de formation saisi pour cette strate (relevé, import de coupes), en plus de la couche `layerId` */
 export interface Stratum { id: string; layerId: string; top: number; base: number; strat?: string }
 export interface Profile { id: string; name: string }
 
@@ -97,3 +98,7 @@ export interface Project {
 
 export interface Ctx { proj: Project; sd: Sondage }
 export interface Stats { n: number; mean: number; min: number; max: number; std: number | null; harm: number | null; geo: number | null }
+
+/** Nom d'une couche à afficher : stratigraphie (formation, `name`) ou lithologie (`litho`, à défaut le nom) */
+export type NomMode = 'strat' | 'litho'
+export const nomCouche = (l: Pick<Layer, 'name' | 'litho'> | undefined | null, mode: NomMode): string => !l ? '' : mode === 'litho' ? (l.litho?.trim() || l.name) : l.name

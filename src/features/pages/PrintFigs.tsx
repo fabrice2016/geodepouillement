@@ -77,3 +77,29 @@ export function NameCombo({ value, color, onType, onPick, onBlurFig }: { value: 
     </div>
   )
 }
+
+type Lit = { col?: string; name?: string; litho?: string; fig?: string }
+/** Réglage d'une couche pour la coupe imprimée : formation (stratigraphie), lithologie, figuré, couleur.
+ *  Le figuré ne renomme plus la formation : son libellé sert de lithologie quand aucune n'est saisie. */
+export function LitEdit({ layer, lc, set, compact }: { layer: { id: string; name: string; litho?: string; color: string }; lc: Lit; set: (patch: Lit) => void; compact?: boolean }) {
+  const figs = engine.coupeApi.CP_FIGS as Record<string, { l: string }>
+  const figL = lc.fig && lc.fig !== 'none' ? figs[lc.fig]?.l ?? '' : ''
+  // anciens réglages : le nom avait été remplacé par le libellé du figuré
+  const formation = lc.name && lc.name !== figL ? lc.name : layer.name
+  const col = lc.col || layer.color || '#dddddd'
+  const lab = (t: string, el: React.ReactNode) => <label className="grid gap-1 text-xs text-muted-foreground">{t}{el}</label>
+  return (
+    <div className={cn('grid gap-2', !compact && 'gap-3')}>
+      <div className="flex items-end gap-1.5">
+        {compact && <input type="color" className="h-8 w-9 shrink-0 cursor-pointer rounded border bg-transparent p-0.5" value={col} aria-label={`Couleur de ${layer.name}`} onChange={(e) => set({ col: e.target.value })} />}
+        <div className="min-w-0 flex-1">{lab('Formation (stratigraphie)', <NameCombo value={formation} color={col} onType={(v) => set({ name: v })} onPick={(n, k) => set({ name: n, fig: k })}
+          onBlurFig={(n) => { if (!lc.fig || lc.fig === 'none') { const k = engine.coupeApi.cpAutoFig(lc.litho || layer.litho || n); if (k) set({ fig: k }) } }} />)}</div>
+      </div>
+      {lab('Lithologie', <Input className="h-8" value={lc.litho ?? ''} placeholder={layer.litho || figL || 'ex. Sable graveleux brun'} aria-label={`Lithologie de ${layer.name}`}
+        onChange={(e) => set({ litho: e.target.value || undefined })}
+        onBlur={(e) => { const v = e.target.value.trim(); if (v && (!lc.fig || lc.fig === 'none')) { const k = engine.coupeApi.cpAutoFig(v); if (k) set({ fig: k }) } }} />)}
+      {lab('Figuré', <FigPicker value={lc.fig || 'none'} color={col} onChange={(v) => set({ fig: v })} />)}
+      {!compact && <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Couleur<input type="color" className="h-8 w-12 cursor-pointer rounded border bg-transparent p-0.5" value={col} onChange={(e) => set({ col: e.target.value })} /></label>}
+    </div>
+  )
+}

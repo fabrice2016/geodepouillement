@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { usePrintInteract } from './PrintInteract'
 
 const EC_LIBS = ['Essai écarté', 'Essai non exploitable', 'Essai inexploitable', 'Essai non représentatif']
-import { FigPicker, NameCombo } from './PrintFigs'
+import { LitEdit } from './PrintFigs'
 import type { Sondage } from '@/core/types'
 
 /* Les pages sont générées par le moteur de l'application d'origine (mise en page, pistes, figurés, en-tête…) : ce composant en pilote les réglages */
@@ -42,7 +42,7 @@ export function PrintPage() {
   const act = sds.find((s) => s.id === C.sd) ?? sds.find((s) => s.id === project.activeId) ?? sds[0]
   const pick: Record<string, boolean> = Object.fromEntries(Object.entries(C.pick).filter(([id, v]) => v && sds.some((s) => s.id === id)))
   if (act && !Object.keys(pick).length) pick[act.id] = true
-  const cfg = { ...C, sd: act?.id ?? null, pick }
+  const cfg = { ...C, sd: act?.id ?? null, pick, nomApp: ui.nomCouche ?? 'strat' }
 
   // les réglages purement d'affichage (sections ouvertes, zoom, panneau, piste en cours de réglage) ne régénèrent pas les pages
   const { open: _o, zoom: _z, hide: _h, edit: _e, model: _m, ...buildCfg } = cfg
@@ -276,16 +276,15 @@ export function PrintPage() {
               </div>
             </div>, true)}
 
-            {section('lith', '5 · Lithologie et figurés', <div className="space-y-3">
+            {section('lith', '5 · Couches : noms et figurés', <div className="space-y-3">
               {(A().CP_GF_LIT as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}
               <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couches ({lays.length})</div>
-              {lays.map((l) => { const lc = C.lit[l.id] ?? {}; return (
-                <div key={l.id} className="space-y-1.5 rounded-lg border p-2">
-                  <div className="flex items-center gap-1.5"><input type="color" className="h-8 w-9 cursor-pointer rounded border bg-transparent p-0.5" value={lc.col || l.color || '#dddddd'} aria-label={`Couleur de ${l.name}`} onChange={(e) => setC({ lit: { ...C.lit, [l.id]: { ...lc, col: e.target.value } } })} /><NameCombo value={lc.name ?? l.name} color={lc.col || l.color || undefined} onType={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: v } } })} onPick={(n, k) => setC({ lit: { ...C.lit, [l.id]: { ...lc, name: n, fig: k } } })} onBlurFig={(n) => { if (!lc.fig || lc.fig === 'none') { const k = A().cpAutoFig(n); if (k) setC({ lit: { ...C.lit, [l.id]: { ...lc, name: n, fig: k } } }) } }} /></div>
-                  <FigPicker value={lc.fig || 'none'} color={lc.col || l.color || undefined} onChange={(v) => setC({ lit: { ...C.lit, [l.id]: { ...lc, fig: v, ...(v !== 'none' ? { name: (A().CP_FIGS as Record<string, { l: string }>)[v].l } : {}) } } })} />
+              {lays.map((l) => { const lc = C.lit[l.id] ?? {}; const L = project.layers.find((x) => x.id === l.id); return (
+                <div key={l.id} className="rounded-lg border p-2">
+                  <LitEdit compact layer={{ ...l, litho: L?.litho }} lc={lc} set={(p) => setC({ lit: { ...C.lit, [l.id]: { ...lc, ...p } } })} />
                 </div>) })}
-              <div className="flex flex-wrap gap-1.5"><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; lays.forEach((l) => { const f = A().cpAutoFig(l.name); if (f) lit[l.id] = { ...(lit[l.id] ?? {}), fig: f, name: (A().CP_FIGS as Record<string, { l: string }>)[f].l } }); setC({ lit }) }}>Figurés automatiques</Button><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; Object.keys(lit).forEach((id) => { const L = project.layers.find((x) => x.id === id); lit[id] = { ...lit[id], fig: 'none', name: L?.name } }); setC({ lit }) }}>Retirer les figurés</Button></div>
-              <p className="text-xs text-muted-foreground">Choisir un figuré renomme la couche en conséquence ; à la saisie du nom, des propositions (formations courantes, Infoterre) apparaissent et appliquent leur figuré.</p>
+              <div className="flex flex-wrap gap-1.5"><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; lays.forEach((l) => { const lc = lit[l.id] ?? {}, L = project.layers.find((x) => x.id === l.id); const f = A().cpAutoFig(lc.litho || L?.litho || l.name); if (f) lit[l.id] = { ...lc, fig: f } }); setC({ lit }) }}>Figurés automatiques</Button><Button size="xs" variant="outline" onClick={() => { const lit = { ...C.lit }; Object.keys(lit).forEach((id) => { const L = project.layers.find((x) => x.id === id); lit[id] = { ...lit[id], fig: 'none', name: lit[id].name && lit[id].name !== (A().CP_FIGS as Record<string, { l: string }>)[lit[id].fig ?? '']?.l ? lit[id].name : L?.name } }); setC({ lit }) }}>Retirer les figurés</Button></div>
+              <p className="text-xs text-muted-foreground">La coupe écrit la formation ou la lithologie selon « Nom des couches ». Le figuré ne renomme plus la formation : sans lithologie saisie, son libellé sert de lithologie. Une lithologie saisie ici ne vaut que pour la coupe ; celle du référentiel s’applique partout.</p>
             </div>)}
 
             {section('look', '6 · Apparence', <div className="space-y-4">{group(A().CP_GF_LOOK as [string, Field[]][])}</div>)}
