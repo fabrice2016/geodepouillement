@@ -172,7 +172,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
  *  sub   : toit du matériau de substitution des purges (= base du remblai / fond de forme) ou NaN ;
  *  rem   : toit du remblai (fond de forme au-dessus du terrain naturel) ou NaN.
  */
-export function surfaces(m: Modele, phase: number, fosses: { x: number; y: number; b: number; z: number }[] = []) {
+export function surfaces(m: Modele, phase: number) {
   const ph = phase === 0 ? 8 : phase, N = m.tn.length
   const sol = new Float32Array(N), sub = new Float32Array(N).fill(NaN), rem = new Float32Array(N).fill(NaN)
   for (let n = 0; n < N; n++) {
@@ -182,20 +182,7 @@ export function surfaces(m: Modele, phase: number, fosses: { x: number; y: numbe
     if (ph >= 4 && d > t + 0.01) rem[n] = d
     sol[n] = s
   }
-  // fouilles des fondations (phase 5 et suivantes) : le sol est creusé jusqu'à l'assise au droit de chaque plot
-  if (ph >= 5) for (const p of m.plots) {
-    const h = Math.max(p.b / 2, m.step * 0.75)
-    const i0 = Math.max(0, Math.ceil((p.x - h - m.x0) / m.step)), i1 = Math.min(m.nx, Math.floor((p.x + h - m.x0) / m.step))
-    const j0 = Math.max(0, Math.ceil((p.y - h - m.y0) / m.step)), j1 = Math.min(m.ny, Math.floor((p.y + h - m.y0) / m.step))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * (m.nx + 1) + i; sol[n] = Math.min(sol[n], p.z) }
-  }
-  // fouilles des semelles sous l'ossature : ouvertes pendant les phases 5 (fouilles) et 6 (fondations), refermées au dallage
-  if (ph === 5 || ph === 6) for (const p of fosses) {
-    const h = Math.max(p.b / 2, m.step * 0.75)
-    const i0 = Math.max(0, Math.ceil((p.x - h - m.x0) / m.step)), i1 = Math.min(m.nx, Math.floor((p.x + h - m.x0) / m.step))
-    const j0 = Math.max(0, Math.ceil((p.y - h - m.y0) / m.step)), j1 = Math.min(m.ny, Math.floor((p.y + h - m.y0) / m.step))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * (m.nx + 1) + i; sol[n] = Math.min(sol[n], p.z) }
-  }
+  // les fouilles des fondations ne sont plus creusées ici : la 3D les découpe exactement dans les volumes de sol (phases 5 et 6)
   return { sol, sub, rem }
 }
 

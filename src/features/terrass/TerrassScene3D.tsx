@@ -143,10 +143,11 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
      *  · « dedans » : contour de l'emprise → terrain naturel intact (crête du déblai, pied du remblai).
      * keep : ne garder que l'intérieur (côté ≥ 0).
      */
-    type Env = { tn: number; des: number; purge: number; S: number[]; k: number }
-    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais'; keep?: boolean }
+    type Env = { tn: number; des: number; purge: number; S: number[]; k: number; /** fond de la fouille de fondation la plus proche (phases 5–6) */ zp: number }
+    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais' | 'fosse'; keep?: boolean }
     type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env }
-    const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n] })
+    let zF: Float32Array | null = null // fond de fouille au nœud (fouille la plus proche), défini plus bas
+    const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n], zp: zF ? zF[n] : 1e9 })
     const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, cuts0: Cut[] = [], at?: (e: Env) => [number, number]) => {
       const out: number[] = []
       // biseau : là où le volume s'amincit jusqu'à disparaître, les cellules sont découpées sur l'épaisseur nulle (bord lisse)
@@ -177,8 +178,8 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             const u = fa / (fa - fb), dIn = fa >= 0 ? A : Bv
             const tn = lerp(A.e.tn, Bv.e.tn, u), k = dIn.e.k >= 0 ? dIn.e.k : A.e.k >= 0 ? A.e.k : Bv.e.k
             const des = kind === 'bord' && k >= 0 ? m.emps[k].zFF : kind === 'dedans' ? tn : lerp(A.e.des, Bv.e.des, u)
-            const e: Env = { tn, des, purge: lerp(A.e.purge, Bv.e.purge, u), S: A.e.S.map((v, r2) => lerp(v, Bv.e.S[r2], u)), k }
-            let [t, b] = kind !== 'epais' && at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
+            const e: Env = { tn, des, purge: lerp(A.e.purge, Bv.e.purge, u), S: A.e.S.map((v, r2) => lerp(v, Bv.e.S[r2], u)), k, zp: lerp(A.e.zp, Bv.e.zp, u) }
+            let [t, b] = kind !== 'epais' && kind !== 'fosse' && at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
             if (kind === 'epais') { e.des = lerp(A.e.des, Bv.e.des, u); t = b = Math.min(t, b) } // épaisseur nulle sur le biseau
             const X0: V = { gx: lerp(A.gx, Bv.gx, u), gy: lerp(A.gy, Bv.gy, u), t, b, f: A.f.map((v, r2) => lerp(v, Bv.f[r2], u)), e }
             pos.push(X0); neg.push(X0)
@@ -240,7 +241,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
       const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
       const carre = (c: number[], r: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
-      return { mx, my, a0, a1, b0, b1, pt, carre }
+      return { mx, my, a0, a1, b0, b1, pt, carre, ux, uy }
     }
     const ossa = new Map<number, { fb: Float32Array; polys: [number, number][][]; bords: [[number, number], [number, number]][]; R: ReturnType<typeof repere>; cols: number[][]; zAss: (x: number, y: number) => number }>()
     m.emps.forEach((e, k) => {
@@ -269,12 +270,57 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       ...o.cols.map((c) => ({ x: c[0], y: c[1], b: 1.2, z: o.zAss(c[0], c[1]) })),
       ...o.bords.map(([a, b]) => { const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; return { x, y, b: 0.8, z: o.zAss(x, y) } }),
     ])
-    const { sol, sub, rem } = surfaces(m, phase, fosses)
+    const { sol, sub, rem } = surfaces(m, phase)
     const N = sol.length
+    // fouilles des fondations, ouvertes en phases 5 et 6 : découpées exactement dans les volumes de sol (parois verticales),
+    // et non en abaissant les nœuds de la grille (qui donnait des entonnoirs et étirait les couches)
+    const ouvertes = ph === 5 || ph === 6
+    let fF: Float32Array | null = null, negF: Float32Array | null = null
+    if (ouvertes && (m.plots.length || ossa.size)) {
+      const fos = [
+        ...m.plots.map((p) => ({ cx: p.x, cy: p.y, ux: [1, 0], uy: [0, 1], h: p.b / 2 + 0.3, z: p.z })),
+        ...[...ossa.values()].flatMap((o) => o.cols.map((c) => ({ cx: c[0], cy: c[1], ux: o.R.ux, uy: o.R.uy, h: 0.9, z: o.zAss(c[0], c[1]) }))),
+      ]
+      fF = new Float32Array(N).fill(1e9); zF = new Float32Array(N).fill(1e9)
+      const os = [...ossa.values()]
+      for (let n = 0; n < N; n++) {
+        const x = x0 + (n % W1) * step, y = y0 + Math.floor(n / W1) * step
+        for (const q of fos) {
+          const dx = x - q.cx, dy = y - q.cy
+          if (Math.abs(dx) > q.h + 4 || Math.abs(dy) > q.h + 4) continue
+          const d = Math.max(Math.abs(dx * q.ux[0] + dy * q.ux[1]), Math.abs(dx * q.uy[0] + dy * q.uy[1])) - q.h
+          if (d < fF[n]) { fF[n] = d; zF[n] = q.z }
+        }
+        // tranchée de la semelle filante, le long du contour (de −0,175 à +0,425 m, plus 0,15 m de part et d'autre)
+        for (const o of os) { const d = Math.abs(o.fb[n] - 0.125) - 0.45; if (d < fF[n] && Math.abs(o.fb[n]) < 6) { fF[n] = d; zF[n] = o.zAss(x, y) } }
+      }
+      negF = Float32Array.from(fF, (v) => -v)
+    }
+    /** volume de sol : hors des fouilles tel quel, dans les fouilles arasé au fond de fouille ; même matériau */
+    const sol2 = (T: Float32Array, B: Float32Array, inc: ((n: number) => boolean) | undefined, min: number, cuts: Cut[], at: ((e: Env) => [number, number]) | undefined, ma: THREE.Material, order = 0, edges?: string) => {
+      if (!fF || !zF || !negF) { add(prism(T, B, inc, min, cuts, at), ma, order, edges); return }
+      const zf = zF
+      const out = prism(T, B, inc, min, [{ f: fF, kind: 'fosse', keep: true }, ...cuts], at) // un seul maillage : pas d'arêtes parasites le long des fouilles
+      const Ti = T.map((v, n) => Math.min(v, zf[n])), Bi = B.map((v, n) => Math.min(v, zf[n]))
+      out.push(...prism(Ti, Bi, inc, min, [{ f: negF, kind: 'fosse', keep: true }, ...cuts], at && ((e) => { const [t, b] = at(e); return [Math.min(t, e.zp), Math.min(b, e.zp)] })))
+      // parois verticales de la fouille, de la couche en place jusqu'au fond de fouille
+      const xl = x0 + Math.min(icut, nx) * step
+      for (const [a, b] of segF) {
+        if (Math.min(a[0], b[0]) >= xl - 1e-6) continue
+        const v = [a, b].map((q) => { const zp = echantillon(m, zf, q[0], q[1]), t = echantillon(m, T, q[0], q[1]); return [t, Math.min(t, Math.max(zp, echantillon(m, B, q[0], q[1])))] })
+        if (v[0][0] - v[0][1] < 1e-3 && v[1][0] - v[1][1] < 1e-3) continue
+        out.push(X(a[0]), Y(v[0][0]), Z(a[1]), X(b[0]), Y(v[1][0]), Z(b[1]), X(b[0]), Y(v[1][1]), Z(b[1]), X(a[0]), Y(v[0][0]), Z(a[1]), X(b[0]), Y(v[1][1]), Z(b[1]), X(a[0]), Y(v[0][1]), Z(a[1]))
+      }
+      add(out, ma, order)
+      // arêtes des couches tracées sur le volume sans fouilles : les contours des trous ne dessinent pas de traits parasites
+      if (edges) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(prism(T, B, inc, min, cuts, at), 3)); root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 40), new THREE.LineBasicMaterial({ color: edges, transparent: true, opacity: 0.5, clippingPlanes: clip }))); g.dispose() }
+    }
+    const segF = negF ? decoupe(m, negF).bords : []
     // fond du bloc : 2 m sous le point le plus bas des travaux
     let zLow = Infinity
     for (let n = 0; n < N; n++) zLow = Math.min(zLow, sol[n], m.des[n] - m.purge[n])
     for (const p of m.plots) zLow = Math.min(zLow, p.z)
+    for (const q of fosses) zLow = Math.min(zLow, q.z)
     const zBot = zLow - 2
     const K = m.order.length
     if (K) for (let k = 0; k < K; k++) {
@@ -282,13 +328,13 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const last = k === K - 1 // la dernière couche reconnue est prolongée jusqu'au fond du bloc
       for (let n = 0; n < N; n++) { T[n] = Math.max(zBot, Math.min(m.S[k][n], sol[n])); B[n] = last ? zBot : Math.max(zBot, Math.min(m.S[k + 1][n], sol[n])) }
       const L = project.layers.find((l) => l.id === m.order[k])
-      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), last ? zBot : Math.max(zBot, Math.min(e.S[k + 1], v))] }), (voir.fig && L && figs[L.id] ? matFigure(L.color, figs[L.id]!, Math.max(m.nx, m.ny) * m.step / 150 * (figs[L.id]!.w / figs[L.id]!.R), clip) : mat(L?.color ?? C.sol)), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
+      sol2(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), last ? zBot : Math.max(zBot, Math.min(e.S[k + 1], v))] }, (voir.fig && L && figs[L.id] ? matFigure(L.color, figs[L.id]!, Math.max(m.nx, m.ny) * m.step / 150 * (figs[L.id]!.w / figs[L.id]!.R), clip) : mat(L?.color ?? C.sol)), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
     }
     // sans couche saisie : le bloc est du sol uniforme jusqu'au fond
     if (!K) {
       const T0 = new Float32Array(N), B0 = new Float32Array(N).fill(zBot)
       for (let n = 0; n < N; n++) T0[n] = Math.max(zBot, sol[n])
-      add(prism(T0, B0, undefined, 0.01, RUPT, (e) => [Math.max(zBot, solAt(e)), zBot]), mat(C.sol), 0, '#9ca3af')
+      sol2(T0, B0, undefined, 0.01, RUPT, (e) => [Math.max(zBot, solAt(e)), zBot], mat(C.sol), 0, '#9ca3af')
     }
 
     // déblais retirés (fantôme)
@@ -301,14 +347,14 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (ph >= 3) {
       // substitution : sous le fond de forme plein, amincie jusqu'au pied du talus
       const Ts = new Float32Array(N), B = new Float32Array(N)
-      for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n]; if (sol[n] < B[n] - 1e-3) Ts[n] = B[n] = sol[n] } // une fouille de fondation traverse la substitution
-      add(prism(Ts, B, undefined, 0.01, DANS, (e) => { const top = Math.min(e.tn, e.des); return e.purge > 0.01 ? [top, top - e.purge] : [top, top] }), mat(C.sub), 0, '#78716c')
+      for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n] }
+      sol2(Ts, B, undefined, 0.01, DANS, (e) => { const top = Math.min(e.tn, e.des); return e.purge > 0.01 ? [top, top - e.purge] : [top, top] }, mat(C.sub), 0, '#78716c')
     }
     // remblais
     if (ph >= 4) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Number.isNaN(rem[n]) ? m.tn[n] : rem[n]; B[n] = m.tn[n] }
-      add(prism(T, B, () => true, 0.03, DANS, (e) => [e.des > e.tn + 0.01 ? e.des : e.tn, e.tn]), mat(C.rem), 0, '#15803d')
+      sol2(T, B, () => true, 0.03, DANS, (e) => [e.des > e.tn + 0.01 ? e.des : e.tn, e.tn], mat(C.rem), 0, '#15803d')
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
@@ -499,7 +545,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // nappe
     if (voir.nappe && m.nappe) {
       const T = m.nappe, B = new Float32Array(N); for (let n = 0; n < N; n++) B[n] = T[n] - 0.001
-      add(prism(T, B, (n) => T[n] > zBot && T[n] <= sol[n] + 0.01, -1), mat(C.nappe, 0.28), 4) // l'eau dans le sol seulement, pas dans le vide de la fouille
+      add(prism(T, B, (n) => T[n] > zBot && T[n] <= Math.min(sol[n], zF ? zF[n] : 1e9) + 0.01, -1), mat(C.nappe, 0.28), 4) // l'eau dans le sol seulement, pas dans le vide de la fouille
     }
     // sondages
     if (voir.sd) m.sond.forEach((s) => {
