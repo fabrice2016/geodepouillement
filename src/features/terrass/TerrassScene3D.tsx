@@ -121,7 +121,7 @@ const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
 const FIL_SOUT = 0.25
 /** épaisseur du soutènement (m) */
 const EP_PAROI = 0.2
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#dcd8d0', sem: '#a19d95', gb: '#c4c0b7', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#dcd8d0', sem: '#97938b', gb: '#d8cfbd', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
@@ -285,11 +285,11 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       me.position.set(X(x), (Y(zt) + Y(zb)) / 2, Z(y)); me.renderOrder = op < 1 ? 2 : 0; root.add(me)
       const eg = new THREE.EdgesGeometry(g), li = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: edge, clippingPlanes: clip })); li.position.copy(me.position); root.add(li)
     }
-    const label = (txt: string, x: number, y: number, z: number, color = '#0f172a', bold = false) => {
+    const label = (txt: string, x: number, y: number, z: number, color = '#0f172a', bold = false, fs = 11) => {
       if (x > x0 + icut * step + 0.01) return
       const el = document.createElement('div')
       el.textContent = txt
-      el.style.cssText = `position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;${bold ? 'font-weight:700;' : 'font-weight:600;'}color:${color};text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;pointer-events:none`
+      el.style.cssText = `position:absolute;left:0;top:0;white-space:nowrap;font-size:${fs}px;${bold ? 'font-weight:700;' : 'font-weight:600;'}color:${color};text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;pointer-events:none`
       labs.appendChild(el); S0.labels.push({ el, v: new THREE.Vector3(X(x), Y(z), Z(y)) })
     }
 
@@ -462,9 +462,11 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
+    // comme dans la coupe : semelle en tête (au fond de forme, sur son épaisseur maximale), gros béton dessous jusqu'à l'assise
     if (ph >= 6) for (const p of m.plots) {
-      const h = p.zFF - p.z
-      if (h > hSem + 0.01) { box(p.x, p.y, p.b, p.z + hSem, p.z, C.sem); box(p.x, p.y, p.b, p.zFF, p.z + hSem, C.gb) } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem)
+      const h = p.zFF - p.z, gros = h > hSem + 0.01
+      if (gros) { box(p.x, p.y, p.b, p.zFF, p.zFF - hSem, C.sem, 1, '#292524'); box(p.x, p.y, p.b, p.zFF - hSem, p.z, C.gb, 1, '#57534e') } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem, 1, '#292524')
+      if (ph === 6 && voir.lab) label(gros ? `semelle ${fmtNum(hSem, 2)} + gros béton ${fmtNum(h - hSem, 2)} m` : `semelle ${fmtNum(h, 2)} m`, p.x + p.b / 2 + 0.3, p.y, (p.zFF + p.z) / 2, '#57534e', false, 9.5)
     }
     // élévation : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
     if (ph >= 8 && m.emps.some((e) => e.elev)) {
@@ -625,7 +627,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const zPied = e.zFF // les poteaux partent de la semelle
       {
         const se: number[] = [], gb: number[] = [], li: number[] = []
-        const pose = (P: number[][], za: number) => { const h = e.zFF - za; if (h > hSem + 0.01) { extrude(se, P, za + hSem, za); extrude(gb, P, e.zFF, za + hSem) } else extrude(se, P, e.zFF, za) }
+        const pose = (P: number[][], za: number) => { const h = e.zFF - za; if (h > hSem + 0.01) { extrude(se, P, e.zFF, e.zFF - hSem); extrude(gb, P, e.zFF - hSem, za) } else extrude(se, P, e.zFF, za) } // semelle en tête, gros béton dessous
         for (const c of cols) pose(R.carre(c, 0.6), zAss(c[0], c[1]))
         // semelle filante de 60 cm sous le contour (sous le voile ou la façade)
         const fil: number[] = []
@@ -739,7 +741,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
         {leg.map(([c, t]) => <span key={t} className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm border" style={{ background: c }} />{t}</span>)}
-        <span className="ml-auto text-muted-foreground">Couches et terrain interpolés entre sondages ; fondations figurées par un plot de 1,2 m au droit de chaque sondage.</span>
+        <span className="ml-auto text-muted-foreground">Couches et terrain interpolés entre sondages ; fondations au droit de chaque sondage (1,2 m de côté) : semelle en tête, gros béton dessous jusqu’à l’assise, comme dans la coupe.</span>
       </div>
     </>
   )
