@@ -20,7 +20,7 @@ import { useUI } from '@/store/ui'
 const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
 const ASS = '#7c3aed'
-const PAR = '#57534e', PAROI = 0.0005 // soutènement vertical : couleur, pente H/V quasi nulle
+const PAR = '#b4b0a8', PARL = '#57534e', PAROI = 0.0005 // soutènement vertical : couleur, pente H/V quasi nulle
 const BAT = '#e2e8f0', BATL = '#475569', TOIT = '#b45309' // bâtiment (élévation) : murs, planchers, toiture
 const f2 = (v: number) => fmtNum(v, 2)
 
@@ -215,7 +215,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       if (tn - f >= 0.05 && l.paroi) { // déblai tenu par un soutènement vertical
         const hh = tn - f
         talus.push({ ph: 2, n: <g key={`sp${k}${side}`}>
-          <rect x={side < 0 ? xe - 6 : xe} y={Y(tn + 0.2)} width={6} height={(hh + 0.2) * pxm} fill={PAR} />
+          <rect x={side < 0 ? xe - 6 : xe} y={Y(tn + 0.2)} width={6} height={(hh + 0.2) * pxm} fill={PAR} stroke={PARL} strokeWidth={1} />
           <title>{`${l.sd.name} : soutènement vertical sur ${f2(hh)} m (de ${f2(tn)} au fond de forme ${f2(f)}) ; type et fiche à dimensionner`}</title>
         </g> })
       } else if (tn - f >= 0.05) { // déblai
@@ -252,7 +252,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         ;(enRemblai ? segR : segD).push(<line key={i} x1={xa} y1={Y(za)} x2={xb} y2={Y(Math.max(f, zb))} stroke={enRemblai ? REM : DEB} strokeWidth={1.6} strokeLinecap="round" />)
       }
       const tt = `${nb.sd.name} → ${l.sd.name} : talus ${penteTxt} entre plateformes sur ${f2(dz)} m (de ${f2(nb.zFF as number)} à ${f2(f)}), emprise ${f2(dz * pen)} m`
-      if (nb.paroi && Math.min(dz, tnAt(xe) - f) > 0.05) { talus.push({ ph: 2, n: <g key={`spp${k}${side}`}><rect x={side < 0 ? xe - 6 : xe} y={Y(Math.min(nb.zFF as number, tnAt(xe)))} width={6} height={(Math.min(nb.zFF as number, tnAt(xe)) - f) * pxm} fill={PAR} /><title>{`${nb.sd.name} → ${l.sd.name} : soutènement vertical entre plateformes sur ${f2(dz)} m`}</title></g> }); continue }
+      if (nb.paroi && Math.min(dz, tnAt(xe) - f) > 0.05) { talus.push({ ph: 2, n: <g key={`spp${k}${side}`}><rect x={side < 0 ? xe - 6 : xe} y={Y(Math.min(nb.zFF as number, tnAt(xe)))} width={6} height={(Math.min(nb.zFF as number, tnAt(xe)) - f) * pxm} fill={PAR} stroke={PARL} strokeWidth={1} /><title>{`${nb.sd.name} → ${l.sd.name} : soutènement vertical entre plateformes sur ${f2(dz)} m`}</title></g> }); continue }
       if (segD.length) talus.push({ ph: 2, n: <g key={`tpd${k}${side}`}>{segD}<title>{tt}</title></g> })
       if (segR.length) talus.push({ ph: 4, n: <g key={`tpr${k}${side}`}>{segR}<title>{tt}</title></g> })
     }
@@ -342,7 +342,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
         {vis(3) && purgeD.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Purge · matériau d’apport</span>}
-        {L.some((l) => l.paroi && (l.fouille ?? 0) > 0) && vis(2) && <span className="inline-flex items-center gap-1.5"><svg width="10" height="14"><rect x="3" y="0" width="5" height="14" fill={PAR} /></svg>Soutènement</span>}
+        {L.some((l) => l.paroi && (l.fouille ?? 0) > 0) && vis(2) && <span className="inline-flex items-center gap-1.5"><svg width="10" height="14"><rect x="3" y="0" width="5" height="14" fill={PAR} stroke={PARL} strokeWidth={1} /></svg>Soutènement</span>}
         {batiments.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="1" y="2" width="16" height="10" fill={BAT} stroke={BATL} /><line x1="1" x2="17" y1="7" y2="7" stroke={BATL} strokeWidth={1.6} /></svg>Élévation (étages)</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>

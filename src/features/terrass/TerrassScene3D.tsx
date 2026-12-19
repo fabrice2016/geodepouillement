@@ -13,7 +13,7 @@ import { usePhase, usePhasage } from './phasage'
 import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', plancher: '#94a3b8', toit: '#b45309' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
@@ -216,6 +216,26 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const h = p.zFF - p.z
       if (h > hSem + 0.01) { box(p.x, p.y, p.b, p.z + hSem, p.z, C.sem); box(p.x, p.y, p.b, p.zFF, p.z + hSem, C.gb) } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem)
     }
+    // soutènement : paroi verticale en béton sur le bord exact de la fouille (même découpe que le sol et le dallage),
+    // de la tête (TN + 0,30 m) au fond de forme, dès les déblais ; décalée de 5 cm vers l'intérieur pour passer devant la face du sol
+    if (ph >= 2) m.emps.forEach((e, k) => {
+      if (e.pen > 0.01) return
+      const f = bordDe(m, k), { bords } = decoupe(m, f), d = 0.05, pos: number[] = [], li: number[] = []
+      for (const [a0, b0] of bords) {
+        const L = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]); if (L < 1e-6) continue
+        let nx = -(b0[1] - a0[1]) / L, ny = (b0[0] - a0[0]) / L
+        const mx = (a0[0] + b0[0]) / 2, my = (a0[1] + b0[1]) / 2
+        if (echantillon(m, f, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, f, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny } // vers l'intérieur
+        const a = [a0[0] + nx * d, a0[1] + ny * d], b = [b0[0] + nx * d, b0[1] + ny * d]
+        const ta = echantillon(m, m.tn, a0[0], a0[1]) + 0.3, tb = echantillon(m, m.tn, b0[0], b0[1]) + 0.3, z = e.zFF
+        if (ta <= z && tb <= z) continue
+        pos.push(X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(tb), Z(b[1]), X(b[0]), Y(z), Z(b[1]), X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(z), Z(b[1]), X(a[0]), Y(z), Z(a[1]))
+        li.push(X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(tb), Z(b[1]), X(a[0]), Y(z), Z(a[1]), X(b[0]), Y(z), Z(b[1]))
+      }
+      add(pos, mat(C.paroi), 2)
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
+      root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
+    })
     // dallage sur couche de forme, ou plancher porté sur vide sanitaire : sur le fond de forme plein de l'emprise (talus exclus)
     if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
@@ -330,7 +350,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
   const leg = [
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
-    ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
+    ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 2 && m.emps.some((e) => e.pen <= 0.01) ? [[C.paroi, 'Soutènement']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
     ...(ph === 5 && m.plots.length ? [[C.fou, 'Fouilles ouvertes']] : []), ...(ph >= 6 && m.plots.length ? [[C.sem, 'Semelle'], ...(m.plots.some((p) => p.zFF - p.z > hSem + 0.01) ? [[C.gb, 'Gros béton']] : [])] : []),
     ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 7 && m.emps.some((e) => e.elev) ? [[C.mur, 'Bâtiment · étages'], ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
   ] as [string, string][]
