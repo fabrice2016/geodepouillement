@@ -8,7 +8,8 @@ import { Switch } from '@/components/ui/switch'
 import { groupColor } from '@/core/calc'
 import { fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
-import { bordDe, decoupe, echantillon, surfaces, type Modele } from './modele'
+import { bordDe, decoupe, distPoly, echantillon, surfaces, type Modele } from './modele'
+import { dansPolygone } from '@/core/emprise'
 import { usePhase, usePhasage } from './phasage'
 import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
 import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
@@ -61,7 +62,7 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
 }
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', plancher: '#94a3b8', toit: '#b45309' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
@@ -238,15 +239,17 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     const K = m.order.length
     if (K) for (let k = 0; k < K; k++) {
       const T = new Float32Array(N), B = new Float32Array(N)
-      for (let n = 0; n < N; n++) { T[n] = Math.max(zBot, Math.min(m.S[k][n], sol[n])); B[n] = Math.max(zBot, Math.min(m.S[k + 1][n], sol[n])) }
+      const last = k === K - 1 // la dernière couche reconnue est prolongée jusqu'au fond du bloc
+      for (let n = 0; n < N; n++) { T[n] = Math.max(zBot, Math.min(m.S[k][n], sol[n])); B[n] = last ? zBot : Math.max(zBot, Math.min(m.S[k + 1][n], sol[n])) }
       const L = project.layers.find((l) => l.id === m.order[k])
-      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), Math.max(zBot, Math.min(e.S[k + 1], v))] }), (voir.fig && L && figs[L.id] ? matFigure(L.color, figs[L.id]!, Math.max(m.nx, m.ny) * m.step / 150 * (figs[L.id]!.w / figs[L.id]!.R), clip) : mat(L?.color ?? C.sol)), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
+      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), last ? zBot : Math.max(zBot, Math.min(e.S[k + 1], v))] }), (voir.fig && L && figs[L.id] ? matFigure(L.color, figs[L.id]!, Math.max(m.nx, m.ny) * m.step / 150 * (figs[L.id]!.w / figs[L.id]!.R), clip) : mat(L?.color ?? C.sol)), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
     }
-    // sous le dernier sondage : terrain non reconnu, grisé
-    const S_K = K ? m.S[K] : null
-    const T0 = new Float32Array(N), B0 = new Float32Array(N).fill(zBot)
-    for (let n = 0; n < N; n++) T0[n] = Math.max(zBot, Math.min(S_K ? S_K[n] : sol[n], sol[n]))
-    add(prism(T0, B0, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(K ? e.S[K] : v, v)), zBot] }), mat(K ? '#e5e7eb' : C.sol, K ? 0.55 : 1), 0, '#9ca3af')
+    // sans couche saisie : le bloc est du sol uniforme jusqu'au fond
+    if (!K) {
+      const T0 = new Float32Array(N), B0 = new Float32Array(N).fill(zBot)
+      for (let n = 0; n < N; n++) T0[n] = Math.max(zBot, sol[n])
+      add(prism(T0, B0, undefined, 0.01, RUPT, (e) => [Math.max(zBot, solAt(e)), zBot]), mat(C.sol), 0, '#9ca3af')
+    }
 
     // déblais retirés (fantôme)
     if (ph >= 2 && vides) {
@@ -332,20 +335,25 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         slab(zf, zf - DAL_EP, C.dal)
         m.plots.filter((p) => Math.abs(p.zFF - e.zFF) < 0.01).forEach((p) => box(p.x, p.y, 0.3, zf - DAL_EP, p.zFF, C.sem))
       } else { slab(zf - DAL_EP, e.zFF, C.cf); slab(zf, zf - DAL_EP, C.dal) }
-      // élévation : murs semi-transparents, planchers à chaque niveau, toiture (terrasse avec acrotère, ou deux pans)
+      // élévation : ossature béton (gros œuvre) — dalles débordant sur le contour, poutres de rive, poteaux, voiles des sous-sols
       const el = e.elev
       if (ph >= 7 && el) {
-        const zh = el.zHaut
-        el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - 0.2, C.plancher))
-        slab(zh, zh - 0.2, C.plancher)
-        const murs: number[] = [], li: number[] = []
-        for (const [a, b] of bords) {
-          murs.push(X(a[0]), Y(zh), Z(a[1]), X(b[0]), Y(zh), Z(b[1]), X(b[0]), Y(zf), Z(b[1]), X(a[0]), Y(zh), Z(a[1]), X(b[0]), Y(zf), Z(b[1]), X(a[0]), Y(zf), Z(a[1]))
-          for (const nv of [...el.niveaux.slice(1), { z: zh }]) li.push(X(a[0]), Y(nv.z), Z(a[1]), X(b[0]), Y(nv.z), Z(b[1]))
+        const zh = el.zHaut, zRdc = el.niveaux[el.nSS].z, EP = 0.25, RET = 0.45
+        el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - EP, C.beton))
+        slab(zh, zh - EP, C.beton)
+        // bande verticale sur le contour (poutres de rive, voiles)
+        const bande = (out: number[], li: number[], zt: number, zb: number) => {
+          for (const [a, b] of bords) {
+            out.push(X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zt), Z(b[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zb), Z(a[1]))
+            li.push(X(a[0]), Y(zb), Z(a[1]), X(b[0]), Y(zb), Z(b[1]))
+          }
         }
-        add(murs, mat(C.mur, 0.38), 3)
-        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
-        root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#475569', clippingPlanes: clip })))
+        const rv: number[] = [], rl: number[] = []
+        for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET)
+        if (el.nSS) bande(rv, rl, zRdc - EP, zf) // voiles périphériques des sous-sols
+        add(rv, mat(C.poutre), 0)
+        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rl, 3))
+        root.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
         // rectangle orienté englobant le contour (axes principaux) : support de la toiture à deux pans
         const P = polys.flat()
         if (P.length >= 3) {
@@ -355,6 +363,17 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity
           for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
           const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
+          // poteaux : trame régulière (~6 m) dans le rectangle orienté, gardés s'ils tombent dans l'emprise ; section 40 × 40 cm
+          const r = 0.2, ins = 0.35, pp: number[] = []
+          const na = Math.max(1, Math.ceil((a1 - a0 - 2 * ins) / 6)), nb = Math.max(1, Math.ceil((b1 - b0 - 2 * ins) / 6))
+          for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) {
+            const c = pt(a0 + ins + (i * (a1 - a0 - 2 * ins)) / na, b0 + ins + (j * (b1 - b0 - 2 * ins)) / nb)
+            if (!dansPolygone(c[0], c[1], e.pts) || distPoly(c[0], c[1], e.pts) < r) continue
+            const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
+            const yt = Y(zh - EP), yb = Y(zf)
+            for (let k = 0; k < 4; k++) { const A = q[k], B = q[(k + 1) % 4]; pp.push(X(A[0]), yt, Z(A[1]), X(B[0]), yt, Z(B[1]), X(B[0]), yb, Z(B[1]), X(A[0]), yt, Z(A[1]), X(B[0]), yb, Z(B[1]), X(A[0]), yb, Z(A[1])) }
+          }
+          if (pp.length) add(pp, mat(C.poteau), 0, '#6b6760')
           if (el.toit === 'pans') {
             const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
             const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
@@ -365,12 +384,12 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             ]
             add(tri, mat(C.toit, 0.95), 3, '#7c2d12')
             const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
-            add(pg, mat(C.mur, 0.6), 3)
+            add(pg, mat(C.beton), 0, '#6b6760')
           } else {
             // acrotère : bande verticale sur le contour
             const ac: number[] = []
             for (const [a, b] of bords) ac.push(X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh + H_ACRO), Z(b[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh), Z(a[1]))
-            add(ac, mat(C.plancher, 0.9), 3)
+            add(ac, mat(C.beton), 0, '#6b6760')
           }
           if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
         }
@@ -422,7 +441,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
     ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 2 && m.emps.some((e) => e.pen <= 0.01) ? [[C.paroi, 'Soutènement']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
     ...(ph === 5 && m.plots.length ? [[C.fou, 'Fouilles ouvertes']] : []), ...(ph >= 6 && m.plots.length ? [[C.sem, 'Semelle'], ...(m.plots.some((p) => p.zFF - p.z > hSem + 0.01) ? [[C.gb, 'Gros béton']] : [])] : []),
-    ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 7 && m.emps.some((e) => e.elev) ? [[C.mur, 'Bâtiment · étages'], ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
+    ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 7 && m.emps.some((e) => e.elev) ? [[C.beton, 'Ossature béton (dalles, poteaux, poutres)'], ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
   ] as [string, string][]
 
   return (
