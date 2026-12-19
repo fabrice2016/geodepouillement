@@ -44,7 +44,7 @@ export async function routeFiles(raw: RawFile[]): Promise<Routed & { nz: number 
 }
 
 /** Point d'entrée du bouton « Importer des sondages et essais » : aperçu « Terrain » (coupes + relevés d'appareil), puis aperçu « Laboratoire » (PV + analyses chimiques, PDF) */
-export async function importAll(list: File[]) {
+export async function importAll(list: File[], opts: { stay?: boolean } = {}) {
   if (!list.length) return
   const raw: RawFile[] = await Promise.all(list.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
   const r = await routeFiles(raw)
@@ -53,6 +53,6 @@ export async function importAll(list: File[]) {
   const isPdf = (f: RawFile) => /\.pdf$/i.test(f.name) || String.fromCharCode(...f.bytes.slice(0, 4)) === '%PDF'
   const { importTerrain, importLabo } = await import('./importFiles')
   const dev = r.essais.filter((f) => !isPdf(f)), labo = r.essais.filter(isPdf)
-  if (r.coupes.length || dev.length) await importTerrain(r.coupes.map(toFile), dev)
+  if (r.coupes.length || dev.length) await importTerrain(r.coupes.map(toFile), dev, opts)
   if (labo.length) await importLabo(labo)
 }

@@ -1,5 +1,9 @@
 import * as React from 'react'
-import { Copy, Drill, Plus, Trash2 } from 'lucide-react'
+import { Copy, Drill, FileUp, LineChart, Plus, Trash2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ETAL_PH, medianeEtal, type EtalRec } from '@/core/raw/etal'
+import { IMPORT_ACCEPT, importAll } from '@/lib/importAll'
+import { VProfile } from './VProfile'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { EmptyState, Field, NumInput } from '@/components/common'
 import { confirm } from '@/components/confirm'
-import { FOREUSE_CAL, FOREUSE_CST, depOf, type Essai, type Foreuse } from '@/core/raw/api'
+import { FOREUSE_CAL, FOREUSE_CST, computeEssai, depOf, type Essai, type Foreuse } from '@/core/raw/api'
 import { foreuseActions, rawActions } from '@/store/raw'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -93,31 +97,57 @@ function ForeuseEditor({ f, used, onDeleted }: { f: Foreuse; used: number; onDel
   )
 }
 
-/** Tableau de tous les forages MWD : foreuse rattachée et étalonnage début / fin propre à chaque forage */
+/** Tableau de tous les forages MWD : foreuse, étalonnages importés (début / fin) et valeurs à vide propres à chaque forage */
 function ForagesTable({ mwd, foreuses }: { mwd: Essai[]; foreuses: Foreuse[] }) {
-  const sds = useProject((s) => s.project.sondages)
+  const project = useProject((s) => s.project)
+  const sds = project.sondages
   const nom = (id: string) => sds.find((s) => s.id === id)?.name ?? '?'
   const open = (e: Essai) => { useUI.getState().set({ rawSel: e.id }); useUI.getState().setPage('bruts') }
   const rows = [...mwd].sort((a, b) => nom(a.sd).localeCompare(nom(b.sd), 'fr', { numeric: true }) || a.z - b.z)
+  const [vue, setVue] = React.useState<string | null>(null)
+  const ev = mwd.find((e) => e.id === vue)
+  const ref = React.useRef<HTMLInputElement>(null)
+  const machines = mwd.filter((e) => !e.foreuse && sds.find((s) => s.id === e.sd)?.meta?.machine?.trim()).length
+  const etalOf = (e: Essai) => (e.etal ?? {}) as Partial<Record<'d' | 'f', EtalRec>>
   return (
     <Card>
-      <CardHeader className="pb-3"><CardTitle className="text-base">Étalonnage de chaque forage</CardTitle>
-        <CardDescription>{mwd.length ? 'Valeurs à vide relevées en début et en fin de chaque forage. Une case vide reprend l’étalonnage de la foreuse si vous la rattachez.' : 'Aucun forage en paramètres enregistrés (MWD) dans le projet : importez-les dans Essais bruts.'}</CardDescription></CardHeader>
+      <CardHeader className="pb-3"><div className="flex flex-wrap items-start justify-between gap-2">
+        <div><CardTitle className="text-base">Étalonnage de chaque forage</CardTitle>
+          <CardDescription>{mwd.length ? 'Enregistrements à vide importés (fichiers TC / TD en début, TF / TCF en fin de forage) : la valeur retenue est leur médiane. Une valeur en orange a été saisie ou modifiée à la main ; une case vide reprend l’étalonnage de la foreuse si vous la rattachez.' : 'Aucun forage en paramètres enregistrés (MWD) dans le projet : importez les relevés et leurs étalonnages.'}</CardDescription></div>
+        <div className="flex flex-wrap gap-2">
+          <input ref={ref} type="file" multiple hidden accept={IMPORT_ACCEPT} onChange={(x) => { const fl = Array.from(x.target.files ?? []); x.target.value = ''; if (fl.length) void importAll(fl, { stay: true }) }} />
+          <Button size="sm" variant="outline" onClick={() => ref.current?.click()} title="Relevés de forage et leurs étalonnages à vide (TC / TD début, TF / TCF fin), .txt ou CSV, ou archive .zip"><FileUp /> Importer des relevés et étalonnages…</Button>
+          {machines > 0 && <Button size="sm" variant="outline" onClick={() => { const r = foreuseActions.fromMachines(); toast.success(`${r.rattaches} forage(s) rattaché(s)`, { description: r.creees ? `${r.creees} foreuse(s) créée(s) d’après la machine des relevés.` : undefined }) }}><Drill /> Foreuses d’après la machine ({machines})</Button>}
+        </div>
+      </div></CardHeader>
       {mwd.length > 0 && <CardContent className="overflow-x-auto scroll-thin">
         <Table>
-          <TableHeader><TableRow><TableHead>Forage</TableHead><TableHead className="min-w-40">Foreuse</TableHead>
-            {FOREUSE_CAL.map((c) => <TableHead key={c.p} colSpan={2} className="text-center">{c.p} <span className="font-normal">({c.u}) début / fin</span></TableHead>)}</TableRow></TableHeader>
-          <TableBody>{rows.map((e) => { const fo = foreuses.find((x) => x.id === e.foreuse); return (
+          <TableHeader><TableRow><TableHead>Forage</TableHead><TableHead className="min-w-40">Foreuse</TableHead><TableHead className="min-w-52">Étalonnages importés</TableHead>
+            {FOREUSE_CAL.map((c) => <TableHead key={c.p} colSpan={2} className="text-center">{c.p} <span className="font-normal">({c.u}) début / fin</span></TableHead>)}<TableHead /></TableRow></TableHeader>
+          <TableBody>{rows.map((e) => { const fo = foreuses.find((x) => x.id === e.foreuse), et = etalOf(e); return (
             <TableRow key={e.id}>
               <TableCell className="whitespace-nowrap font-medium"><button className="underline-offset-2 hover:underline" onClick={() => open(e)} title="Ouvrir le forage dans Essais bruts">{nom(e.sd)}</button></TableCell>
               <TableCell className="py-1"><Select value={e.foreuse ?? '__none'} onValueChange={(v) => foreuseActions.attach([e.id], v === '__none' ? null : v)}>
                 <SelectTrigger className="h-8 text-xs" aria-label={`Foreuse de ${nom(e.sd)}`}><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="__none">— aucune —</SelectItem>{foreuses.map((x) => <SelectItem key={x.id} value={x.id}>{x.nom}</SelectItem>)}</SelectContent></Select></TableCell>
-              {FOREUSE_CAL.flatMap((c) => [c.d, c.f]).map((k) => <TableCell key={k} className="px-1 py-1">
-                <NumInput className="h-8 w-16 border-input" value={e.par?.[k]} placeholder={fx(fo?.cal?.[k])} onCommit={(v) => rawActions.patch(e.id, (d) => { d.par[k] = v })} ariaLabel={`${k} de ${nom(e.sd)}`} /></TableCell>)}
+              <TableCell className="py-1 text-xs leading-snug">{(['d', 'f'] as const).map((ph) => <div key={ph} className="max-w-[17rem] truncate" title={et[ph] ? `${et[ph]!.fname ?? ''}${et[ph]!.date ? ' · ' + et[ph]!.date : ''}` : undefined}><span className="text-muted-foreground">{ph === 'd' ? 'Début' : 'Fin'} :</span>{' '}
+                {et[ph] ? <span>{et[ph]!.date ?? 'importé'} · {et[ph]!.rows.length} pts · {(et[ph]!.fname ?? et[ph]!.name ?? '').replace(/\.[a-z0-9]+$/i, '')}</span> : <span className="text-muted-foreground">non importé</span>}</div>)}</TableCell>
+              {FOREUSE_CAL.flatMap((c) => (['d', 'f'] as const).map((ph) => ({ c, ph, k: ph === 'd' ? c.d : c.f }))).map(({ c, ph, k }) => {
+                const v = e.par?.[k], m = et[ph] ? medianeEtal(et[ph]!.rows, c.p) : null, saisi = ok(v) && (m === null || Math.abs(v - m) > 1e-9)
+                return <TableCell key={k} className="px-1 py-1">
+                  <NumInput className={cn('h-8 w-16 border-input', saisi && 'font-medium text-amber-700 dark:text-amber-400')} value={v} placeholder={fx(fo?.cal?.[k])} onCommit={(x) => rawActions.patch(e.id, (d) => { d.par[k] = x })} ariaLabel={`${c.p} ${ETAL_PH[ph]} de ${nom(e.sd)}`}
+                    title={m !== null ? (saisi ? `Valeur saisie ; médiane de l’enregistrement importé : ${fx(m)}` : 'Médiane de l’enregistrement importé') : ok(v) ? 'Valeur saisie (aucun enregistrement importé)' : undefined} /></TableCell>
+              })}
+              <TableCell className="py-1"><Button size="sm" variant="ghost" disabled={!et.d && !et.f} onClick={() => setVue(e.id)} title={et.d || et.f ? 'Voir les enregistrements d’étalonnage' : 'Aucun étalonnage importé'}><LineChart /> Courbes</Button></TableCell>
             </TableRow>) })}</TableBody>
         </Table>
       </CardContent>}
+      <Dialog open={!!ev} onOpenChange={(o) => { if (!o) setVue(null) }}>
+        <DialogContent className="max-w-6xl">
+          <DialogHeader><DialogTitle>Étalonnages à vide de {ev ? nom(ev.sd) : ''}</DialogTitle><DialogDescription>Enregistrements outil hors sol en début et en fin de forage, superposés au forage ; la médiane de chaque paramètre est la valeur d’étalonnage retenue.</DialogDescription></DialogHeader>
+          {ev && <div className="max-h-[75vh] overflow-y-auto scroll-thin"><VProfile e={ev} R={computeEssai(project, ev)} panel="etal" /></div>}
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

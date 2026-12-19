@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankProject, normalizeProject, toLegacyJson } from '@/core/normalize'
 import { depOf, engine } from '@/core/raw/api'
+import { medianeEtal } from '@/core/raw/etal'
 import type { Project } from '@/core/types'
 import { foreuseActions } from './raw'
 import { useProject } from './project'
@@ -30,5 +31,19 @@ describe('foreuses des paramètres de forage', () => {
     expect(depOf(back).foreuses.map((f) => f.id)).toEqual([id]); expect(depOf(back).essais.find((e) => e.id === 'E1')!.foreuse).toBe(id)
     foreuseActions.remove(id)
     expect(depOf(useProject.getState().project).foreuses).toEqual([]); expect(depOf(useProject.getState().project).essais[0].foreuse).toBeNull()
+  })
+  it('crée une foreuse par machine des relevés et y rattache les forages libres', () => {
+    start()
+    useProject.getState().edit((d) => { d.sondages[0].meta = { machine: 'SOCOMAFOR 25' } })
+    expect(foreuseActions.fromMachines()).toEqual({ creees: 1, rattaches: 2 })
+    const dep = depOf(useProject.getState().project)
+    expect(dep.foreuses.map((f) => f.nom)).toEqual(['SOCOMAFOR 25']); expect(dep.essais.every((e) => e.foreuse === dep.foreuses[0].id)).toBe(true)
+    expect(foreuseActions.fromMachines()).toEqual({ creees: 0, rattaches: 0 })
+  })
+  it('valeur d’étalonnage = médiane hors des 10 premiers cm, arrondie', () => {
+    const rows = [{ z: 0.02, PO: 40 }, { z: 0.1, PO: 5.123 }, { z: 0.2, PO: 6.2 }, { z: 0.3, PO: 4.9 }, { z: 0.4, PO: null }]
+    expect(medianeEtal(rows, 'PO')).toBe(5.12)
+    expect(medianeEtal([{ z: 0.5, VIA: 219.6 }], 'VIA')).toBe(220)
+    expect(medianeEtal([], 'CR')).toBeNull()
   })
 })

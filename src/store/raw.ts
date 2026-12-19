@@ -117,6 +117,25 @@ export const foreuseActions = {
     }, { merge: 'foreuse-att-' + essaiIds.join(',') })
     syncMeasures('foreuse-att')
   },
+  /** Crée une foreuse par machine lue dans l'en-tête des relevés (sondage › machine) et y rattache les forages MWD qui n'en ont pas */
+  fromMachines(): { creees: number; rattaches: number } {
+    let creees = 0, rattaches = 0
+    const p = useProject.getState().project, sds = new Map(p.sondages.map((s) => [s.id, s]))
+    const todo = depOf(p).essais.filter((e) => e.key === 'forage' && !e.foreuse && sds.get(e.sd)?.meta?.machine?.trim())
+    if (!todo.length) return { creees, rattaches }
+    useProject.getState().edit((d) => {
+      const dep = ensureDep(d)
+      for (const e of dep.essais) {
+        if (e.key !== 'forage' || e.foreuse) continue
+        const m = sds.get(e.sd)?.meta?.machine?.trim(); if (!m) continue
+        let f = dep.foreuses.find((x) => x.machine === m || x.nom === m)
+        if (!f) { f = { id: uid('FO'), nom: m, machine: m, modele: m, cal: {}, com: 'Créée d’après la machine lue dans les relevés' }; dep.foreuses.push(f); creees++ }
+        e.foreuse = f.id; applyForeuse(e as Draft<Essai>, f as Foreuse); rattaches++
+      }
+    }, { merge: 'foreuse-machines' })
+    syncMeasures('foreuse-machines')
+    return { creees, rattaches }
+  },
   /** Recopie l'étalonnage par défaut de la foreuse dans ses forages : valeurs vides seulement, ou toutes */
   applyCal(id: string, mode: 'vides' | 'tout') {
     useProject.getState().edit((d) => {

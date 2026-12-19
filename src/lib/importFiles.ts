@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { readDeviceBytes, type DeviceItem, type RawFile } from '@/core/raw/devices'
 import { applyDevPlan, ctxOf, prepareDeviceImport, type DevForm, type DevModel } from '@/core/raw/devImport'
 import { applyLabPlan, parseLabPV, prepareLabImport, type LabForm, type LabModel, type PvDoc } from '@/core/raw/labPv'
-import { syncMeasures, ensureDep, rawActions } from '@/store/raw'
+import { syncMeasures, ensureDep, rawActions, foreuseActions } from '@/store/raw'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import type { Essai } from '@/core/raw/api'
@@ -51,7 +51,7 @@ function showFirst(first: Essai | null, calSondeId: string | null) {
 }
 
 /** Aperçu « Terrain » : coupes (fichiers déjà triés, lus par l'aperçu) et relevés d'appareil, validés et enregistrés d'un bloc */
-export async function importTerrain(coupes: File[], devFiles: RawFile[]) {
+export async function importTerrain(coupes: File[], devFiles: RawFile[], opts: { stay?: boolean } = {}) {
   let model: DevModel | null = null
   if (devFiles.length) {
     const items: DeviceItem[] = [], bad: string[] = []
@@ -74,10 +74,12 @@ export async function importTerrain(coupes: File[], devFiles: RawFile[]) {
       // bilan pressiométrique d'un export Jean Lutz : essais retenus dans Essais bruts (valeurs conservées)
       for (const b of res.bilans) { const r = rawActions.importBilan(b.rows.map((row) => ({ sondage: b.sondage, row: { ...row } })), { replace: false, create: true }, b.fname); nb += r.created + r.updated }
       msg.push('Essais : ' + res.message + (nb ? ` · bilan pressiométrique : ${nb} essai(s) retenu(s)` : ''))
+      const fm = foreuseActions.fromMachines()
+      if (fm.rattaches) msg.push(`Foreuses : ${fm.rattaches} forage(s) rattaché(s)${fm.creees ? `, ${fm.creees} foreuse(s) créée(s) d’après la machine` : ''}`)
     }
   })
   const r = res as ReturnType<typeof applyDevPlan> | null
-  if (r) showFirst(r.first, r.calSondeId)
+  if (r && !opts.stay) showFirst(r.first, r.calSondeId)
   toast.success(msg.join('\n'), { description: 'Ctrl+Z annule tout l’import.' })
 }
 

@@ -3,6 +3,7 @@
  * et application du plan. Porté à l'identique de `importDeviceFiles` de l'ancien moteur ; l'interface est dans features/raw/ImportHost.
  */
 import { ok, uid } from '../geocore'
+import { medianeEtal } from './etal'
 import type { Project, Sondage } from '../types'
 import { CAT, engine, newSonde, withWorkingDep, type Essai } from './api'
 import { outilOf, type GteBilan } from './gte'
@@ -383,8 +384,7 @@ export function applyDevPlan(project: Project, M: DevModel, F: DevForm): DevResu
       const had = !!e.etal[en.ro]
       e.etal[en.ro] = { fname: q.fname, name: q.sd, date: q.date, rows: q.rows.slice() }
       /* valeurs d'étalonnage à vide = médiane de l'enregistrement (hors les 5 premiers cm, régime transitoire), sans écraser une valeur saisie à la main */
-      const mdn = (k: string) => { const v = q.rows.filter((r: any) => r.z >= 0.1 && ok(r[k])).map((r: any) => r[k] as number).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null }
-      ;['VIA', 'PO', 'CR', 'PI'].forEach((k) => { const f = 'c' + k + en.ro, m = mdn(k); if (m !== null && (!ok(e.par[f]) || had)) e.par[f] = +m.toFixed(k === 'VIA' ? 0 : 2) })
+      ;['VIA', 'PO', 'CR', 'PI'].forEach((k) => { const f = 'c' + k + en.ro, m = medianeEtal(q.rows, k); if (m !== null && (!ok(e.par[f]) || had)) e.par[f] = m })
       forageInfo(sd, q, false); touch(e); rep.etal++
     })
     const calSondeId: string | null = rep.cal && !first ? (made.get(F.so_l0) || {}).id || null : null
