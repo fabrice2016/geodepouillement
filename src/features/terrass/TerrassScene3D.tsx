@@ -130,7 +130,12 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
   const [cut, setCut] = React.useState(100) // découpe du bloc (% de la largeur, d'ouest en est)
-  const [voir, setVoir] = React.useState({ sd: true, nappe: true, lab: true, fig: true, herbe: true, pot: true })
+  // interrupteurs d'affichage, mémorisés dans le navigateur (poteaux de l'ossature masqués par défaut)
+  const [voir, setVoirE] = React.useState(() => {
+    const d = { sd: true, nappe: true, lab: true, fig: true, herbe: true, pot: false }
+    try { return { ...d, ...JSON.parse(localStorage.getItem('gd.terrass.voir') ?? '{}') } as typeof d } catch { return d }
+  })
+  const setVoir = (v: typeof voir) => { setVoirE(v); try { localStorage.setItem('gd.terrass.voir', JSON.stringify(v)) } catch { /* stockage indisponible */ } }
   // figurés géologiques des couches (ceux des coupes imprimables, sinon déduits du nom), chargés à part
   const lit = useUI((s) => s.cp.lit)
   const [figs, setFigs] = React.useState<Record<string, FigMask | null>>({})
