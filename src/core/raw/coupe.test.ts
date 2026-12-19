@@ -51,4 +51,19 @@ describe('coupes imprimables du moteur', () => {
     delete sd.meta.echant; delete sd.meta.carot
     expect(createEngine({ proj: demo, dep: demo.depouillement }).coupeApi.coupeBuild(C, false).html).not.toContain('Échan-')
   })
+  it('essais écartés : libellé au choix à leur profondeur, sans leurs valeurs', () => {
+    const demo = JSON.parse(readFileSync('public/demo-project.json', 'utf8'))
+    const sd = demo.sondages.find((s: any) => s.name === 'SP02')
+    const dep = demo.depouillement
+    const e = dep.essais.find((q: any) => q.sd === sd.id && q.key === 'pressio')
+    e.statut = 'ecarte'
+    const A = createEngine({ proj: demo, dep }).coupeApi
+    const C = { sd: sd.id, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: { [sd.id]: true }, zmin: null, zmax: null }
+    expect(A.coupeBuild(C, false).html).not.toContain('Essai non exploitable')
+    const html = A.coupeBuild({ ...C, ecart: 'Essai non exploitable' }, false).html as string
+    expect(html).toContain('Essai non exploitable')
+    expect(html).toContain(`data-e="${e.id}"`)
+    expect(A.coupeBuild({ ...C, ecart: '__autre', ecartTxt: 'Fuite de sonde' }, false).html).toContain('Fuite de sonde')
+  })
 })
+

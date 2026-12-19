@@ -7,7 +7,7 @@ export type Theme = 'light' | 'dark' | 'system'
 const KEY = 'geodep-ui-v2'
 let saveT: ReturnType<typeof setTimeout> | undefined
 export interface CoupeCfg {
-  sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
+  sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; ecart?: string; ecartTxt?: string; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
   g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; fig?: string }>; pick: Record<string, boolean>
   zmin: number | null; zmax: number | null; model: string; hide: boolean; open: Record<string, boolean>; zoom: number; edit: string | null
   /** une page par coupe : l'échelle de chaque coupe est ajustée automatiquement (actif sauf si false) */

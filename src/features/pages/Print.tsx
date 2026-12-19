@@ -18,6 +18,8 @@ import { actions, useProject } from '@/store/project'
 import { CP_INIT, useUI, type CoupeCfg } from '@/store/ui'
 import { cn } from '@/lib/utils'
 import { usePrintInteract } from './PrintInteract'
+
+const EC_LIBS = ['Essai écarté', 'Essai non exploitable', 'Essai inexploitable', 'Essai non représentatif']
 import { FigPicker, NameCombo } from './PrintFigs'
 import type { Sondage } from '@/core/types'
 
@@ -204,6 +206,17 @@ export function PrintPage() {
               <label className="grid gap-1 text-xs text-muted-foreground">Marges (mm)<NumInput className="h-8 border-input text-left" value={(C.g.margin as number | undefined) ?? A().CP_DEF.margin} decimals={0} min={4} max={20} onCommit={(v) => setG('margin', v ?? 8)} /></label>
               <label className="grid gap-1 text-xs text-muted-foreground">Pas des graduations (m, 0 = auto)<NumInput className="h-8 border-input text-left" value={(C.g.step as number | undefined) ?? A().CP_DEF.step} decimals={2} min={0} onCommit={(v) => setG('step', v ?? 0)} /></label>
               <label className="flex items-center gap-2 text-sm"><Checkbox checked={C.all} onCheckedChange={(c) => setC({ all: !!c })} />inclure les essais non retenus</label>
+              <label className="grid gap-1 text-xs text-muted-foreground">Essais écartés (libellé écrit à leur profondeur)
+                <Select value={C.ecart || '__non'} onValueChange={(v) => setC({ ecart: v === '__non' ? '' : v })}>
+                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__non">Ne pas les afficher</SelectItem>
+                    {EC_LIBS.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+                    <SelectItem value="__autre">Autre libellé…</SelectItem>
+                  </SelectContent>
+                </Select>
+                {C.ecart === '__autre' && <Input className="h-8 text-foreground" value={C.ecartTxt ?? ''} placeholder="ex. Essai non exploitable (fuite de la sonde)" onChange={(e) => setC({ ecartTxt: e.target.value })} />}
+              </label>
               <Button size="xs" variant="outline" className="w-fit" onClick={() => setC({ zmin: null, zmax: null })}>Profondeur auto</Button>
             </div>, true)}
 
