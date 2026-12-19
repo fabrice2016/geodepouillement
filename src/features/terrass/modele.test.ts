@@ -54,4 +54,25 @@ describe('modèle de terrain des terrassements', () => {
     // chaque point du contour est à 1,5 m (± 5 cm) du bord de l'emprise
     for (const [a] of bords) expect(Math.min(a[0] - 5, 15 - a[0], a[1] - 5, 15 - a[1])).toBeCloseTo(1.5, 1)
   })
+
+  it('ne modélise que les ouvrages retenus par le filtre, terrain interpolé avec tous les sondages', () => {
+    const autre = sd('z', 60, 0)
+    const p2 = { ...project, sondages: [...S, { ...autre, grp: 'B' }] } as unknown as Project
+    const L = [...S.map((s) => ligne(s)), ligne({ ...autre, grp: 'B' } as unknown as Sondage, { tn: 12 })]
+    const m = construireModele(p2, L, pos, new Set(['A']))!
+    expect(m.emps.map((e) => e.grp)).toEqual(['A'])
+    expect(m.sond.map((s) => s.nom)).not.toContain('z')
+    expect(m.x0 + m.nx * m.step).toBeLessThan(40) // cadré sur l'ouvrage A
+    const tous = construireModele(p2, L, pos)!
+    expect(tous.emps.map((e) => e.grp).sort()).toEqual(['A', 'B'])
+  })
+
+  it('ne fonde que les sondages situés dans une emprise', () => {
+    const L = S.map((s) => ligne(s, { zAssise: 8 }))
+    const m = construireModele(project, L, pos)!
+    expect(m.plots).toHaveLength(0) // les 4 sondages sont aux coins, hors de l'emprise 5–15 m
+    const dedans = sd('c', 10, 10)
+    const m2 = construireModele({ ...project, sondages: [...S, dedans] } as unknown as Project, [...L, ligne(dedans, { zAssise: 8 })], pos)!
+    expect(m2.plots.map((q) => q.nom)).toEqual(['c'])
+  })
 })

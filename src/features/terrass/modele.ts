@@ -69,7 +69,11 @@ function idw(P: number[][], V: number[], s2: number) {
 }
 
 /** pos : position d'un sondage sur le plan (posOf de la page Plan, passée en paramètre pour garder ce module indépendant de l'interface) */
-export function construireModele(project: Project, lignes: LigneTerrass[], pos: (sd: LigneTerrass['sd']) => { x: number; y: number }): Modele | null {
+/**
+ * ouvr : ouvrages retenus (filtre de la page) ; seuls leurs travaux, leurs sondages et leurs emprises sont modélisés,
+ * le bloc est cadré sur eux. Le terrain naturel et les couches restent interpolés avec tous les sondages fournis.
+ */
+export function construireModele(project: Project, lignes: LigneTerrass[], pos: (sd: LigneTerrass['sd']) => { x: number; y: number }, ouvr?: Set<string>): Modele | null {
   const L = lignes.filter((l) => l.tn !== null)
   if (!L.length) return null
   const xy = L.map((l) => pos(l.sd))
@@ -81,7 +85,8 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   // emprises des ouvrages qui ont un fond de forme
   const emps: Emp[] = []
   const parGrp = new Map<string, number[]>()
-  L.forEach((l, i) => { if (l.zFF !== null) { const g = l.sd.grp ?? ''; parGrp.set(g, [...(parGrp.get(g) ?? []), i]) } })
+  const retenu = (i: number) => !ouvr || ouvr.has(L[i].sd.grp ?? '')
+  L.forEach((l, i) => { if (l.zFF !== null && retenu(i)) { const g = l.sd.grp ?? ''; parGrp.set(g, [...(parGrp.get(g) ?? []), i]) } })
   for (const [g, idx] of parGrp) {
     const l0 = L[idx[0]], zFF = l0.zFF as number, base = { grp: g, zFF, zFini: l0.zFini, ep: l0.zFini !== null ? l0.zFini - zFF : 0, nom: l0.pl?.nom ?? '' }
     const tr = (project.emprises ?? []).filter((e) => e.grp === g && g && e.pts.length >= 3)
@@ -91,7 +96,8 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
 
   // grille : emprises, talus et sondages
   const reach = 4 // marge de terrain naturel autour des emprises et des sondages (m)
-  const xs = [...P.map((p) => p[0]), ...emps.flatMap((e) => e.pts.map((q) => q[0]))], ys = [...P.map((p) => p[1]), ...emps.flatMap((e) => e.pts.map((q) => q[1]))]
+  const Pv = P.filter((_, i) => retenu(i)), Pc = Pv.length ? Pv : P // cadrage : sondages et emprises des ouvrages retenus
+  const xs = [...Pc.map((p) => p[0]), ...emps.flatMap((e) => e.pts.map((q) => q[0]))], ys = [...Pc.map((p) => p[1]), ...emps.flatMap((e) => e.pts.map((q) => q[1]))]
   const x0 = Math.min(...xs) - reach, x1 = Math.max(...xs) + reach, y0 = Math.min(...ys) - reach, y1 = Math.max(...ys) + reach
   const step = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 110)
   const nx = Math.max(2, Math.ceil((x1 - x0) / step)), ny = Math.max(2, Math.ceil((y1 - y0) / step)), N = (nx + 1) * (ny + 1)
@@ -145,8 +151,9 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
     for (let n = 0; n < N; n++) nappe[n] = f(x0 + (n % (nx + 1)) * step, y0 + Math.floor(n / (nx + 1)) * step)
   }
 
-  const plots: Plot[] = L.flatMap((l, i) => (l.zFF !== null && l.zAssise !== null && l.zFF > l.zAssise ? [{ nom: l.sd.name, x: xy[i].x, y: xy[i].y, zFF: l.zFF, z: l.zAssise, zFini: l.zFini, b: 1.2 }] : []))
-  const sond = L.map((l, i) => ({ nom: l.sd.name, x: xy[i].x, y: xy[i].y, tn: l.tn as number, fond: (l.tn as number) - Math.max(0, ...l.sd.strata.map((s) => s.base)) }))
+  // fondations : seulement au droit des sondages situés dans une emprise (rien n'est creusé hors des emprises)
+  const plots: Plot[] = L.flatMap((l, i) => (retenu(i) && emps.some((e) => dansPolygone(xy[i].x, xy[i].y, e.pts)) && l.zFF !== null && l.zAssise !== null && l.zFF > l.zAssise ? [{ nom: l.sd.name, x: xy[i].x, y: xy[i].y, zFF: l.zFF, z: l.zAssise, zFini: l.zFini, b: 1.2 }] : []))
+  const sond = L.flatMap((l, i) => (retenu(i) ? [{ nom: l.sd.name, x: xy[i].x, y: xy[i].y, tn: l.tn as number, fond: (l.tn as number) - Math.max(0, ...l.sd.strata.map((s) => s.base)) }] : []))
 
   let deb = 0, rem = 0, vp = 0
   const a = step * step
