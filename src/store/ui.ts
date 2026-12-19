@@ -63,6 +63,8 @@ interface Prefs {
   planLabels: boolean
   /** quadrillage en coordonnées du plan d'implantation (lignes et valeurs) */
   planGrid?: boolean
+  /** rayon de la légende géologique autour du chantier (m) */
+  geolR?: number
   planBg: PlanBg
   rawSel: string
   cp: CoupeCfg

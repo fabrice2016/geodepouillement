@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair } from 'lucide-react'
+import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair, Mountain } from 'lucide-react'
+import { FormationsDialog } from '@/features/geol/FormationsDialog'
 import { useReorder } from '@/components/reorder'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -46,6 +47,7 @@ function Layers() {
   const pid = project.profiles.some((p) => p.id === prof) ? prof : project.profiles[0].id
   const layers = profileLayers(project, pid)
   const [applyOpen, setApplyOpen] = React.useState(false)
+  const [formOpen, setFormOpen] = React.useState(false)
   const ro = useReorder(actions.moveLayer)
   const used = (id: string) => project.sondages.reduce((n, s) => n + s.strata.filter((t) => t.layerId === id).length, 0)
   const edit = useProject.getState().edit
@@ -90,6 +92,8 @@ function Layers() {
         </Table>
         <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>
         <Button size="sm" className="mt-3 ml-2" disabled={!layers.some((l) => l.top !== undefined || l.base !== undefined) || !project.sondages.length} onClick={() => setApplyOpen(true)}><Layers3 /> Appliquer aux sondages…</Button>
+        {project.geolCharm && <Button size="sm" variant="outline" className="mt-3 ml-2" onClick={() => setFormOpen(true)}><Mountain /> Formations de la carte géologique…</Button>}
+        <FormationsDialog open={formOpen} onOpenChange={setFormOpen} profId={pid} />
         <ApplyDialog open={applyOpen} onOpenChange={setApplyOpen} profId={pid} />
         <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Toit et base : limites de la couche dans le profil (m/TN). Glissez une ligne (ou ↑ ↓) pour changer l’ordre : les limites restent en place, la lithologie change de tranche ; réappliquez ensuite aux sondages. La dernière couche sans base descend jusqu’au fond du sondage. « Appliquer aux sondages » crée les strates en une fois. γ et K₀ vides : valeurs par défaut du projet (grisées). Elles servent au calcul des contraintes effectives le long du sondage.</p>
       </CardContent>

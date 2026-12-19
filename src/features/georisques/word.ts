@@ -1,4 +1,4 @@
-import { avecCarteInond, bbox, sourcesComplementaires, CARTES, hydroAuto, planIgn, sections, type CarteDef, type Rapport } from './georisques'
+import { avecCarteInond, bbox, sourcesComplementaires, CARTES, hydroAuto, noteGeol, phraseGeol, distGeol, planIgn, sections, type CarteDef, type Rapport } from './georisques'
 
 /** Charte du rapport de référence (Technosol) */
 const TEAL = '169DAD', TEXTE = '3C3C3B', FONT = 'Arial'
@@ -60,19 +60,22 @@ export async function exportWord(r: Rapport, ed: { geol: string; hydro: string }
   const h2 = (t: string) => new Paragraph({ spacing: { before: 280, after: 120 }, keepNext: true, children: [run(t, { bold: true, color: TEAL, size: 28 })] })
   const h3 = (t: string) => new Paragraph({ spacing: { before: 200, after: 100 }, indent: { left: 600 }, keepNext: true, children: [run(t.toUpperCase(), { bold: true, color: '000000' })] })
   const carte = async (def: CarteDef) => {
+    const nl = def === CARTES.geol ? noteGeol(r) : def.noteLeg
     const data = await carteBytes(r, def)
     const km = ((2 * def.r * Math.cos((r.lieu.lat * Math.PI) / 180)) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
     return data ? [
       new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120 }, children: [new ImageRun({ type: 'png', data, transformation: { width: 380, height: 380 } })] }),
       new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(`${def.legende} · emprise ≈ ${km} km · ${def.credit}`, { color: TEAL, size: 18 })] }),
-      ...(def.noteLeg ? [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(def.noteLeg, { color: '777777', size: 16, italics: true })] })] : []),
+      ...(nl ? [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run(nl, { color: '777777', size: 16, italics: true })] })] : []),
     ] : [p(`${def.legende} : carte indisponible lors de l’export.`)]
   }
   const secs = sections(r)
   const cp = /\b\d{5}\b/.exec(r.lieu.label)?.[0]
   const kids: InstanceType<typeof Paragraph>[] = [
     h1('6.   CONTEXTE GÉOLOGIQUE ET RISQUES NATURELS'),
-    h2('6.1   Géologie'), ...ed.geol.split('\n').map(p), ...(await carte(CARTES.geol)),
+    h2('6.1   Géologie'), ...ed.geol.split('\n').map(p), ...(phraseGeol(r) ? [p(phraseGeol(r))] : []), ...(await carte(CARTES.geol)),
+    ...(r.geolLeg?.length ? [new Paragraph({ keepNext: true, spacing: { before: 60, after: 60 }, children: [run(`Légende des formations à moins de ${r.geolLegR! < 1000 ? `${r.geolLegR} m` : `${r.geolLegR! / 1000} km`} du site (BD Charm-50, BRGM)`, { bold: true, color: TEAL, size: 18 })] }),
+      ...r.geolLeg.map((f) => new Paragraph({ spacing: { after: 40 }, children: [run('■ ', { color: f.rgb.slice(1).toUpperCase(), size: 22 }), run(f.notation, { bold: true, size: 18 }), run(` · ${f.descr} (${distGeol(f.d)})`, { size: 18 })] }))] : []),
     h2('6.2   Contexte hydrogéologique'), ...ed.hydro.split('\n').map(p), ...hydroAuto(r).map(p), ...(avecCarteInond(r) ? await carte(CARTES.inond) : []),
     h2('6.3   Risques naturels'),
   ]

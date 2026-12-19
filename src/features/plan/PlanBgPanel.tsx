@@ -20,6 +20,7 @@ import type { PlanImg, PlanImgPt } from '@/core/types'
 import { BASES, OVERLAYS } from './sources'
 import { creditsOf, planImgMatrix } from './Basemap'
 import { CalibMap } from './CalibMap'
+import { FeuilleInfo } from '@/features/geol/FeuilleInfo'
 
 const MAXPX = 2400
 
@@ -110,6 +111,7 @@ function Calib({ img, crs, onClose }: { img: Omit<PlanImg, 'a' | 'b'> & Partial<
 
 /** Panneau « Fond de plan » : fonds IGN / OpenStreetMap, couches Géorisques et BRGM, plan de masse importé */
 export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p: Partial<PlanBg>) => void; crs: string; planImg?: PlanImg }) {
+  const hasCharm = useProject((st) => !!st.project.geolCharm)
   const geo = isGeoref(crs)
   const [draft, setDraft] = React.useState<(Omit<PlanImg, 'a' | 'b'> & Partial<Pick<PlanImg, 'a' | 'b'>>) | null>(null)
   const file = React.useRef<HTMLInputElement>(null)
@@ -144,6 +146,7 @@ export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p
             </Collapsible>
           )
         })}
+        {(bg.over.some((o) => o === 'geol' || o === 'geol-scan') || hasCharm) && <FeuilleInfo />}
         <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité du fond</span><span>{Math.round(bg.op * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.op]} onValueChange={(v) => setBg({ op: v[0] })} /></div>
         <div className="space-y-1"><div className="flex justify-between text-xs text-muted-foreground"><span>Opacité des couches</span><span>{Math.round(bg.opOver * 100)} %</span></div><Slider min={0.2} max={1} step={0.05} value={[bg.opOver]} onValueChange={(v) => setBg({ opOver: v[0] })} /></div>
       </div>}

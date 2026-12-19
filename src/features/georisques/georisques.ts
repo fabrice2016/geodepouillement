@@ -1,3 +1,4 @@
+import { feuilleGeol, libFeuille, type Feuille } from '@/features/geol/feuille'
 /** Collecte des risques naturels et du contexte géologique d'un lieu (API publiques Géorisques, BRGM, Géoplateforme — sans clé). */
 
 export interface Lieu { label: string; context: string; lon: number; lat: number; insee: string; commune: string }
@@ -33,6 +34,11 @@ export interface Rapport {
   catnat: { n: number; recents: { date: string; risque: string }[] } | null
   statuts: { retrait?: string; mvt?: string }
   inond: Inondation | null
+  /** feuille de la carte géologique au 1/50 000 qui couvre le site */
+  feuille?: Feuille | null
+  /** légende des formations autour du site (BD Charm-50 importée dans le projet), dans l'ordre de la carte ; d = distance au site (m) */
+  geolLeg?: { notation: string; descr: string; rgb: string; d: number }[]
+  geolLegR?: number
   /** sources non joignables */
   echecs: string[]
 }
@@ -63,7 +69,7 @@ export async function collect(lieu: Lieu, signal?: AbortSignal): Promise<Rapport
   const ll = `latlon=${lieu.lon},${lieu.lat}`
   const echecs: string[] = []
   const tryIt = async <T>(nom: string, f: () => Promise<T>): Promise<T | null> => { try { return await f() } catch (e) { if ((e as Error).name === 'AbortError') throw e; echecs.push(nom); return null } }
-  const [rapport, rga, sis, radon, cav, mvt, cat, inond] = await Promise.all([
+  const [rapport, rga, sis, radon, cav, mvt, cat, inond, feuille] = await Promise.all([
     tryIt('Rapport Géorisques', () => getJson(`${API}/resultats_rapport_risque?${ll}`, signal)),
     tryIt('Retrait-gonflement des argiles', () => getJson(`${API}/rga?${ll}`, signal)),
     lieu.insee ? tryIt('Zonage sismique', () => getJson(`${API}/zonage_sismique?code_insee=${lieu.insee}`, signal)) : null,
@@ -72,11 +78,12 @@ export async function collect(lieu: Lieu, signal?: AbortSignal): Promise<Rapport
     tryIt('Mouvements de terrain', () => getJson(`${API}/mvt?${ll}&rayon=${RAYON_CAVITES}&page_size=100`, signal)),
     lieu.insee ? tryIt('Arrêtés de catastrophe naturelle', () => getJson(`${API}/gaspar/catnat?code_insee=${lieu.insee}&page_size=100`, signal)) : null,
     tryIt('Plans de prévention des inondations', () => collectInondation(lieu, signal)),
+    tryIt('Feuille géologique', () => feuilleGeol(lieu.lon, lieu.lat, signal)),
   ])
   const rn = rapport?.risquesNaturels
   const zone = sis?.data?.[0]
   return {
-    lieu, date: new Date().toLocaleDateString('fr-FR'), echecs, inond,
+    lieu, date: new Date().toLocaleDateString('fr-FR'), echecs, inond, feuille,
     rga: rga && rga.exposition ? { code: String(rga.codeExposition ?? ''), texte: String(rga.exposition).replace(/^Exposition\s+/i, '').toLowerCase() } : rga ? { code: '0', texte: 'nul' } : null,
     nappe: rn?.remonteeNappe ? { present: !!rn.remonteeNappe.present, statut: rn.remonteeNappe.libelleStatutAdresse ?? '' } : null,
     seisme: zone ? { zone: +zone.code_zone, libelle: ['', 'très faible', 'faible', 'modérée', 'moyenne', 'forte'][+zone.code_zone] ?? '' } : null,
@@ -168,6 +175,12 @@ export const CARTES: Record<'geol' | 'rga' | 'nappe' | 'cavites' | 'inond', Cart
   inond: { r: 2000, base: true, layers: [(b) => wms(GR, 'ALEA_SYNT_01_04FAI_FXX', b, true), (b) => wms(GR, 'ALEA_SYNT_01_02MOY_FXX', b, true), (b) => wms(GR, 'ALEA_SYNT_02_02MOY_FXX', b, true)], credit: '© IGN · Géorisques', legende: 'Surfaces inondables des territoires à risque important (TRI) : débordement rare et moyen, ruissellement moyen (georisques.gouv.fr)', echelleLeg: 0.8, leg: [{ url: legUrl('ALEA_SYNT_01_04FAI_FXX'), w: 195, h: 35 }, { url: legUrl('ALEA_SYNT_01_02MOY_FXX'), w: 216, h: 35 }, { url: legUrl('ALEA_SYNT_02_02MOY_FXX'), w: 216, h: 35 }] },
   cavites: { r: 900, base: true, layers: [couche.mvt, couche.cavites], credit: '© IGN · Géorisques / BRGM', legende: 'Cavités souterraines et mouvements de terrain recensés (georisques.gouv.fr)', echelleLeg: 0.55, leg: [{ url: legUrl('CAVITE_LOCALISEE'), w: 151, h: 267 }, { url: legUrl('MVT_LOCALISE'), w: 160, h: 151 }] },
 }
+
+/** note sous l'extrait géologique : la feuille et sa notice quand le BRGM les donne */
+/** phrase « au droit du site » d'après la BD Charm-50 importée */
+export const phraseGeol = (r: Rapport) => { const f = r.geolLeg?.find((x) => x.d === 0); return f ? `D’après la carte géologique harmonisée au 1/50 000 (BD Charm-50, BRGM), le site se trouve sur la formation ${f.notation} : ${f.descr}.` : '' }
+export const distGeol = (d: number) => (d === 0 ? 'au droit du site' : `à ${d < 100 ? Math.max(10, Math.round(d / 10) * 10) : Math.round(d / 50) * 50} m`)
+export const noteGeol = (r: Rapport) => r.feuille ? `Légende : ${libFeuille(r.feuille)} de la carte géologique au 1/50 000 (BRGM) et sa notice : ${r.feuille.notice}` : CARTES.geol.noteLeg
 
 const s = (n: number, un: string, pl = un + 's') => `${n} ${n > 1 ? pl : un}`
 const m = (d: number) => `${Math.round(d / 10) * 10} m`

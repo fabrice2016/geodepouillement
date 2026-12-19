@@ -111,6 +111,13 @@ export function normalizeProject(s: any): Project | null {
     const g = s.adresseGeo
     if (g && Number.isFinite(+g.lon) && Number.isFinite(+g.lat)) proj.adresseGeo = { label: String(g.label ?? ''), context: String(g.context ?? ''), lon: +g.lon, lat: +g.lat, insee: String(g.insee ?? ''), commune: String(g.commune ?? '') }
   }
+  const gc = s.geolCharm
+  if (gc && Array.isArray(gc.forms) && Array.isArray(gc.polys) && Array.isArray(gc.centre)) proj.geolCharm = {
+    nom: String(gc.nom ?? ''), date: String(gc.date ?? ''), centre: [+gc.centre[0], +gc.centre[1]], rayon: +gc.rayon || 3000,
+    forms: gc.forms.map((f: any) => ({ code: +f.code || 0, notation: String(f.notation ?? ''), descr: String(f.descr ?? ''), rgb: /^#[0-9a-f]{6}$/i.test(f.rgb) ? f.rgb : '#cccccc' })),
+    polys: gc.polys.filter((p: any) => p && Number.isInteger(p.f) && p.f >= 0 && p.f < gc.forms.length && Array.isArray(p.bb) && Array.isArray(p.rings))
+      .map((p: any) => ({ f: p.f, bb: p.bb.map(Number) as [number, number, number, number], rings: p.rings.map((r: any) => (Array.isArray(r) ? r.map(Number) : [])) })),
+  }
   const eau = normEau(s.eau, new Set(sondages.map((x) => x.id))); if (eau.length) proj.eau = eau
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
   return proj
@@ -127,6 +134,7 @@ export function toLegacyJson(p: Project) {
     ...(p.dossier ? { dossier: p.dossier } : {}),
     ...(p.terrass && p.terrass.plats.length ? { terrass: p.terrass } : {}),
     ...(p.emprises && p.emprises.length ? { emprises: p.emprises } : {}),
+    ...(p.geolCharm ? { geolCharm: p.geolCharm } : {}),
     ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
     ...(p.eau && p.eau.length ? { eau: p.eau } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),

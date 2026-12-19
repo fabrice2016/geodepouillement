@@ -8,7 +8,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
-import { avecCarteInond, bbox, sourcesComplementaires, CARTES, collect, geocode, hydroAuto, planIgn, sections, type CarteDef, type Lieu, type Rapport } from './georisques'
+import { fromLonLat } from '@/lib/geo'
+import { legendeAutour } from '@/features/geol/charm'
+import { avecCarteInond, bbox, sourcesComplementaires, CARTES, collect, geocode, hydroAuto, noteGeol, phraseGeol, distGeol, planIgn, sections, type CarteDef, type Lieu, type Rapport } from './georisques'
 
 /** Bouton « Rapport risques naturels » : à partir du nom d'un lieu, réunit géologie, risques naturels et cavités dans un rapport imprimable. */
 export function GeorisquesButton() {
@@ -24,7 +26,8 @@ export function GeorisquesButton() {
 /** Charte graphique du rapport de référence (Technosol) : Arial, bleu-vert, texte gris anthracite, accent vert */
 export const CHARTE = { teal: '#169DAD', bar: '#00A0B0', green: '#93C73E', texte: '#3C3C3B', font: 'Arial, Helvetica, sans-serif' }
 
-function Carte({ lieu, def }: { lieu: Lieu; def: CarteDef }) {
+function Carte({ lieu, def, note }: { lieu: Lieu; def: CarteDef; note?: string | null }) {
+  const nl = note ?? def.noteLeg
   const { r, base, layers, credit, legende } = def
   const b = bbox(lieu.lon, lieu.lat, r)
   const km = ((2 * r * Math.cos((lieu.lat * Math.PI) / 180)) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
@@ -39,7 +42,7 @@ function Carte({ lieu, def }: { lieu: Lieu; def: CarteDef }) {
         <span className="absolute border-2 border-black bg-white px-1.5 py-0.5 text-[11px] font-bold text-black" style={{ left: '6%', top: '20%' }}>Site d’étude</span>
         <span className="absolute bottom-1 right-1 rounded bg-white/85 px-1 text-[9px] text-neutral-700">{credit}</span>
       </div>
-      <figcaption className="mt-1 text-center text-[11px]" style={{ color: CHARTE.teal }}>{legende} · emprise ≈ {km} km{def.noteLeg && <span className="mt-0.5 block italic" style={{ color: '#777' }}>{def.noteLeg}</span>}</figcaption>
+      <figcaption className="mt-1 text-center text-[11px]" style={{ color: CHARTE.teal }}>{legende} · emprise ≈ {km} km{nl && <span className="mt-0.5 block italic" style={{ color: '#777' }}>{nl}</span>}</figcaption>
     </figure>
   )
 }
@@ -79,7 +82,12 @@ function RapportView({ r, ed, projet, logo }: { r: Rapport; ed: Edit; projet: st
       <section className="break-inside-avoid">
         <H2>6.1&nbsp;&nbsp; Géologie</H2>
         <Texte t={ed.geol} />
-        <Carte lieu={lieu} def={CARTES.geol} />
+        {phraseGeol(r) && <p style={{ margin: '4px 0' }}>{phraseGeol(r)}</p>}
+        <Carte lieu={lieu} def={CARTES.geol} note={noteGeol(r)} />
+        {r.geolLeg && r.geolLeg.length > 0 && <div className="break-inside-avoid" style={{ margin: '0 auto 10px', maxWidth: 520, fontSize: 11 }}>
+          <div style={{ color: CHARTE.teal, fontWeight: 700, margin: '2px 0 4px' }}>Légende des formations à moins de {r.geolLegR! < 1000 ? `${r.geolLegR} m` : `${r.geolLegR! / 1000} km`} du site (BD Charm-50, BRGM)</div>
+          {r.geolLeg.map((f) => <div key={f.notation} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', margin: '2px 0' }}><span style={{ width: 22, height: 12, flexShrink: 0, marginTop: 1, background: f.rgb, border: '1px solid #888' }} /><span><b>{f.notation}</b> · {f.descr} <span style={{ color: f.d === 0 ? CHARTE.teal : '#777', fontWeight: f.d === 0 ? 700 : 400 }}>({distGeol(f.d)})</span></span></div>)}
+        </div>}
       </section>
       <section className="break-inside-avoid"><H2>6.2&nbsp;&nbsp; Contexte hydrogéologique</H2><Texte t={ed.hydro} />{hydroAuto(r).map((t, k) => <p key={k} style={{ margin: '4px 0' }}>{t}</p>)}{avecCarteInond(r) && <Carte lieu={lieu} def={CARTES.inond} />}</section>
       <H2>6.3&nbsp;&nbsp; Risques naturels</H2>
@@ -136,7 +144,11 @@ function GeorisquesDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   }
   const lancer = async (l: Lieu, c = (ac.current = new AbortController())) => {
     setLieu(l); setBusy(true); setErr(''); setRap(null)
-    try { setRap(await collect(l, c.signal)) } catch (e) { if ((e as Error).name !== 'AbortError') setErr('Impossible de joindre les services de risques naturels.') } finally { setBusy(false) }
+    try {
+      const rp = await collect(l, c.signal), ch = useProject.getState().project.geolCharm, q = fromLonLat('lambert93', l.lon, l.lat), R = useUI.getState().geolR ?? 1000
+      if (ch && q) { rp.geolLeg = legendeAutour(ch, q[0], q[1], R).map(({ form: f, d }) => ({ notation: f.notation, descr: f.descr, rgb: f.rgb, d })); rp.geolLegR = R }
+      setRap(rp)
+    } catch (e) { if ((e as Error).name !== 'AbortError') setErr('Impossible de joindre les services de risques naturels.') } finally { setBusy(false) }
   }
   const enWord = async () => {
     if (!rap) return

@@ -90,6 +90,8 @@ export interface Project {
   terrass?: Terrass
   /** Emprises des ouvrages tracées sur le plan */
   emprises?: Emprise[]
+  /** carte géologique harmonisée BD Charm-50 importée, découpée autour du chantier (Lambert-93) */
+  geolCharm?: import('@/features/geol/charm').Charm
   /** Essais d'eau (perméabilité Porchet, Matsuo, Lefranc, Lugeon, suivi piézométrique) : relevés et dépouillement */
   eau?: EssaiEau[]
   /** Données du module « Essais bruts » conservées telles quelles */
