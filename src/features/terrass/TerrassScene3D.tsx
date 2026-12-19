@@ -11,6 +11,54 @@ import type { Project } from '@/core/types'
 import { bordDe, decoupe, echantillon, surfaces, type Modele } from './modele'
 import { usePhase, usePhasage } from './phasage'
 import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
+import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
+import { fbm, vn } from '@/features/iso/texPaint'
+
+/** Texture de terre végétale vue de dessus (herbe et plages de terre nue), même dessin que la 3D réaliste des iso-valeurs ; calculée une fois */
+let texHerbe: THREE.CanvasTexture | null = null
+function herbe(): THREE.CanvasTexture {
+  if (texHerbe) return texHerbe
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S
+  const g = cv.getContext('2d')!, im = g.createImageData(S, S)
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const big = fbm(x * 0.006, y * 0.006, 3), mid = fbm(x * 0.03, y * 0.03, 3), fine = vn(x * 0.8, y * 0.8), bare = fbm(x * 0.012 + 40, y * 0.012, 3)
+    const t = Math.max(0, Math.min(1, 0.35 + big * 0.8 + (mid - 0.5) * 0.5))
+    let r = 52 + 62 * t, gg = 100 + 74 * t, b = 30 + 24 * t
+    const kk = 0.78 + 0.5 * fine; r *= kk; gg *= kk; b *= kk
+    if (bare > 0.64) { const u = Math.min(1, (bare - 0.64) * 7), q = 0.85 + 0.3 * mid; r = r * (1 - u) + 150 * u * q; gg = gg * (1 - u) + 120 * u * q; b = b * (1 - u) + 78 * u * q }
+    im.data.set([r, gg, b, 255], (y * S + x) * 4)
+  }
+  g.putImageData(im, 0, 0)
+  texHerbe = new THREE.CanvasTexture(cv); texHerbe.colorSpace = THREE.SRGBColorSpace; texHerbe.anisotropy = 4
+  return texHerbe
+}
+import { useUI } from '@/store/ui'
+
+/**
+ * Matériau d'une couche avec son figuré géologique : texture répétée (couleur de la couche, encre plus sombre),
+ * projetée en coordonnées du monde selon la face (dessus : plan horizontal ; parois : plan vertical), sans coordonnées de texture.
+ * `tile` : taille d'un motif dans la scène (m).
+ */
+function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[]): THREE.MeshLambertMaterial {
+  const cv = document.createElement('canvas'); cv.width = fig.w; cv.height = fig.h
+  const g = cv.getContext('2d')!, im = g.createImageData(fig.w, fig.h)
+  const c = new THREE.Color(color), r = c.r * 255, gg = c.g * 255, b = c.b * 255, k = 0.42 // encre : la couleur assombrie
+  for (let i = 0; i < fig.w * fig.h; i++) { const t = fig.a[i] / 255; im.data.set([r * (1 - t * (1 - k)), gg * (1 - t * (1 - k)), b * (1 - t * (1 - k)), 255], i * 4) }
+  g.putImageData(im, 0, 0)
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
+  const ma = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  const sx = 1 / tile, sy = fig.w / fig.h / tile
+  ma.onBeforeCompile = (sh) => {
+    sh.uniforms.uFig = { value: new THREE.Vector2(sx, sy) }
+    sh.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWNorm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);')
+    sh.fragmentShader = 'uniform vec2 uFig;\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec3 an = abs(vWNorm);
+      vec2 pf = an.y > 0.6 ? vWPos.xz : (an.x > an.z ? vec2(vWPos.z, -vWPos.y) : vec2(vWPos.x, -vWPos.y));
+      diffuseColor *= texture2D(map, pf * uFig);`)
+  }
+  ma.customProgramCacheKey = () => 'figure-terrass'
+  return ma
+}
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
 const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', plancher: '#94a3b8', toit: '#b45309' }
@@ -22,7 +70,16 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
   const [cut, setCut] = React.useState(100) // découpe du bloc (% de la largeur, d'ouest en est)
-  const [voir, setVoir] = React.useState({ sd: true, nappe: true, lab: true })
+  const [voir, setVoir] = React.useState({ sd: true, nappe: true, lab: true, fig: true, herbe: true })
+  // figurés géologiques des couches (ceux des coupes imprimables, sinon déduits du nom), chargés à part
+  const lit = useUI((s) => s.cp.lit)
+  const [figs, setFigs] = React.useState<Record<string, FigMask | null>>({})
+  React.useEffect(() => {
+    let live = true
+    void Promise.all(project.layers.map(async (l) => { const k = figKeyOf(lit, project.layers, l.id); return [l.id, k ? await figMask(k) : null] as const }))
+      .then((r) => { if (live) setFigs(Object.fromEntries(r)) })
+    return () => { live = false }
+  }, [project.layers, lit])
   const garde = (v: number) => { setVe(v); try { localStorage.setItem('gd.terrass.ve', String(v)) } catch { /* stockage indisponible */ } }
 
   // moteur : créé une fois
@@ -183,7 +240,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Math.max(zBot, Math.min(m.S[k][n], sol[n])); B[n] = Math.max(zBot, Math.min(m.S[k + 1][n], sol[n])) }
       const L = project.layers.find((l) => l.id === m.order[k])
-      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), Math.max(zBot, Math.min(e.S[k + 1], v))] }), mat(L?.color ?? C.sol), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
+      add(prism(T, B, undefined, 0.01, RUPT, (e) => { const v = solAt(e); return [Math.max(zBot, Math.min(e.S[k], v)), Math.max(zBot, Math.min(e.S[k + 1], v))] }), (voir.fig && L && figs[L.id] ? matFigure(L.color, figs[L.id]!, Math.max(m.nx, m.ny) * m.step / 150 * (figs[L.id]!.w / figs[L.id]!.R), clip) : mat(L?.color ?? C.sol)), 0, new THREE.Color(L?.color ?? C.sol).multiplyScalar(0.55).getStyle())
     }
     // sous le dernier sondage : terrain non reconnu, grisé
     const S_K = K ? m.S[K] : null
@@ -215,6 +272,19 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (ph >= 6) for (const p of m.plots) {
       const h = p.zFF - p.z
       if (h > hSem + 0.01) { box(p.x, p.y, p.b, p.z + hSem, p.z, C.sem); box(p.x, p.y, p.b, p.zFF, p.z + hSem, C.gb) } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem)
+    }
+    // terre végétale : herbe sur le terrain naturel intact (tout le dessus en phase 1, hors emprises ensuite : déblais, talus et remblais y restent)
+    if (voir.herbe) {
+      const f = new Float32Array(m.dedans.length)
+      for (let n = 0; n < f.length; n++) f[n] = ph >= 2 ? -m.dedans[n] : 1
+      const { polys } = decoupe(m, f), W = m.nx * m.step, H = m.ny * m.step, pos: number[] = [], uv: number[] = [], lift = 0.02
+      const v = (q: [number, number]) => { pos.push(X(q[0]), Y(echantillon(m, m.tn, q[0], q[1])) + lift, Z(q[1])); uv.push((q[0] - m.x0) / W, (q[1] - m.y0) / H) }
+      for (const P of polys) for (let q = 1; q + 1 < P.length; q++) { v(P[0]); v(P[q]); v(P[q + 1]) }
+      if (pos.length) {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals()
+        const me = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: herbe(), side: THREE.DoubleSide, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+        me.renderOrder = 1; root.add(me)
+      }
     }
     // soutènement : paroi verticale en béton sur le bord exact de la fouille (même découpe que le sol et le dallage),
     // de la tête (TN + 0,30 m) au fond de forme, dès les déblais ; décalée de 5 cm vers l'intérieur pour passer devant la face du sol
@@ -344,7 +414,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       S0.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); S0.ctl!.target.set(0, (Y(zBot) + Y(zref)) / 2, 0); S0.ctl!.update(); S0.placed = true
     }
     S0.dirty = true
-  }, [project, m, phase, ph, vides, vs, ve, hSem, voir, icut])
+  }, [project, m, phase, ph, vides, vs, ve, hSem, voir, icut, figs])
 
   const recadrer = () => { st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
   const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
@@ -363,6 +433,8 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.sd} onCheckedChange={(v) => setVoir({ ...voir, sd: v })} />Sondages</label>
         {m.nappe && <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.nappe} onCheckedChange={(v) => setVoir({ ...voir, nappe: v })} />Nappe</label>}
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.lab} onCheckedChange={(v) => setVoir({ ...voir, lab: v })} />Étiquettes</label>
+        <label className="flex cursor-pointer items-center gap-1.5" title="Herbe sur le terrain naturel resté en place"><Switch checked={voir.herbe} onCheckedChange={(v) => setVoir({ ...voir, herbe: v })} />Terre végétale</label>
+        <label className="flex cursor-pointer items-center gap-1.5" title="Figurés géologiques des couches, ceux des coupes imprimables"><Switch checked={voir.fig} onCheckedChange={(v) => setVoir({ ...voir, fig: v })} />Figurés</label>
         <span className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" className="h-8" onClick={recadrer}><LocateFixed /> Recadrer</Button>
           <Button variant="outline" size="sm" className="h-8" onClick={png}><Download /> PNG</Button>
