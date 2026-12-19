@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
+import { ajouterLegende, typographie } from '@/lib/svgExport'
 import { fmtNum } from '@/lib/utils'
 import { rampCss, type ParamOpt } from './field'
 import type { IsoCfg } from '@/store/ui'
@@ -32,10 +33,13 @@ export function svgPngUrl(svg: SVGSVGElement): Promise<{ url: string; w: number;
 }
 
 /** Export d'un <svg> (SVG autonome ou PNG ×2) */
-export function exportSvg(svg: SVGSVGElement | null, name: string, fmt: 'svg' | 'png', project: Project) {
+export async function exportSvg(svg: SVGSVGElement | null, name: string, fmt: 'svg' | 'png', project: Project, leg?: Parameters<typeof ajouterLegende>[3]) {
   if (!svg) return
   const c = svg.cloneNode(true) as SVGSVGElement
-  const w = svg.viewBox.baseVal.width || svg.clientWidth, h = svg.viewBox.baseVal.height || svg.clientHeight
+  const w = svg.viewBox.baseVal.width || svg.clientWidth, h0 = svg.viewBox.baseVal.height || svg.clientHeight
+  // même typographie qu'à l'écran (police embarquée) et légende de la vue sous le dessin
+  await typographie(svg, c)
+  const h = leg ? ajouterLegende(c, w, h0, leg) : h0
   c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); c.setAttribute('viewBox', `0 0 ${w} ${h}`)
   c.insertAdjacentHTML('afterbegin', `<rect width="${w}" height="${h}" fill="#ffffff"/>`)
   const xml = resolveCssVars(new XMLSerializer().serializeToString(c))

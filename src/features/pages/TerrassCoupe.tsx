@@ -285,6 +285,11 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
     obst.push(pick[1]); return pick[0]
   })
 
+  /** légende recopiée dans les exports : en-tête (symboles), couches et note, comme à l'écran */
+  const legExport = () => {
+    const carte = ref.current?.closest('[data-tcoupe]')
+    return { titre: `Coupe des terrassements · ${project.name}`, legendes: [carte?.querySelector('[data-tentete]') ?? null, carte?.querySelector('[data-tlegende]') ?? null], note: carte?.querySelector('[data-tlegende] > span.ml-auto')?.textContent ?? undefined }
+  }
   return (
     <Card className="overflow-hidden" data-tcoupe>
       <div data-tentete className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 text-xs">
@@ -294,7 +299,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeWidth={2.2} /></svg>Niveau fini</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={FIN} strokeDasharray="4 3" /></svg>Fond de forme</span>
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
-        <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span className="text-muted-foreground">(glisser l’assise)</span></span>
+        <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span data-sansexport className="text-muted-foreground">(glisser l’assise)</span></span>
         {segAssise.length > 1 && <span className="inline-flex items-center gap-1.5" title="Relie les cotes d’assise (calculées ou forcées) d’un sondage au suivant, en ligne droite. Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise."><svg width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" /></svg>Assise des fondations <span className="text-muted-foreground">(interpolée entre sondages)</span></span>}
         {vis(6) && L.some((l) => l.zFini !== null && l.zFF !== null) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="0" y="0" width="18" height="3.5" fill="#e2e8f0" stroke={FDN} strokeWidth={0.8} />{vs ? <rect x="0" y="3.5" width="18" height="8" fill="#fff" stroke="#94a3b8" strokeDasharray="2 2" /> : <rect x="0" y="3.5" width="18" height="8" fill="url(#tr-cf)" stroke="#94a3b8" strokeWidth={0.6} />}</svg>{vs ? 'Plancher porté · vide sanitaire' : 'Dallage · couche de forme'}</span>}
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
@@ -306,8 +311,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Plancher porté sur vide sanitaire : pas de couche de forme, un vide sous le plancher (hauteur = épaisseur de structure de la plateforme)"><Switch checked={vs} onCheckedChange={setVs} />Vide sanitaire</label>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
-        <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project)}><Download /> SVG</Button>
-        <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project)}><Download /> PNG</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project, legExport())}><Download /> SVG</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project, legExport())}><Download /> PNG</Button>
       </div>
       <PhaseBar />
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
