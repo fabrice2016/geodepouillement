@@ -27,11 +27,10 @@ const f2 = (v: number) => fmtNum(v, 2)
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
 export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; hSem?: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
   const ref = React.useRef<SVGSVGElement>(null)
-  const [entier, setEntier] = React.useState(false)
-  const [reel, setReel] = React.useState(true) // distances réelles entre sondages (si coordonnées connues)
-  const [correl, setCorrel] = React.useState(true) // couches reliées d'un sondage à l'autre
-  // phasage des travaux : partagé avec la vue de dessus et la 3D
-  const { vides, vs, setVs } = usePhasage()
+  // phasage des travaux : partagé avec la vue de dessus et la 3D ; réglages d'affichage partagés avec la pilule flottante
+  // (entier : sondages entiers ; reel : distances réelles si coordonnées connues ; correl : couches reliées d'un sondage à l'autre)
+  const { vides, vs, setVs, entier, setEntier, reel, setReel, correl, setCorrel } = usePhasage()
+  React.useEffect(() => { usePhasage.setState({ coupe: true }); return () => usePhasage.setState({ coupe: false }) }, [])
   const phase = usePhase(), EL = etatElev(phase, usePhases()) // niveaux du bâtiment montés à cette phase
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
   const vis = (p: number) => phase === 0 || phase >= p
@@ -365,6 +364,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'png', project, legExport())}><Download /> PNG</Button>
       </div>
       <PhaseBar />
+      <SyncReel ok={reelOk} />
       <div ref={boite} className="overflow-x-auto bg-card scroll-thin">
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Coupe des terrassements" className="max-w-none">
           {fg.defs}
@@ -531,3 +531,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   )
 }
 
+/** transmet à la pilule flottante si les distances réelles sont possibles (coordonnées connues) */
+function SyncReel({ ok }: { ok: boolean }) {
+  React.useEffect(() => { usePhasage.setState({ reelOk: ok }) }, [ok])
+  return null
+}

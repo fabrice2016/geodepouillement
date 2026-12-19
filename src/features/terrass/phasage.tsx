@@ -29,6 +29,9 @@ const garde = (k: string, v: string) => { try { localStorage.setItem(k, v) } cat
 interface Phasage {
   on: boolean; ph: number; vides: boolean; vs: boolean
   setOn: (v: boolean) => void; setPh: (v: number) => void; setVides: (v: boolean) => void; setVs: (v: boolean) => void
+  /** réglages d'affichage de la coupe, partagés avec la pilule flottante (non mémorisés) ; coupe = coupe affichée, reelOk = coordonnées disponibles */
+  coupe: boolean; reelOk: boolean; reel: boolean; correl: boolean; entier: boolean
+  setReel: (v: boolean) => void; setCorrel: (v: boolean) => void; setEntier: (v: boolean) => void
 }
 /** état mémorisé entre deux visites (mêmes clés qu'avant : rien n'est perdu) */
 export const usePhasage = create<Phasage>((set) => ({
@@ -40,6 +43,8 @@ export const usePhasage = create<Phasage>((set) => ({
   setPh: (v) => { set({ ph: v }); garde('gd.terrass.ph8', String(v)) },
   setVides: (v) => { set({ vides: v }); garde('gd.terrass.vides', v ? '1' : '0') },
   setVs: (v) => { set({ vs: v }); garde('gd.terrass.vs', v ? '1' : '0') },
+  coupe: false, reelOk: false, reel: true, correl: true, entier: false,
+  setReel: (v) => set({ reel: v }), setCorrel: (v) => set({ correl: v }), setEntier: (v) => set({ entier: v }),
 }))
 /** phase affichée (bornée au nombre de phases du projet) : 0 = vue complète */
 export const usePhase = () => { const n = usePhases().length; return usePhasage((s) => (s.on ? Math.min(s.ph, n) : 0)) }
@@ -59,16 +64,24 @@ function useSuiviBarre() {
 
 /** Pilule de phasage en bas de l'écran, quand le phasage est actif et qu'aucune barre de phasage n'est visible (page qui défile) */
 export function PhaseFlottante() {
-  const { on, setPh } = usePhasage(), P = usePhases(), ph = Math.min(usePhasage((s) => s.ph), P.length)
+  const st = usePhasage(), { on, setPh } = st, P = usePhases(), ph = Math.min(st.ph, P.length)
   const vis = useBarres((s) => s.vis), cachee = !Object.values(vis).some(Boolean)
-  if (!on || !P.length || !cachee) return null
+  if (!cachee || (!on && !st.coupe) || !P.length) return null
   const cur = P[ph - 1]
+  const sw = (l: string, c: boolean, f: (v: boolean) => void, t?: string, dis?: boolean) => <label className={cn('flex shrink-0 items-center gap-1.5', dis ? 'opacity-50' : 'cursor-pointer')} title={t}><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={c} disabled={dis} onCheckedChange={f} />{l}</label>
   return (
-    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-card/95 px-2 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui>
-      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
+    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex w-max max-w-[calc(100vw-6rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border bg-card/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui>
+      <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">{sw('Phasage', on, st.setOn, 'Afficher les travaux phase par phase')}
+      {on && <span className="flex items-center gap-1"><Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
       <div style={{ width: Math.max(120, P.length * 12) }}><Slider min={1} max={P.length} step={1} value={[ph]} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
       <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
-      <span className="max-w-[18rem] truncate pr-2 font-semibold" title={cur?.d}>{`Phase ${ph}/${P.length} · ${cur?.n ?? ''}`}</span>
+      <span className="w-60 truncate pl-1 font-semibold" title={cur?.d}>{`Phase ${ph}/${P.length} · ${cur?.n ?? ''}`}</span></span>}</span>
+      {st.coupe && <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t pt-1.5">
+        {sw('Distances réelles', st.reel && st.reelOk, st.setReel, st.reelOk ? 'Distances entre sondages d’après leurs coordonnées' : 'Coordonnées X/Y manquantes pour au moins un sondage', !st.reelOk)}
+        {sw('Couches corrélées', st.correl, st.setCorrel)}
+        {sw('Vide sanitaire', st.vs, st.setVs)}
+        {sw('Sondages entiers', st.entier, st.setEntier)}
+      </span>}
     </div>
   )
 }
