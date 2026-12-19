@@ -118,6 +118,23 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
   return ma
 }
 
+/** Garde la partie x ≤ c d'une soupe de triangles (coordonnées du monde), triangles coupés net sur le plan */
+function coupeX(g: THREE.BufferGeometry, c: number): THREE.BufferGeometry {
+  const p = g.attributes.position.array, out: number[] = []
+  const P = (i: number) => [p[i], p[i + 1], p[i + 2]]
+  const lerp = (a: number[], b: number[]) => { const t = (c - a[0]) / (b[0] - a[0]); return [c, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
+  for (let i = 0; i < p.length; i += 9) {
+    const T = [P(i), P(i + 3), P(i + 6)], poly: number[][] = []
+    for (let k = 0; k < 3; k++) {
+      const a = T[k], b = T[(k + 1) % 3], ia = a[0] <= c, ib = b[0] <= c
+      if (ia) poly.push(a)
+      if (ia !== ib) poly.push(lerp(a, b))
+    }
+    for (let k = 1; k + 1 < poly.length; k++) out.push(...poly[0], ...poly[k], ...poly[k + 1])
+  }
+  const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.dispose(); return r
+}
+
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
 /** retrait de la semelle filante depuis le contour quand le bord est un soutènement (voile de 20 cm + jeu) */
 const FIL_SOUT = 0.25
@@ -251,9 +268,26 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
      */
     type Env = { tn: number; des: number; purge: number; S: number[]; k: number; /** fond de la fouille de fondation la plus proche (phases 5–6) */ zp: number }
     type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais' | 'fosse'; keep?: boolean; /** coupe nette : paroi verticale tracée sur le contour exact, pas sur la grille */ net?: boolean }
-    type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env }
+    type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env; /** point du contour d'un soutènement (paroi verticale) */ fal?: 'bord' | 'dedans' }
     let zF: Float32Array | null = null // fond de fouille au nœud (fouille la plus proche), défini plus bas
     const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n], zp: zF ? zF[n] : 1e9 })
+    /** angles des contours (coordonnées de grille) : le contour exact passe par eux, pas en diagonale dans la maille */
+    const coins = m.emps.map((e) => e.pts.map(([x, y]) => [(x - x0) / step, (y - y0) / step] as [number, number]))
+    /** intersection du segment (a → b) avec le contour : paramètre u le plus proche de u0, ou null */
+    const passeContour = (ax: number, ay: number, bx: number, by: number, P0: [number, number][], u0: number): number | null => {
+      let best: number | null = null
+      for (let r = 0; r < P0.length; r++) {
+        const [cx, cy] = P0[r], [dx, dy] = P0[(r + 1) % P0.length], ex = bx - ax, ey = by - ay, fx = dx - cx, fy = dy - cy
+        const den = ex * fy - ey * fx
+        if (Math.abs(den) < 1e-12) continue
+        const u = ((cx - ax) * fy - (cy - ay) * fx) / den, w = ((cx - ax) * ey - (cy - ay) * ex) / den
+        if (u < -1e-6 || u > 1 + 1e-6 || w < -1e-6 || w > 1 + 1e-6) continue
+        if (best === null || Math.abs(u - u0) < Math.abs(best - u0)) best = Math.min(1, Math.max(0, u))
+      }
+      return best
+    }
+    /** contour vertical : soutènement (talus quasi nul) */
+    const falaise = (kind: Cut['kind'], k: number) => (kind === 'bord' || kind === 'dedans') && k >= 0 && m.emps[k].pen <= 0.01
     const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, cuts0: Cut[] = [], at?: (e: Env) => [number, number]) => {
       const out: number[] = []
       // biseau : là où le volume s'amincit jusqu'à disparaître, les cellules sont découpées sur l'épaisseur nulle (bord lisse)
@@ -275,20 +309,50 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const pt = (v: V, top: boolean) => out.push(X(x0 + v.gx * step), Y(top ? v.t : Math.min(v.b, v.t)), Z(y0 + v.gy * step))
       const lerp = (p: number, q: number, u: number) => p + (q - p) * u
       /** coupe un polygone selon le signe du champ de rupture q : [côté ≥ 0, côté < 0] */
-      const split = (poly: V[], q: number, kind: Cut['kind']): [V[], V[]] => {
-        const pos: V[] = [], neg: V[] = []
+      const split = (poly: V[], q: number, kind: Cut['kind'], garde = false): [V[], V[]] => {
+        const pos: V[] = [], neg: V[] = [], xs: [V, V][] = []
         for (let r = 0; r < poly.length; r++) {
           const A = poly[r], Bv = poly[(r + 1) % poly.length], fa = A.f[q], fb = Bv.f[q]
           ;(fa >= 0 ? pos : neg).push(A)
           if ((fa >= 0) !== (fb >= 0)) {
-            const u = fa / (fa - fb), dIn = fa >= 0 ? A : Bv
-            const tn = lerp(A.e.tn, Bv.e.tn, u), k = dIn.e.k >= 0 ? dIn.e.k : A.e.k >= 0 ? A.e.k : Bv.e.k
+            const dIn = fa >= 0 ? A : Bv, k = dIn.e.k >= 0 ? dIn.e.k : A.e.k >= 0 ? A.e.k : Bv.e.k
+            let u = fa / (fa - fb)
+            // contour exact : point de passage calculé sur le polygone de l'emprise (l'interpolation du champ se trompe près d'un angle)
+            if (k >= 0 && (kind === 'dedans' || (kind === 'bord' && m.emps[k].pen <= 0.01))) { const ue = passeContour(A.gx, A.gy, Bv.gx, Bv.gy, coins[k], u); if (ue !== null) u = ue }
+            const tn = lerp(A.e.tn, Bv.e.tn, u)
             const des = kind === 'bord' && k >= 0 ? m.emps[k].zFF : kind === 'dedans' ? (k >= 0 && m.emps[k].pen <= 0.01 ? m.emps[k].zFF : tn) : lerp(A.e.des, Bv.e.des, u) // contre un soutènement, le contour est vertical : plateforme à pleine hauteur
             const e: Env = { tn, des, purge: lerp(A.e.purge, Bv.e.purge, u), S: A.e.S.map((v, r2) => lerp(v, Bv.e.S[r2], u)), k, zp: lerp(A.e.zp, Bv.e.zp, u) }
             let [t, b] = kind !== 'epais' && kind !== 'fosse' && at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
             if (kind === 'epais') { e.des = lerp(A.e.des, Bv.e.des, u); t = b = Math.min(t, b) } // épaisseur nulle sur le biseau
             const X0: V = { gx: lerp(A.gx, Bv.gx, u), gy: lerp(A.gy, Bv.gy, u), t, b, f: A.f.map((v, r2) => lerp(v, Bv.f[r2], u)), e }
-            pos.push(X0); neg.push(X0)
+            // contre un soutènement, le contour est une paroi verticale : côté fouille le fond, côté terrain le sol intact
+            // (sinon le sol descend en rampe sur une maille jusqu'au fond : couches en V sur la face coupée)
+            if (!garde && at && falaise(kind, k)) {
+              const eo: Env = { ...e, des: e.tn }, [to, bo] = at(eo)
+              const Xo: V = { ...X0, t: to, b: bo, e: eo, fal: kind as 'bord' | 'dedans' }
+              X0.fal = kind as 'bord' | 'dedans'; pos.push(X0); neg.push(Xo); xs.push([X0, Xo])
+            } else { pos.push(X0); neg.push(X0); xs.push([X0, X0]) }
+          }
+        }
+        // angle du contour dans la maille : la coupe passe par le sommet exact (sinon le coin est chanfreiné et un pan de sol
+        // dépasse devant le voile). Contour exact : « dedans » toujours, « bord » seulement contre un soutènement (talus quasi nul)
+        const X = xs.map((x) => x[0])
+        if (X.length === 2 && (kind === 'dedans' || kind === 'bord')) {
+          const k = X[0].e.k >= 0 ? X[0].e.k : X[1].e.k
+          if (k >= 0 && (kind === 'dedans' || m.emps[k].pen <= 0.01)) {
+            const conv = (P0: V[], gx: number, gy: number) => { let sg = 0; for (let r = 0; r < P0.length; r++) { const A = P0[r], Bv = P0[(r + 1) % P0.length], cr = (Bv.gx - A.gx) * (gy - A.gy) - (Bv.gy - A.gy) * (gx - A.gx); if (Math.abs(cr) < 1e-9) continue; if (sg === 0) sg = Math.sign(cr); else if (Math.sign(cr) !== sg) return false } return true }
+            const [A, Bv] = X, cg = coins[k].find(([gx, gy]) => Math.abs((Bv.gx - A.gx) * (gy - A.gy) - (Bv.gy - A.gy) * (gx - A.gx)) > 1e-4 && conv(poly, gx, gy))
+            if (cg) {
+              const mid = (p0: number, q0: number) => (p0 + q0) / 2
+              const e: Env = { ...A.e, tn: mid(A.e.tn, Bv.e.tn), S: A.e.S.map((v, r2) => mid(v, Bv.e.S[r2])), purge: mid(A.e.purge, Bv.e.purge), zp: mid(A.e.zp, Bv.e.zp) }
+              const [t, b] = at ? at(e) : [mid(A.t, Bv.t), mid(A.b, Bv.b)]
+              const C: V = { gx: cg[0], gy: cg[1], t, b, f: A.f.map((v, r2) => mid(v, Bv.f[r2])), e, fal: A.fal }
+              let Co = C
+              if (A.fal && at) { const eo: Env = { ...e, des: e.tn }, [to, bo] = at(eo); Co = { ...C, t: to, b: bo, e: eo } }
+              // insertion entre les deux points de coupe (voisins dans chaque moitié), puis éventail depuis le sommet : moitié non convexe bien triangulée
+              const ins = (L: V[], P1: V, P2: V, S: V) => { const i = L.indexOf(P1), j = L.indexOf(P2), n = L.length; const at0 = (i + 1) % n === j ? j : (j + 1) % n === i ? i : -1; if (at0 < 0) return L; const R = [...L.slice(0, at0), S, ...L.slice(at0)]; const c0 = R.indexOf(S); return [...R.slice(c0), ...R.slice(0, c0)] }
+              return [ins(pos, A, Bv, C), ins(neg, xs[0][1], xs[1][1], Co)]
+            }
           }
         }
         return [pos, neg]
@@ -296,6 +360,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       for (let j = 0; j < ny; j++) for (let i = 0; i < Math.min(nx, icut); i++) {
         if (!present(i, j)) continue
         const c = ids(i, j)
+        let finals: V[][] = []
         if (!mixed(c)) {
           P(i, j, true); P(i + 1, j, true); P(i + 1, j + 1, true); P(i, j, true); P(i + 1, j + 1, true); P(i, j + 1, true)
           P(i, j, false); P(i + 1, j + 1, false); P(i + 1, j, false); P(i, j, false); P(i, j + 1, false); P(i + 1, j + 1, false)
@@ -304,12 +369,18 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           let polys: V[][] = [c.map((n, q) => ({ gx: G[q][0], gy: G[q][1], t: T[n], b: B[n], f: cuts.map((k) => k.f[n]), e: envAt(n) }))]
           cuts.forEach((k, q) => {
             const nxt: V[][] = []
-            for (const pl of polys) { const [ps, ng] = split(pl, q, k.kind); if (ps.length >= 3) nxt.push(ps); if (!k.keep && ng.length >= 3) nxt.push(ng) }
+            for (const pl of polys) { const [ps, ng] = split(pl, q, k.kind, !!k.keep || !!k.net); if (ps.length >= 3) nxt.push(ps); if (!k.keep && ng.length >= 3) nxt.push(ng) }
             polys = nxt
           })
-          for (const pl of polys) {
-            if (Math.max(...pl.map((v) => v.t - v.b)) <= 1e-4) continue
+          finals = polys.filter((pl) => Math.max(...pl.map((v) => v.t - v.b)) > 1e-4)
+          for (const pl of finals) {
             for (let q = 1; q + 1 < pl.length; q++) { pt(pl[0], true); pt(pl[q], true); pt(pl[q + 1], true); pt(pl[0], false); pt(pl[q + 1], false); pt(pl[q], false) }
+            // paroi verticale du terrain contre un soutènement, sur le contour exact
+            for (let r = 0; r < pl.length; r++) {
+              const A = pl[r], Bv = pl[(r + 1) % pl.length]
+              if (A.fal !== 'dedans' || Bv.fal !== 'dedans' || Math.max(A.t - A.b, Bv.t - Bv.b) <= 1e-4) continue
+              pt(A, true); pt(Bv, true); pt(Bv, false); pt(A, true); pt(Bv, false); pt(A, false)
+            }
             // paroi verticale sur le contour exact d'une coupe nette
             cuts.forEach((k, q) => {
               if (!k.net) return
@@ -321,11 +392,20 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             })
           }
         }
-        // parois là où le volume s'arrête (bord du bloc, découpe, fin d'une couche)
-        if (!present(i, j - 1) && !(mixed(c) && present(i, j - 1, true))) wall([i, j], [i + 1, j])
-        if (!present(i + 1, j) && !(mixed(c) && present(i + 1, j, true))) wall([i + 1, j], [i + 1, j + 1])
-        if (!present(i, j + 1) && !(mixed(c) && present(i, j + 1, true))) wall([i + 1, j + 1], [i, j + 1])
-        if (!present(i - 1, j) && !(mixed(c) && present(i - 1, j, true))) wall([i, j + 1], [i, j])
+        // parois là où le volume s'arrête (bord du bloc, découpe, fin d'une couche). Maille traversée par un contour :
+        // la paroi suit les morceaux découpés (contour exact), au lieu d'aller d'un nœud à l'autre (couches en V sur la face coupée)
+        const paroi = (a: [number, number], b: [number, number], cle: 'gx' | 'gy', val: number) => {
+          if (!finals.length) { wall(a, b); return }
+          for (const pl of finals) for (let r = 0; r < pl.length; r++) {
+            const A = pl[r], Bv = pl[(r + 1) % pl.length]
+            if (Math.abs(A[cle] - val) > 1e-6 || Math.abs(Bv[cle] - val) > 1e-6) continue
+            pt(A, true); pt(Bv, true); pt(Bv, false); pt(A, true); pt(Bv, false); pt(A, false)
+          }
+        }
+        if (!present(i, j - 1) && !(mixed(c) && present(i, j - 1, true))) paroi([i, j], [i + 1, j], 'gy', j)
+        if (!present(i + 1, j) && !(mixed(c) && present(i + 1, j, true))) paroi([i + 1, j], [i + 1, j + 1], 'gx', i + 1)
+        if (!present(i, j + 1) && !(mixed(c) && present(i, j + 1, true))) paroi([i + 1, j + 1], [i, j + 1], 'gy', j + 1)
+        if (!present(i - 1, j) && !(mixed(c) && present(i - 1, j, true))) paroi([i, j + 1], [i, j], 'gx', i)
       }
       return out
     }
@@ -449,7 +529,9 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           ; const d = Math.abs(fb - o.c) - 0.45; if (d < dm && Math.abs(fb) < 6) { dm = d; zm = o.zAss(x, y) } }
         return [dm, zm]
       }
-      for (let n = 0; n < N; n++) { const [d, z] = pitAt(x0 + (n % W1) * step, y0 + Math.floor(n / W1) * step); fF[n] = d; zF[n] = z }
+      // fouilles limitées au fond de forme plein (bord ≥ 0) : une fouille de poteau contre le contour ne traverse plus le voile
+      // ni la paroi de la fouille générale (sinon la découpe la recoupe à mi-hauteur : pointes de couches dans la fouille)
+      for (let n = 0; n < N; n++) { const [d, z] = pitAt(x0 + (n % W1) * step, y0 + Math.floor(n / W1) * step); fF[n] = Math.max(d, -m.bord[n]); zF[n] = z }
       negF = Float32Array.from(fF, (v) => -v)
     }
     /** volume de sol : hors des fouilles tel quel, dans les fouilles arasé au fond de fouille ; même matériau */
@@ -833,7 +915,10 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         const t = ma.map && !ma.userData.col && ma.color.equals(new THREE.Color(0xffffff)) ? 'Terre végétale' : nom.get(hex(col)) ?? 'Divers ' + hex(col)
         let g = me.geometry.index ? me.geometry.toNonIndexed() : me.geometry.clone()
         for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k)
-        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(reel, me.matrixWorld))
+        // découpe : ce qui est caché par le plan de coupe à l'écran est retiré de l'export
+        if (ma.clippingPlanes?.includes(S0.plane) && S0.plane.constant < 1e5) { g.applyMatrix4(me.matrixWorld); g = coupeX(g, S0.plane.constant); g.applyMatrix4(reel) }
+        else g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(reel, me.matrixWorld))
+        if (!g.attributes.position.count) return
         g = toCreasedNormals(g, Math.PI / 4.5) // surfaces lissées, arêtes vives au-delà de 40°
         const cle = t + '|' + hex(col) + '|' + (ma.opacity < 1 ? ma.opacity : 1)
         if (!lots.has(cle)) lots.set(cle, { geos: [], col, op: ma.opacity })
@@ -852,7 +937,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       for (const q of S0.labels) { const e = new THREE.Object3D(); e.name = (q.el.textContent ?? '').trim() || 'Repère'; e.position.copy(q.v).applyMatrix4(reel); reperes.add(e) }
       // origine locale : X = x − x0, Y = cote − zref, Z = −(y − y0) ; reprise dans Blender en propriétés personnalisées
       const { x0, y0, step, nx, ny } = m
-      out.userData = { origine_x: x0 + (nx * step) / 2, origine_y: y0 + (ny * step) / 2, origine_z_NGF: m.zMax, unite: 'm', phase, ouvrage: ouvrage || 'tous' }
+      out.userData = { decoupe_pct: cut, origine_x: x0 + (nx * step) / 2, origine_y: y0 + (ny * step) / 2, origine_z_NGF: m.zMax, unite: 'm', phase, ouvrage: ouvrage || 'tous' }
       const bin = await new GLTFExporter().parseAsync(out, { binary: true }) as ArrayBuffer
       out.traverse((o) => { const me = o as THREE.Mesh; me.geometry?.dispose(); (me.material as THREE.Material | undefined)?.dispose?.() })
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bin], { type: 'model/gltf-binary' }))
