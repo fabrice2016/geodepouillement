@@ -62,7 +62,7 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
 }
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', coupe: '#8f897e', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
@@ -87,12 +87,13 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   React.useEffect(() => {
     const el = host.current!
     const w = el.clientWidth, h = el.clientHeight
-    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true })
     gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio)); gl.setSize(w, h); gl.localClippingEnabled = true
     el.appendChild(gl.domElement)
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, w / h, 0.1, 10000)
-    sc.add(new THREE.AmbientLight(0xffffff, 0.75))
-    const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(-60, 140, 90); sc.add(sun)
+    sc.add(new THREE.AmbientLight(0xffffff, 0.62))
+    const sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(-60, 140, 90); sc.add(sun)
+    const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(80, 60, -70); sc.add(fill) // contre-jour : les faces à l'ombre restent lisibles
     const ctl = new OrbitControls(cam, gl.domElement); ctl.enableDamping = true; ctl.addEventListener('change', () => { st.current.dirty = true })
     Object.assign(st.current, { gl, sc, cam, ctl, dirty: true })
     const v = new THREE.Vector3()
@@ -310,10 +311,18 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
     })
     // dallage sur couche de forme, ou plancher porté sur vide sanitaire : sur le fond de forme plein de l'emprise (talus exclus)
+    // solides fermés (dalles, poteaux, poutres, voiles) : la découpe les montre pleins, avec une face de coupe en béton
+    const pleins: number[] = []
+    /** prisme droit fermé sur un quadrilatère (plan) entre zb et zt */
+    const prisme = (out: number[], q: number[][], zt: number, zb: number) => {
+      const yt = Y(zt), yb = Y(zb), v = (k: number, y: number) => [X(q[k][0]), y, Z(q[k][1])]
+      out.push(...v(0, yt), ...v(1, yt), ...v(2, yt), ...v(0, yt), ...v(2, yt), ...v(3, yt), ...v(0, yb), ...v(2, yb), ...v(1, yb), ...v(0, yb), ...v(3, yb), ...v(2, yb))
+      for (let k = 0; k < 4; k++) { const l = (k + 1) % 4; out.push(...v(k, yt), ...v(l, yt), ...v(l, yb), ...v(k, yt), ...v(l, yb), ...v(k, yb)) }
+    }
     if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
       if (zf === null) return
-      const { polys, bords } = decoupe(m, bordDe(m, k)) // contour exact (interpolé), sans marches
+      const fb = bordDe(m, k), { polys, bords } = decoupe(m, fb) // contour exact (interpolé), sans marches
       const slab = (zt: number, zb: number, c: string) => {
         if (zt - zb < 0.005) return
         const out: number[] = [], yt = Y(zt), yb = Y(zb)
@@ -327,7 +336,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           out.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yt, Z(a[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yb, Z(a[1]))
           li.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(a[0]), yb, Z(a[1]), X(b[0]), yb, Z(b[1]))
         }
-        add(out, mat(c))
+        add(out, mat(c)); pleins.push(...out)
         const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
         root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#64748b', clippingPlanes: clip })))
       }
@@ -341,17 +350,22 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         const zh = el.zHaut, zRdc = el.niveaux[el.nSS].z, EP = 0.25, RET = 0.45
         el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - EP, C.beton))
         slab(zh, zh - EP, C.beton)
-        // bande verticale sur le contour (poutres de rive, voiles)
-        const bande = (out: number[], li: number[], zt: number, zb: number) => {
+        // bande épaisse sur le contour, vers l'intérieur (poutres de rive, voiles, acrotère) : un prisme fermé par segment du contour
+        const bande = (out: number[], li: number[], zt: number, zb: number, t: number) => {
           for (const [a, b] of bords) {
-            out.push(X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zt), Z(b[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zb), Z(a[1]))
-            li.push(X(a[0]), Y(zb), Z(a[1]), X(b[0]), Y(zb), Z(b[1]))
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue
+            let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L
+            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
+            if (echantillon(m, fb, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, fb, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny }
+            prisme(out, [a, b, [b[0] + nx * t, b[1] + ny * t], [a[0] + nx * t, a[1] + ny * t]], zt, zb)
+            li.push(X(a[0]), Y(zb), Z(a[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zt), Z(b[1]))
           }
         }
         const rv: number[] = [], rl: number[] = []
-        for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET)
-        if (el.nSS) bande(rv, rl, zRdc - EP, zf) // voiles périphériques des sous-sols
-        add(rv, mat(C.poutre), 0)
+        for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET, 0.12)
+        if (el.nSS) bande(rv, rl, zRdc - EP, zf, 0.14) // voiles périphériques des sous-sols
+        if (el.toit !== 'pans') bande(rv, rl, zh + H_ACRO, zh, 0.15) // acrotère
+        add(rv, mat(C.poutre)); pleins.push(...rv)
         const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rl, 3))
         root.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
         // rectangle orienté englobant le contour (axes principaux) : support de la toiture à deux pans
@@ -364,16 +378,15 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
           const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
           // poteaux : trame régulière (~6 m) dans le rectangle orienté, gardés s'ils tombent dans l'emprise ; section 40 × 40 cm
-          const r = 0.2, ins = 0.35, pp: number[] = []
+          const r = 0.2, ins = 0.35, pp: number[] = [], zs = [zf, ...el.niveaux.slice(1).map((nv) => nv.z), zh]
           const na = Math.max(1, Math.ceil((a1 - a0 - 2 * ins) / 6)), nb = Math.max(1, Math.ceil((b1 - b0 - 2 * ins) / 6))
           for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) {
             const c = pt(a0 + ins + (i * (a1 - a0 - 2 * ins)) / na, b0 + ins + (j * (b1 - b0 - 2 * ins)) / nb)
             if (!dansPolygone(c[0], c[1], e.pts) || distPoly(c[0], c[1], e.pts) < r) continue
             const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
-            const yt = Y(zh - EP), yb = Y(zf)
-            for (let k = 0; k < 4; k++) { const A = q[k], B = q[(k + 1) % 4]; pp.push(X(A[0]), yt, Z(A[1]), X(B[0]), yt, Z(B[1]), X(B[0]), yb, Z(B[1]), X(A[0]), yt, Z(A[1]), X(B[0]), yb, Z(B[1]), X(A[0]), yb, Z(A[1])) }
+            for (let i = 0; i + 1 < zs.length; i++) prisme(pp, q, zs[i + 1] - EP, zs[i]) // un poteau par étage, entre deux dalles
           }
-          if (pp.length) add(pp, mat(C.poteau), 0, '#6b6760')
+          if (pp.length) { add(pp, mat(C.poteau), 0, '#6b6760'); pleins.push(...pp) }
           if (el.toit === 'pans') {
             const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
             const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
@@ -386,15 +399,23 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
             add(pg, mat(C.beton), 0, '#6b6760')
           } else {
-            // acrotère : bande verticale sur le contour
-            const ac: number[] = []
-            for (const [a, b] of bords) ac.push(X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh + H_ACRO), Z(b[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh), Z(a[1]))
-            add(ac, mat(C.beton), 0, '#6b6760')
+            // toiture-terrasse : l'acrotère est dessiné avec les poutres de rive
           }
           if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
         }
       }
     })
+    // face de coupe : là où le plan de découpe traverse un solide du bâtiment, on peint une section pleine en béton.
+    // Parité du gabarit (stencil) : un point du plan est dans un solide si le rayon traverse un nombre impair de faces derrière lui.
+    if (pleins.length && icut < nx) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pleins, 3))
+      const ms = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, clippingPlanes: clip, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilWriteMask: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: THREE.InvertStencilOp, stencilZFail: THREE.InvertStencilOp, stencilZPass: THREE.InvertStencilOp })
+      const gm = new THREE.Mesh(g, ms); gm.renderOrder = 20; root.add(gm)
+      const E = Math.max(nx, ny) * step * 4 + (m.zMax - m.zMin) * ve * 4
+      const mc = new THREE.MeshLambertMaterial({ color: C.coupe, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp }) // le gabarit est vidé à chaque image
+      const cp = new THREE.Mesh(new THREE.PlaneGeometry(E, E).rotateY(Math.PI / 2), mc)
+      cp.position.x = -(nx * step) / 2 + icut * step; cp.renderOrder = 21; root.add(cp)
+    }
     // emprises : contour posé sur le terrain (crête du déblai ou pied du remblai, où le terrain naturel n'est pas touché) et nom
     m.emps.forEach((e) => {
       const col = groupColor(project, e.grp), pts: THREE.Vector3[] = []
@@ -414,7 +435,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // nappe
     if (voir.nappe && m.nappe) {
       const T = m.nappe, B = new Float32Array(N); for (let n = 0; n < N; n++) B[n] = T[n] - 0.001
-      add(prism(T, B, (n) => T[n] > zBot, -1), mat(C.nappe, 0.28), 4)
+      add(prism(T, B, (n) => T[n] > zBot && T[n] <= sol[n] + 0.01, -1), mat(C.nappe, 0.28), 4) // l'eau dans le sol seulement, pas dans le vide de la fouille
     }
     // sondages
     if (voir.sd) m.sond.forEach((s) => {
