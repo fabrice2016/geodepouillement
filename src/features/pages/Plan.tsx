@@ -62,7 +62,7 @@ export function PlanPage() {
   const bg = { ...PLAN_BG, ...planBg }
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
-  const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean; bouge?: boolean } | null>(null)
+  const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean; bouge?: boolean; som?: { id: string; i: number } } | null>(null)
   // emprises des ouvrages : tracé en cours (sommets en coordonnées du plan), tracé fermé en attente de son ouvrage, emprise sélectionnée
   const [trace, setTrace] = React.useState<[number, number][] | null>(null)
   const [souris, setSouris] = React.useState<[number, number] | null>(null)
@@ -121,6 +121,12 @@ export function PlanPage() {
     if (!d) return
     const { px, py } = toSvg(e)
     if (Math.hypot(px - d.sx, py - d.sy) > 3) d.bouge = true
+    if (d.som) {
+      if (!d.bouge) return
+      const g = inv(px, py), st = e.shiftKey ? 0.1 : 0.01, som = d.som
+      useProject.getState().edit((dr) => { const em = dr.emprises?.find((x) => x.id === som.id); if (em && em.pts[som.i]) em.pts[som.i] = [Math.round(g.x / st) * st, Math.round(g.y / st) * st] }, { merge: 'emp-' + som.id })
+      return
+    }
     if (d.pan) setView((v) => ({ ...v, x: d.ox + (px - d.sx), y: d.oy + (py - d.sy) }))
     else if (d.id && Math.hypot(px - d.sx, py - d.sy) > 3) {
       const g = inv(px, py)
@@ -145,6 +151,12 @@ export function PlanPage() {
         if (trace.length >= 3 && Math.hypot(X(trace[0][0]) - d.sx, Y(trace[0][1]) - d.sy) < 10) fermerTrace(trace)
         else setTrace([...trace, [g.x, g.y]])
       } else setEmpSel(empriseDe(project, g.x, g.y)?.id ?? null)
+    }
+    if (d.som && d.bouge) { // emprise modifiée : les sondages qui y tombent désormais prennent son ouvrage (même pas d'annulation que le déplacement)
+      const pr = useProject.getState().project
+      const r = rattachements(pr, (id) => posOf(pr, pr.sondages.find((x) => x.id === id)!))
+      const n = Object.keys(r).length
+      if (n) { useProject.getState().edit((dr) => { for (const sd of dr.sondages) if (r[sd.id]) sd.grp = r[sd.id] }, { merge: 'emp-' + d.som.id }); toast.success(`${n} sondage${n > 1 ? 's' : ''} rattaché${n > 1 ? 's' : ''} d’après l’emprise modifiée`) }
     }
     if (d.id && d.bouge) { // sondage déposé dans une emprise : il prend son ouvrage
       const s = useProject.getState().project.sondages.find((x) => x.id === d.id)
@@ -243,6 +255,15 @@ export function PlanPage() {
               <polygon points={e.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill={c} fillOpacity={sel ? 0.22 : 0.12} stroke={c} strokeWidth={sel ? 2.6 : 1.8} strokeLinejoin="round" />
               <text x={X(cx)} y={Math.min(...e.pts.map((q) => Y(q[1]))) - 5} textAnchor="middle" fontSize={11} fontWeight={700} fill={c} stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{e.grp}</text>
             </g> })}
+            {!trace && (() => { const e = (project.emprises ?? []).find((x) => x.id === empSel); if (!e) return null; const c = groupColor(project, e.grp), n = e.pts.length
+              const saisir = (ev: React.PointerEvent, i: number) => { ev.stopPropagation(); (ev.currentTarget as Element).setPointerCapture(ev.pointerId); const { px, py } = toSvg(ev); drag.current = { sx: px, sy: py, ox: 0, oy: 0, som: { id: e.id, i } } }
+              return <g>
+                {e.pts.map(([x, y], i) => { const [x2, y2] = e.pts[(i + 1) % n]; return <circle key={'m' + i} cx={(X(x) + X(x2)) / 2} cy={(Y(y) + Y(y2)) / 2} r={4} fill="hsl(var(--background))" fillOpacity={0.9} stroke={c} strokeWidth={1.5} strokeDasharray="2 1.5" style={{ cursor: 'copy' }}
+                  onPointerDown={(ev) => { const mx = (x + x2) / 2, my = (y + y2) / 2; useProject.getState().edit((dr) => { dr.emprises?.find((q) => q.id === e.id)?.pts.splice(i + 1, 0, [mx, my]) }, { merge: 'emp-' + e.id }); saisir(ev, i + 1) }}><title>Glisser pour ajouter un sommet</title></circle> })}
+                {e.pts.map(([x, y], i) => <circle key={'s' + i} cx={X(x)} cy={Y(y)} r={6} fill={c} stroke="hsl(var(--background))" strokeWidth={2} style={{ cursor: 'move' }}
+                  onPointerDown={(ev) => saisir(ev, i)}
+                  onDoubleClick={(ev) => { ev.stopPropagation(); if (n > 3) useProject.getState().edit((dr) => { dr.emprises?.find((q) => q.id === e.id)?.pts.splice(i, 1) }); else toast.error('Une emprise garde au moins trois sommets') }}><title>Glisser pour déplacer le sommet (Maj : pas de 0,1 m) · double-clic pour le retirer</title></circle>)}
+              </g> })()}
             {trace && trace.length > 0 && <g pointerEvents="none">
               <polyline points={[...trace, ...(souris ? [souris] : [])].map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill="hsl(var(--primary))" fillOpacity={0.08} stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="6 4" />
               {trace.map(([x, y], i) => <circle key={i} cx={X(x)} cy={Y(y)} r={i === 0 && trace.length >= 3 ? 6 : 4} fill={i === 0 ? 'hsl(var(--primary))' : 'hsl(var(--background))'} stroke="hsl(var(--primary))" strokeWidth={2} />)}
@@ -272,7 +293,7 @@ export function PlanPage() {
           {(() => { const e = (project.emprises ?? []).find((x) => x.id === empSel); if (!e) return null
             const dedans = project.sondages.filter((sd) => { const q = posOf(project, sd); return dansPolygone(q.x, q.y, e.pts) })
             return <Card><CardContent className="space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">Emprise · {e.grp}</div><div className="text-xs text-muted-foreground">{fmtNum(aire(e.pts), 0)} m² · {e.pts.length} sommets</div></div>
+              <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">Emprise · {e.grp}</div><div className="text-xs text-muted-foreground">{fmtNum(aire(e.pts), 0)} m² · {e.pts.length} sommets</div><div className="mt-1 text-[11px] text-muted-foreground">Glisser un sommet pour le déplacer, un point blanc pour en ajouter un ; double-clic sur un sommet pour le retirer.</div></div>
                 <Button size="icon-sm" variant="ghost" aria-label="Supprimer l’emprise" title="Supprimer l’emprise (les sondages gardent leur ouvrage)" onClick={() => { useProject.getState().edit((d) => { d.emprises = (d.emprises ?? []).filter((x) => x.id !== e.id) }); setEmpSel(null) }}><Trash2 /></Button></div>
               <div className="space-y-1 text-sm"><span className="text-muted-foreground">Ouvrage</span>
                 <Select value={e.grp} onValueChange={(v) => majEmprise(e.id, (x) => { x.grp = v })}>
