@@ -65,5 +65,22 @@ describe('coupes imprimables du moteur', () => {
     expect(html).toContain(`data-e="${e.id}"`)
     expect(A.coupeBuild({ ...C, ecart: '__autre', ecartTxt: 'Fuite de sonde' }, false).html).toContain('Fuite de sonde')
   })
+  it("droite et courbes d'étalonnage se masquent séparément", () => {
+    const demo = JSON.parse(readFileSync('public/demo-project.json', 'utf8'))
+    const eng = createEngine({ proj: demo, dep: demo.depouillement })
+    const A = eng.coupeApi
+    const sd = demo.sondages.find((s: any) => A.coupeTracks(s, false, {}).some((t: any) => t.cal))
+    expect(sd).toBeTruthy()
+    const t = A.coupeTracks(sd, false, {}).find((q: any) => q.cal)
+    const C = { sd: sd.id, scale: 100, orient: 'l', all: false, off: { sh: true, rat: true, obs: true }, offE: {}, order: [], g: {}, tk: {}, lit: {}, pick: { [sd.id]: true }, zmin: null, zmax: null }
+    const droite = 'stroke-width=".7" stroke-dasharray="2.4 1.4"'
+    const avec = A.coupeBuild({ ...C, tk: { [t.id]: { cal: true, etalC: true } } }, false).html as string
+    expect(avec).toContain(droite)
+    const sans = A.coupeBuild({ ...C, tk: { [t.id]: { cal: false, etalC: true } } }, false).html as string
+    expect(sans).not.toContain(droite)
+    const sansTrait = A.coupeBuild({ ...C, tk: { [t.id]: { cal: true, calLine: false } } }, false).html as string
+    expect(sansTrait).not.toContain(droite)
+    expect(sansTrait.length).toBeGreaterThan(sans.length)   // valeurs et points de début et de fin conservés
+  })
 })
 
