@@ -29,7 +29,7 @@ const PHASES = [
 ]
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
-export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
+export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; hSem?: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
   const ref = React.useRef<SVGSVGElement>(null)
   const [entier, setEntier] = React.useState(false)
   const [reel, setReel] = React.useState(true) // distances réelles entre sondages (si coordonnées connues)
@@ -338,6 +338,7 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
               </pattern>
             ))}
             <pattern id="tr-cf" width="7" height="6" patternUnits="userSpaceOnUse"><rect width="7" height="6" fill="#f1f5f9" /><circle cx="1.8" cy="1.8" r="1.1" fill="none" stroke="#94a3b8" strokeWidth={0.7} /><circle cx="5.2" cy="4.4" r="0.9" fill="#94a3b8" /></pattern>
+            <pattern id="tr-gb" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#cbd5e1" /><circle cx="2" cy="2" r="1" fill="#64748b" /><circle cx="6" cy="5.5" r="1.4" fill="none" stroke="#64748b" strokeWidth={0.7} /><circle cx="5" cy="1.5" r="0.5" fill="#64748b" /></pattern>
             <pattern id="tr-s" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#e7e5e4" /><circle cx="3" cy="3" r="0.9" fill="#78716c" /></pattern>
             {phase >= 2 && <mask id="tr-exc" maskUnits="userSpaceOnUse" x={0} y={0} width={W} height={H}>
               <rect x={0} y={0} width={W} height={H} fill="#fff" />
@@ -453,6 +454,12 @@ export function TerrassCoupe({ project, lignes, hMax, absc, absProfil, onAssise,
             return (
               <g key={'f' + l.sd.id}>
                 {z !== null && hF !== null && hF > 0 && <rect x={x0} y={Y(l.zFF)} width={w} height={hF * pxm} fill={vis(6) ? '#94a3b8' : sansVides ? 'none' : 'url(#tr-d)'} fillOpacity={vis(6) ? 0.5 : 1} stroke={vis(6) ? c : DEB} strokeWidth={1} strokeDasharray={vis(6) ? undefined : '4 2'}><title>{vis(6) ? `Fondation ${f2(hF)} m sous le fond de forme` : `Fouille de fondation ${f2(hF)} m sous le fond de forme`}</title></rect>}
+                {vis(6) && z !== null && hF !== null && hF > hSem + 0.01 && <g>{/* au-delà de l'épaisseur max. de semelle : semelle en haut, gros béton dessous jusqu'à l'assise */}
+                  <rect x={x0} y={Y(l.zFF - hSem)} width={w} height={(hF - hSem) * pxm} fill="url(#tr-gb)" stroke={c} strokeWidth={1}><title>{`Gros béton ${f2(hF - hSem)} m sous la semelle de ${f2(hSem)} m, jusqu’à l’assise ${f2(z)}`}</title></rect>
+                  <line x1={x0} x2={x0 + w} y1={Y(l.zFF - hSem)} y2={Y(l.zFF - hSem)} stroke={c} strokeWidth={1.6} />
+                  {w >= 30 && hSem * pxm >= 12 && <text x={xc(k)} y={(Y(l.zFF) + Y(l.zFF - hSem)) / 2 + 3} textAnchor="middle" fontSize={8} fill={FDN} pointerEvents="none">semelle</text>}
+                  {w >= 30 && (hF - hSem) * pxm >= 22 && <text x={xc(k)} y={(Y(l.zFF - hSem) + Y(z)) / 2 + 3} textAnchor="middle" fontSize={8} fill={FDN} pointerEvents="none" paintOrder="stroke" stroke="#fff" strokeWidth={2.5}>gros béton</text>}
+                </g>}
                 {z !== null && <line x1={x0 - 4} x2={x0 + w + 4} y1={Y(z)} y2={Y(z)} stroke={c} strokeWidth={3} />}
                 {z !== null && posAss[k] === 'b'
                   ? <text x={xc(k)} y={Y(z) + 14} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={c} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{f2(z)}<tspan x={xc(k)} dy={11} fill={trop ? DEB : c} fontWeight={trop ? 700 : 400}>{hF !== null ? `h ${f2(hF)}` : ''}</tspan>{l.plFaible && l.plAss !== null && <tspan fill={DEB} fontWeight={700}>{` · Pl* ${f2(l.plAss)}`}<title>{`Pl* minimal ${f2(l.plAss)} MPa sous l’assise : sol de faible résistance`}</title></tspan>}</text>

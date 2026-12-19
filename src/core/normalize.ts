@@ -167,8 +167,8 @@ function normTerrass(t: unknown): Project['terrass'] | undefined {
   const anc = a.anc && typeof a.anc.layerId === 'string' && a.anc.layerId ? { layerId: a.anc.layerId, h: num(a.anc.h) ?? 0.3 } : undefined
   const assise: Record<string, number> = {}
   if (a.assise && typeof a.assise === 'object') Object.entries(a.assise as Record<string, unknown>).forEach(([k, v]) => { const z = num(v); if (z !== null) assise[k] = z })
-  const hMax = num(a.hMax)
+  const hMax = num(a.hMax), hSem = num((o as { hSem?: unknown }).hSem)
   const b = o as { nappeProj?: unknown; talus?: unknown; blind?: unknown; reemploi?: unknown; foison?: unknown; plMin?: unknown }, nappeProj = num(b.nappeProj), talus = num(b.talus), blind = num(b.blind), foison = num(b.foison), plMin = num(b.plMin)
   const reemploi = Array.isArray(b.reemploi) ? b.reemploi.filter((x): x is string => typeof x === 'string') : undefined
-  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}), ...(nappeProj !== null ? { nappeProj } : {}), ...(talus !== null && talus > 0 ? { talus } : {}), ...(blind !== null && blind > 0 ? { blind } : {}), ...(reemploi ? { reemploi } : {}), ...(foison !== null && foison > 0 ? { foison } : {}), ...(plMin !== null && plMin > 0 ? { plMin } : {}) }
+  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}), ...(hSem !== null && hSem > 0 ? { hSem } : {}), ...(nappeProj !== null ? { nappeProj } : {}), ...(talus !== null && talus > 0 ? { talus } : {}), ...(blind !== null && blind > 0 ? { blind } : {}), ...(reemploi ? { reemploi } : {}), ...(foison !== null && foison > 0 ? { foison } : {}), ...(plMin !== null && plMin > 0 ? { plMin } : {}) }
 }

@@ -92,6 +92,7 @@ export function TerrassPage() {
   const couches = project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id)))
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const hMax = t.hMax ?? H_MAX
+  const hSem = t.hSem ?? 1 // épaisseur maximale de semelle (m), au-delà : gros béton
 
   const ajouter = (grp = groupes[0] ?? '') => editT((x) => { x.plats.push({ id: uid('pf'), nom: x.plats.some((q) => q.grp === grp) ? 'Sous-sol' : 'RDC', grp, zFini: null, ep: 0.5 }) })
   const parOuvrage = () => {
@@ -198,6 +199,8 @@ export function TerrassPage() {
           <NumInput className="h-8 w-16 border-input" value={t.anc?.h ?? 0.3} decimals={2} min={0} disabled={!t.anc} ariaLabel="Hauteur d’ancrage globale (m)" onCommit={(z) => editT((x) => { if (x.anc) x.anc.h = Math.max(0, z ?? 0) })} /><span>m</span>
           <span className="ml-3 text-muted-foreground">alerte si fondation sous le fond de forme &gt;</span>
           <NumInput className="h-8 w-16 border-input" value={hMax} decimals={2} min={0} ariaLabel="Seuil de hauteur de fondation (m)" onCommit={(z) => editT((x) => { if (z === null) delete x.hMax; else x.hMax = z })} /><span>m</span>
+          <span className="ml-3 text-muted-foreground" title="Au-delà de cette épaisseur, la fondation est dessinée en deux parties : la semelle en haut, le gros béton dessous jusqu’à l’assise">épaisseur max. de semelle</span>
+          <NumInput className="h-8 w-16 border-input" value={hSem} decimals={2} min={0.1} ariaLabel="Épaisseur maximale de semelle (m)" onCommit={(z) => editT((x) => { if (z === null || z <= 0) delete x.hSem; else x.hSem = z })} /><span>m</span>
           {Object.keys(t.assise ?? {}).length > 0 && <Button variant="ghost" size="sm" className="ml-auto h-8" onClick={() => editT((x) => { delete x.assise })}><X /> Effacer les {Object.keys(t.assise ?? {}).length} assise(s) forcée(s)</Button>}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-t px-4 py-3 text-xs">
@@ -345,7 +348,7 @@ export function TerrassPage() {
           </div>
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">Épaisseurs moyennes aux sondages de chaque plateforme × surface saisie : ordre de grandeur, à affiner avec un modèle de terrain. Les couches à purger sont évacuées ; transport = (à évacuer + excédent réutilisable) × foisonnement. Classe GTR : la plus fréquente sur les PV de granulométrie de la couche.</p>
         </Card>
-        <TerrassCoupe project={project} lignes={lignes} hMax={hMax} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+        <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
       </>}
     </div>
   )
