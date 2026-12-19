@@ -1,5 +1,6 @@
 import { paramsOf, pv } from './catalog'
 import { ok } from './geocore'
+import { stabTalus, type StabLigne } from './talus'
 import type { Plateforme, Project, Sondage, Terrass } from './types'
 
 /** Couches proposées à la purge par défaut : couverture, terre végétale, remblais */
@@ -50,6 +51,8 @@ export interface LigneTerrass {
   /** fouille générale : profondeur du fond de fouille (fond de forme − purge) sous le TN (m) et emprise horizontale du talus (m) */
   fouille: number | null
   emprise: number | null
+  /** stabilité du talus de fouille (Taylor) : court et long terme, couche la plus défavorable */
+  stab?: StabLigne
   /** profondeur des travaux sous la nappe (fond de fouille ou assise), m > 0 : rabattement à prévoir */
   sousNappe: number | null
   /** alertes de blindage : fouille générale ou tranchée de fondation plus profonde que le seuil */
@@ -150,7 +153,7 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   return {
     ...vide, ...fond, zFini, zFF,
     plAss, plN: pls.length, plFaible: plAss !== null && plAss < (ok(t.plMin) ? (t.plMin as number) : PL_MIN),
-    fouille, emprise: r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage,
+    fouille, emprise: r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage, stab: stabTalus(p, sd, fouille, ok(t.talus) ? (t.talus as number) : TALUS),
     sousNappe: zNappe !== null ? r3(Math.max(0, zNappe - bas)) : null,
     profFini: r3(tn - zFini), profFF: dh,
     deblai: Math.max(0, dh), remblai: r3(Math.max(0, -dh)),

@@ -19,6 +19,7 @@ import { SeuilsPanel } from './SeuilsPanel'
 import { Field, NumInput, PageHeader, TextInput } from '@/components/common'
 import { confirm } from '@/components/confirm'
 import { PARD } from '@/core/geocore'
+import { cisMesure } from '@/core/talus'
 import type { CalcPar } from '@/core/types'
 import { uid } from '@/core/geocore'
 import { actions, useProject } from '@/store/project'
@@ -47,6 +48,7 @@ function Layers() {
   const ro = useReorder(actions.moveLayer)
   const used = (id: string) => project.sondages.reduce((n, s) => n + s.strata.filter((t) => t.layerId === id).length, 0)
   const edit = useProject.getState().edit
+  const mes = React.useMemo(() => Object.fromEntries(layers.map((l) => [l.id, cisMesure(project, l.id)])), [project, layers])
   return (
     <Card>
       <CardHeader className="space-y-3">
@@ -64,7 +66,7 @@ function Layers() {
       </CardHeader>
       <CardContent>
         <Table>
-          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Nom</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Nom</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (
               <TableRow key={l.id} {...ro.row(l.id, i)}>
@@ -75,11 +77,12 @@ function Layers() {
                 <TableCell><NumInput value={l.base} decimals={2} min={0.01} placeholder={l === layers[layers.length - 1] ? 'fond' : '—'} onCommit={(v) => actions.updateLayer(l.id, { base: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.gam} decimals={1} min={5} max={30} placeholder={String(project.par.gam ?? PARD.gam).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { gam: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.k0} decimals={2} min={0.1} max={3} placeholder={String(project.par.k0 ?? PARD.k0).replace('.', ',')} onCommit={(v) => actions.updateLayer(l.id, { k0: v ?? undefined })} /></TableCell>
+                {(['c', 'phi', 'cu'] as const).map((k) => { const m = mes[l.id]?.[k]; return <TableCell key={k}><NumInput value={l[k]} decimals={1} min={0} max={k === 'phi' ? 59 : undefined} placeholder={m !== null && m !== undefined ? String(m).replace('.', ',') : '—'} title={m !== null && m !== undefined ? `Moyenne des essais : ${String(m).replace('.', ',')}. Laisser vide pour la garder.` : 'Aucun essai : à saisir'} ariaLabel={`${k === 'c' ? 'c′' : k === 'phi' ? 'φ′' : 'cu'} de ${l.name}`} onCommit={(v) => actions.updateLayer(l.id, { [k]: v ?? undefined })} /></TableCell> })}
                 <TableCell className="num text-right text-muted-foreground">{used(l.id)}</TableCell>
                 <TableCell><Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={async () => { const n = used(l.id); if (!n || await confirm(`Supprimer « ${l.name} » ?`, `${n} strate(s) utilisant cette couche seront supprimées.`, { action: 'Supprimer', danger: true })) actions.deleteLayer(l.id) }}><Trash2 /></Button></TableCell>
               </TableRow>
             ))}
-            {!layers.length && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
+            {!layers.length && <TableRow><TableCell colSpan={12} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
           </TableBody>
         </Table>
         <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>

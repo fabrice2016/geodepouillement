@@ -34,6 +34,9 @@ export function normalizeProject(s: any): Project | null {
     prof: pf.some((q: any) => q.id === l.prof) ? l.prof : pf[0].id,
     ...(num(l.gam) !== null && +l.gam >= 5 && +l.gam <= 30 ? { gam: +l.gam } : {}),
     ...(num(l.k0) !== null && +l.k0 > 0 && +l.k0 <= 3 ? { k0: +l.k0 } : {}),
+    ...(num(l.c) !== null && +l.c >= 0 ? { c: +l.c } : {}),
+    ...(num(l.phi) !== null && +l.phi >= 0 && +l.phi < 60 ? { phi: +l.phi } : {}),
+    ...(num(l.cu) !== null && +l.cu >= 0 ? { cu: +l.cu } : {}),
     ...(num(l.top) !== null && +l.top >= 0 ? { top: +l.top } : {}),
     ...(num(l.base) !== null && +l.base > 0 ? { base: +l.base } : {}),
   }))
@@ -174,7 +177,7 @@ function normTerrass(t: unknown): Project['terrass'] | undefined {
   const assise: Record<string, number> = {}
   if (a.assise && typeof a.assise === 'object') Object.entries(a.assise as Record<string, unknown>).forEach(([k, v]) => { const z = num(v); if (z !== null) assise[k] = z })
   const hMax = num(a.hMax), hSem = num((o as { hSem?: unknown }).hSem)
-  const b = o as { nappeProj?: unknown; talus?: unknown; blind?: unknown; reemploi?: unknown; foison?: unknown; plMin?: unknown }, nappeProj = num(b.nappeProj), talus = num(b.talus), blind = num(b.blind), foison = num(b.foison), plMin = num(b.plMin)
+  const b = o as { nappeProj?: unknown; talus?: unknown; blind?: unknown; reemploi?: unknown; foison?: unknown; plMin?: unknown }, nappeProj = num(b.nappeProj), talus = num(b.talus), talusV = num((o as { talusV?: unknown }).talusV), fTalus = num((o as { fTalus?: unknown }).fTalus), blind = num(b.blind), foison = num(b.foison), plMin = num(b.plMin)
   const reemploi = Array.isArray(b.reemploi) ? b.reemploi.filter((x): x is string => typeof x === 'string') : undefined
-  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}), ...(hSem !== null && hSem > 0 ? { hSem } : {}), ...(nappeProj !== null ? { nappeProj } : {}), ...(talus !== null && talus > 0 ? { talus } : {}), ...(blind !== null && blind > 0 ? { blind } : {}), ...(reemploi ? { reemploi } : {}), ...(foison !== null && foison > 0 ? { foison } : {}), ...(plMin !== null && plMin > 0 ? { plMin } : {}) }
+  return { plats, forc, ...(purge ? { purge } : {}), ...(anc ? { anc } : {}), ...(Object.keys(assise).length ? { assise } : {}), ...(hMax !== null ? { hMax } : {}), ...(hSem !== null && hSem > 0 ? { hSem } : {}), ...(nappeProj !== null ? { nappeProj } : {}), ...(talus !== null && talus > 0 ? { talus } : {}), ...(talusV !== null && talusV > 0 ? { talusV } : {}), ...(fTalus !== null && fTalus > 0 ? { fTalus } : {}), ...(blind !== null && blind > 0 ? { blind } : {}), ...(reemploi ? { reemploi } : {}), ...(foison !== null && foison > 0 ? { foison } : {}), ...(plMin !== null && plMin > 0 ? { plMin } : {}) }
 }
