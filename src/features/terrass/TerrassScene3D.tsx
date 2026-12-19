@@ -1,7 +1,8 @@
 import * as React from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { Download, LocateFixed } from 'lucide-react'
+import { Box, Download, LocateFixed } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
@@ -113,6 +114,7 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
       diffuseColor *= texture2D(map, pf * uFig);`)
   }
   ma.customProgramCacheKey = () => 'figure-terrass'
+  ma.userData.col = color // couleur de la couche, pour l'export glTF (la texture ne suit pas : pas de coordonnées UV)
   return ma
 }
 
@@ -127,7 +129,8 @@ const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: 
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
   const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 8 : phase, phases = usePhases(), EL = etatElev(phase, phases) // EL : niveaux montés (phases d'élévation)
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
-  const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
+  const [sans3d, setSans3d] = React.useState('')
+  const st = React.useRef<{ gl?: THREE.WebGLRenderer; sun?: THREE.DirectionalLight; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
   // découpe du bloc (% de la largeur, d'ouest en est), mémorisée dans le navigateur
   const [cut, setCutE] = React.useState(() => { const v = Number(localStorage.getItem('gd.terrass.cut')); return v >= 5 && v <= 100 ? v : 100 })
@@ -158,12 +161,19 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   React.useEffect(() => {
     const el = host.current!
     const w = el.clientWidth, h = el.clientHeight
-    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+    // WebGL indisponible (carte graphique saturée ou désactivée) : message dans la vue au lieu d'une erreur sur toute la page
+    let gl: THREE.WebGLRenderer
+    try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }) } catch { setSans3d('La 3D ne peut pas s’afficher : le navigateur refuse WebGL (carte graphique occupée ou désactivée). Fermez d’autres onglets 3D puis rechargez la page.'); return }
     gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio)); gl.setSize(w, h); gl.localClippingEnabled = true
+    // ombres portées douces : les ouvrages se posent sur le terrain (mise au point dans Blender)
+    gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap
     el.appendChild(gl.domElement)
+    const perdu = (e: Event) => { e.preventDefault(); setSans3d('La 3D s’est interrompue (contexte graphique perdu). Rechargez la page pour la retrouver.') }
+    gl.domElement.addEventListener('webglcontextlost', perdu)
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, w / h, 0.1, 10000)
-    sc.add(new THREE.AmbientLight(0xffffff, 0.62))
-    const sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(-60, 140, 90); sc.add(sun)
+    sc.add(new THREE.HemisphereLight(0xf2f6ff, 0xd8cdb8, 0.5)) // ciel légèrement bleuté, rebond chaud du sol
+    const sun = new THREE.DirectionalLight(0xffffff, 1.12); sun.position.set(-60, 140, 90); sc.add(sun, sun.target)
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3
     const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(80, 60, -70); sc.add(fill) // contre-jour : les faces à l'ombre restent lisibles
     const ctl = new OrbitControls(cam, gl.domElement); ctl.enableDamping = true
     // cadrage mémorisé dans le navigateur (position de la caméra et point visé), enregistré quand la vue s'arrête de bouger
@@ -173,7 +183,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       clearTimeout(tCam)
       tCam = window.setTimeout(() => { try { localStorage.setItem(cleCam.current, JSON.stringify([...cam.position.toArray(), ...ctl.target.toArray()])) } catch { /* stockage indisponible */ } }, 400)
     })
-    Object.assign(st.current, { gl, sc, cam, ctl, dirty: true })
+    Object.assign(st.current, { gl, sun, sc, cam, ctl, dirty: true })
     const v = new THREE.Vector3()
     let raf = 0
     const loop = () => {
@@ -188,7 +198,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     loop()
     const ro = new ResizeObserver(() => { const W = el.clientWidth, H = el.clientHeight; gl.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); st.current.dirty = true })
     ro.observe(el)
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); gl.dispose(); el.removeChild(gl.domElement) }
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); gl.domElement.removeEventListener('webglcontextlost', perdu); gl.dispose(); gl.forceContextLoss(); el.removeChild(gl.domElement) } // contexte libéré tout de suite : pas d'accumulation en changeant d'onglet
   }, [])
 
   // découpe
@@ -211,7 +221,9 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
 
   // contenu : reconstruit à chaque changement de phase ou de réglage
   React.useEffect(() => {
-    const S0 = st.current, sc = S0.sc!, labs = labHost.current!
+    const S0 = st.current, labs = labHost.current!
+    if (!S0.sc) return
+    const sc = S0.sc
     if (S0.root) { sc.remove(S0.root); S0.root.traverse((o) => { const q = o as THREE.Mesh; q.geometry?.dispose(); (q.material as THREE.Material | undefined)?.dispose?.() }) }
     labs.innerHTML = ''; S0.labels = []
     const root = new THREE.Group(); sc.add(root); S0.root = root
@@ -771,6 +783,19 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // repère : nord
     label('N ↑', x0 + (Math.min(icut, nx) * step) / 2, y0 + ny * step + step * 2, zref, '#334155', true)
 
+    // ombres : tout projette et reçoit, sauf les transparents (nappe) ; la découpe coupe aussi les ombres ; caméra d'ombre ajustée au bloc
+    root.traverse((o) => {
+      const me = o as THREE.Mesh
+      if (!me.isMesh) return
+      const ma = me.material as THREE.Material
+      me.castShadow = !ma.transparent; me.receiveShadow = true; ma.clipShadows = true
+    })
+    if (S0.sun) {
+      const R = Math.hypot(nx * step, ny * step, (m.zMax - m.zMin) * ve + 30) / 2 + 2, sh = S0.sun.shadow.camera
+      S0.sun.position.set(-60, 140, 90).setLength(R * 2.5); S0.sun.target.position.set(0, (Y(zBot) + Y(zref)) / 2, 0)
+      sh.left = sh.bottom = -R; sh.right = sh.top = R; sh.near = 0.5; sh.far = R * 5; sh.updateProjectionMatrix()
+    }
+
     // cadrage initial
     if (!S0.placed) {
       const ext = Math.max(nx, ny) * step
@@ -783,7 +808,59 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     S0.dirty = true
   }, [project, m, phase, ph, vides, vs, ve, hSem, voir, icut, figs])
 
-  const recadrer = () => { try { localStorage.removeItem(cleCam.current) } catch { /* stockage indisponible */ } st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
+  const recadrer = () => { if (!st.current.cam) return; try { localStorage.removeItem(cleCam.current) } catch { /* stockage indisponible */ } st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
+  /** Export glTF (.glb) pour Blender : un objet par élément de la légende, à l'échelle réelle (sans exagération verticale), étiquettes en repères vides */
+  const glb = async () => {
+    const S0 = st.current
+    if (!S0.root) return
+    try {
+      const [{ GLTFExporter }, { mergeGeometries, mergeVertices, toCreasedNormals }] = await Promise.all([import('three/examples/jsm/exporters/GLTFExporter.js'), import('three/examples/jsm/utils/BufferGeometryUtils.js')])
+      const hex = (c: string) => new THREE.Color(c).getHexString()
+      const NOMS: Record<string, string> = { deb: 'Déblais retirés', rem: 'Remblai', sub: 'Purge · substitution', cf: 'Couche de forme', dal: 'Dallage', sem: 'Semelle', gb: 'Gros béton', fou: 'Fouilles ouvertes', nappe: 'Nappe', sd: 'Sondages', sol: 'Sol', mur: 'Mur', paroi: 'Soutènement', contre: 'Remblai contre le bâtiment', beton: 'Ossature béton', poteau: 'Poteaux', poutre: 'Poutres', plancher: 'Plancher', toit: 'Toiture' }
+      const nom = new Map<string, string>(Object.entries(NOMS).map(([k, t]) => [hex(C[k as keyof typeof C]), t]))
+      for (const [c, t] of leg) nom.set(hex(c), t)
+      // couches de sol préfixées : la couche « Remblai » ne se confond pas avec le remblai des travaux
+      for (const L of project.layers) nom.set(hex(L.color), 'Couche · ' + L.name)
+      // retour aux cotes réelles : Y divisé par l'exagération verticale
+      const reel = new THREE.Matrix4().makeScale(1, 1 / ve, 1)
+      S0.root.updateMatrixWorld(true)
+      const lots = new Map<string, { geos: THREE.BufferGeometry[]; col: string; op: number }>()
+      S0.root.traverse((o) => {
+        const me = o as THREE.Mesh
+        if (!me.isMesh || !me.visible) return
+        const ma = me.material as THREE.MeshLambertMaterial
+        const col = ma.userData.col ?? (ma.map && !ma.color.equals(new THREE.Color(0xffffff)) ? '#' + ma.color.getHexString() : ma.map ? '#6b8f4e' : '#' + ma.color.getHexString())
+        const t = ma.map && !ma.userData.col && ma.color.equals(new THREE.Color(0xffffff)) ? 'Terre végétale' : nom.get(hex(col)) ?? 'Divers ' + hex(col)
+        let g = me.geometry.index ? me.geometry.toNonIndexed() : me.geometry.clone()
+        for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k)
+        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(reel, me.matrixWorld))
+        g = toCreasedNormals(g, Math.PI / 4.5) // surfaces lissées, arêtes vives au-delà de 40°
+        const cle = t + '|' + hex(col) + '|' + (ma.opacity < 1 ? ma.opacity : 1)
+        if (!lots.has(cle)) lots.set(cle, { geos: [], col, op: ma.opacity })
+        lots.get(cle)!.geos.push(g)
+      })
+      const out = new THREE.Scene(); out.name = 'Terrassements'
+      for (const [cle, { geos, col, op }] of lots) {
+        const g0 = mergeGeometries(geos); geos.forEach((x) => x.dispose())
+        if (!g0) continue
+        const g = mergeVertices(g0, 1e-4); g0.dispose() // triangles soudés : maillage continu, fichier bien plus léger
+        const t = cle.split('|')[0]
+        const ma = new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, transparent: op < 1, opacity: op }); ma.name = t
+        const me = new THREE.Mesh(g, ma); me.name = t; out.add(me)
+      }
+      const reperes = new THREE.Group(); reperes.name = 'Étiquettes'; out.add(reperes)
+      for (const q of S0.labels) { const e = new THREE.Object3D(); e.name = (q.el.textContent ?? '').trim() || 'Repère'; e.position.copy(q.v).applyMatrix4(reel); reperes.add(e) }
+      // origine locale : X = x − x0, Y = cote − zref, Z = −(y − y0) ; reprise dans Blender en propriétés personnalisées
+      const { x0, y0, step, nx, ny } = m
+      out.userData = { origine_x: x0 + (nx * step) / 2, origine_y: y0 + (ny * step) / 2, origine_z_NGF: m.zMax, unite: 'm', phase, ouvrage: ouvrage || 'tous' }
+      const bin = await new GLTFExporter().parseAsync(out, { binary: true }) as ArrayBuffer
+      out.traverse((o) => { const me = o as THREE.Mesh; me.geometry?.dispose(); (me.material as THREE.Material | undefined)?.dispose?.() })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bin], { type: 'model/gltf-binary' }))
+      a.download = `terrassements-3d${ouvrage ? '-' + ouvrage.replace(/[^\w-]+/g, '_') : ''}${phase ? '-phase' + phase : ''}.glb`; a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+      toast.success(`Modèle exporté : ${lots.size} objets, à l'échelle réelle`)
+    } catch (e) { toast.error("Export glTF impossible : " + (e as Error).message) }
+  }
   const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
   const leg = [
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
@@ -806,10 +883,12 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         <span className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" className="h-8" onClick={recadrer}><LocateFixed /> Recadrer</Button>
           <Button variant="outline" size="sm" className="h-8" onClick={png}><Download /> PNG</Button>
+          <Button variant="outline" size="sm" className="h-8" onClick={() => void glb()} title="Modèle 3D au format glTF (.glb), à l'échelle réelle, pour Blender ou un autre logiciel 3D"><Box /> glTF</Button>
         </span>
       </div>
       <div className="relative h-[560px] overflow-hidden bg-gradient-to-b from-slate-50 to-white dark:from-slate-900 dark:to-slate-950">
         <div ref={host} className="absolute inset-0" />
+        {sans3d && <p role="alert" className="absolute inset-x-6 top-6 rounded-md border bg-background/90 px-4 py-3 text-sm text-muted-foreground">{sans3d}</p>}
         <div ref={labHost} className="pointer-events-none absolute inset-0" />
         <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-muted-foreground">Glisser : tourner · clic droit : déplacer · molette : zoom</p>
       </div>
