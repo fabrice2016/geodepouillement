@@ -207,7 +207,7 @@ export function IsoPage() {
                 <Row label="Style du rendu"><Sel v={cfg.vreal ? 'real' : 'tech'} on={(v) => set({ vreal: v === 'real' })} opts={[['tech', 'Technique (SVG, exportable)'], ['real', 'Réaliste (WebGL : matières, ombres)']]} /></Row>
                 {cfg.vreal && <>
                   {cfg.vcol === 'layer' && <Sw label="Terrain en herbe (sinon sol de la 1re couche)" v={cfg.vgrass} on={(b) => set({ vgrass: b })} />}
-                  <p className="text-[11px] text-muted-foreground">Matières déduites du nom des couches (sable, argile, grave, remblai, roche). Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. Export PNG uniquement.</p>
+                  <p className="text-[11px] text-muted-foreground">Parois habillées du figuré géologique de chaque couche (celui des coupes, sinon déduit de son nom) ; matière générique pour une couche sans figuré. Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. Export PNG uniquement.</p>
                 </>}
                 {!cfg.vreal && <Sw label="Afficher les tubes des sondages" v={cfg.tubes} on={(b) => set({ tubes: b })} />}
                 <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>

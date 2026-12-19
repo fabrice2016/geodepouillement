@@ -55,7 +55,13 @@ function sample(kind: Kind, px: number, py: number) {
 
 /** Couleur du champ du paramètre au point (x, y) de la couche id à l'altitude e ; null = pas de valeur */
 
-export interface TexLayer { rgb: [number, number, number]; kind: Kind }
+/** Figuré d'une couche en niveaux de gris (encre 0 à 255), R pixels par millimètre de motif */
+export interface FigMask { w: number; h: number; R: number; a: Uint8Array }
+export interface TexLayer { rgb: [number, number, number]; kind: Kind; fig?: FigMask | null }
+/** Encre du figuré au point (u, v) exprimé en millimètres de motif (répété) */
+const ink = (f: FigMask, u: number, v: number) => { let i = Math.floor(u * f.R) % f.w, j = Math.floor(v * f.R) % f.h; if (i < 0) i += f.w; if (j < 0) j += f.h; return f.a[j * f.w + i] / 255 }
+/** Aspect d'une couche à figuré : fond calme (léger grain) et motif gravé, plus sombre et en creux */
+const figSample = (f: FigMask, x: number, y: number, u: number, v: number) => { const d = ink(f, u, v); OUT[0] = (0.95 + 0.07 * (vn(x * 0.35, y * 0.35) - 0.5)) * (1 - 0.72 * d); OUT[1] = 0.55 - 0.4 * d; OUT[2] = 0 }
 export interface TexOut { rgba: Uint8ClampedArray; bump: Uint8ClampedArray }
 /** Grille de couleurs du champ du paramètre, par blocs de 4×4 pixels et par couche (NaN = pas de valeur) : index ((k·nby + by)·nbx + bx)·3 */
 export interface FieldGrid { fg: Float32Array; nbx: number; nby: number }
@@ -67,7 +73,8 @@ const fieldAt = (f: FieldGrid | null, x: number, y: number, k: number): [number,
 }
 const NEUTRE = (rgb: [number, number, number]): [number, number, number] => [rgb[0] * 0.45 + 126, rgb[1] * 0.45 + 126, rgb[2] * 0.45 + 126]
 
-export interface WallIn { W: number; H: number; K: number; cols: Float32Array /* W × (K+1) altitudes d'interfaces */; layers: TexLayer[]; hidden: boolean[]; turf: boolean; field: FieldGrid | null }
+/** `mm` : échelle des figurés — longueur de paroi par pixel (mm de motif), altitude de référence, exagération et taille d'un mm de motif (m) */
+export interface WallIn { W: number; H: number; K: number; cols: Float32Array /* W × (K+1) altitudes d'interfaces */; layers: TexLayer[]; hidden: boolean[]; turf: boolean; field: FieldGrid | null; mm?: { du: number; e0: number; ve: number; m: number } }
 
 /** Texture d'une paroi : une colonne de pixels par abscisse, avec les altitudes des interfaces propres à cette colonne */
 export function paintWallPx(o: WallIn): TexOut {
@@ -81,7 +88,7 @@ export function paintWallPx(o: WallIn): TexOut {
       bump[i + 3] = 255
       if (o.hidden[k]) continue // couche masquée : paroi transparente (alpha 0)
       const L = layers[k], dTop = ((cols[b0 + k] - e) / span) * H
-      sample(L.kind, x, y)
+      if (L.fig && o.mm) figSample(L.fig, x, y, x * o.mm.du, ((o.mm.e0 - e) * o.mm.ve) / o.mm.m); else sample(L.kind, x, y)
       let s = OUT[0], h = OUT[1]; const m = OUT[2]
       s *= 1.18 - 0.2 * v // les profondeurs sont un peu plus sombres
       if (dTop < 1.5 && k > 0) s *= 0.5; else s *= 1 - 0.2 * Math.exp(-dTop / 8) // contact : trait sombre puis ombre portée de la couche supérieure
@@ -95,7 +102,7 @@ export function paintWallPx(o: WallIn): TexOut {
   return { rgba, bump }
 }
 
-export interface TopIn { S: number; nx: number; ny: number; kv: Int8Array; layers: TexLayer[]; grass: boolean; field: FieldGrid | null }
+export interface TopIn { S: number; nx: number; ny: number; kv: Int8Array; layers: TexLayer[]; grass: boolean; field: FieldGrid | null; mm?: { du: number; dv: number } }
 
 /** Texture du dessus : herbe et plages de terre nue (si la 1re couche est visible), sinon sol de la couche visible ; ou couleur du champ */
 export function paintTopPx(o: TopIn): TexOut {
@@ -106,7 +113,7 @@ export function paintTopPx(o: TopIn): TexOut {
     if (k < 0) continue
     const L = layers[k]; let r: number, gg: number, b: number, h: number
     if (o.field) {
-      sample(L.kind, x * 0.5, y * 0.5); const q = fieldAt(o.field, x, y, k) ?? NEUTRE(L.rgb), s = 1 + (OUT[0] - 0.9) * 0.5
+      if (L.fig && o.mm) figSample(L.fig, x, y, x * o.mm.du, y * o.mm.dv); else sample(L.kind, x * 0.5, y * 0.5); const q = fieldAt(o.field, x, y, k) ?? NEUTRE(L.rgb), s = 1 + (OUT[0] - 0.9) * 0.5
       r = q[0] * s; gg = q[1] * s; b = q[2] * s; h = OUT[1]
     } else if (o.grass && k === 0) {
       const big = fbm(x * 0.006, y * 0.006, 3), mid = fbm(x * 0.03, y * 0.03, 3), fine = vn(x * 0.8, y * 0.8), bare = fbm(x * 0.012 + 40, y * 0.012, 3)
@@ -116,7 +123,9 @@ export function paintTopPx(o: TopIn): TexOut {
       if (bare > 0.64) { const u = Math.min(1, (bare - 0.64) * 7); r = r * (1 - u) + 150 * u * (0.85 + 0.3 * mid); gg = gg * (1 - u) + 120 * u * (0.85 + 0.3 * mid); b = b * (1 - u) + 78 * u * (0.85 + 0.3 * mid) }
       h = fine * (1 - 0.4 * Math.max(0, bare - 0.64) * 4) + 0.2 * mid
     } else {
-      sample(L.kind, x * 0.5, y * 0.5); const m = OUT[2]
+      if (L.fig && o.mm) figSample(L.fig, x, y, x * o.mm.du, y * o.mm.dv)
+      else if (L.kind === 'fin') { const n = fbm(x * 0.02, y * 0.02, 3); OUT[0] = 0.92 + 0.16 * (n - 0.5) + 0.05 * (vn(x * 0.9, y * 0.9) - 0.5); OUT[1] = 0.45 + 0.25 * n; OUT[2] = 0 } // sol fin vu de dessus : grain régulier, sans lits étirés
+      else sample(L.kind, x * 0.5, y * 0.5); const m = OUT[2]
       r = (L.rgb[0] * (1 - m) + 150 * m) * OUT[0]; gg = (L.rgb[1] * (1 - m) + 148 * m) * OUT[0]; b = (L.rgb[2] * (1 - m) + 142 * m) * OUT[0]; h = OUT[1]
     }
     rgba[i] = r; rgba[i + 1] = gg; rgba[i + 2] = b; rgba[i + 3] = 255

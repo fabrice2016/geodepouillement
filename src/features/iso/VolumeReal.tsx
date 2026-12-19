@@ -9,6 +9,8 @@ import { Legend } from './shared'
 import { kindOf, type Kind } from './lithologie'
 import { BLK, fbm, sm, vn, type FieldGrid, type TexOut } from './texPaint'
 import { paintAsync, shutdownPool } from './texPool'
+import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
+import { useUI } from '@/store/ui'
 import type { SceneApi } from './Scene3D'
 import type { IsoCfg } from '@/store/ui'
 import type { Project, Sondage } from '@/core/types'
@@ -24,7 +26,7 @@ const rgbOf = (hex: string): [number, number, number] => { const c = new THREE.C
 
 /** Couleur du champ du paramètre au point (x, y) de la couche id à l'altitude e ; null = pas de valeur */
 type FieldFn = (id: string, x: number, y: number, e: number) => [number, number, number] | null
-interface LayerSpec { rgb: [number, number, number]; kind: Kind; name: string }
+interface LayerSpec { rgb: [number, number, number]; kind: Kind; name: string; fig: FigMask | null }
 const TEXW = 768, TEXH = 384
 
 function toTex(o: TexOut, W: number, H: number) {
@@ -75,13 +77,14 @@ type Tex = { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }
 interface Job { mesh: THREE.Mesh; key: string; make: (stale: () => boolean) => Promise<Tex> }
 interface Built { jobs: Job[]; group: THREE.Group; size: number; height: number; yFloor: number; yTop: number; labels: { name: string; v: THREE.Vector3 }[]; dispose: () => void }
 
-function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; y: number }[], o: { ve: number; grass: boolean; water: boolean; ngf: boolean; hidden: Set<string>; field: FieldFn | null }): Built {
+function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; y: number }[], o: { ve: number; grass: boolean; water: boolean; ngf: boolean; hidden: Set<string>; field: FieldFn | null; figs: Record<string, FigMask | null> }): Built {
   const K = g.order.length, W_ = g.nx * g.step, D_ = g.ny * g.step, size = Math.max(W_, D_), x0 = g.x0, y0 = g.y0, cx = x0 + W_ / 2, cy = y0 + D_ / 2
   // altitudes de référence
   let eMax = -1e9, eMin = 1e9; for (let n = 0; n < g.S[0].length; n++) { eMax = Math.max(eMax, g.S[0][n]); eMin = Math.min(eMin, g.S[K][n]) }
   const span = Math.max(1, eMax - eMin), zbase = eMin - 0.05 * span, jag = (X: number, Y: number) => zbase - span * (0.05 * fbm(X * 7 / size, Y * 7 / size, 3) + 0.015 * fbm(X * 25 / size, Y * 25 / size, 2))
   const V = (X: number, Y: number, e: number) => new THREE.Vector3(X - cx, (e - eMax) * o.ve, -(Y - cy))
-  const layers: LayerSpec[] = g.order.map((id) => { const L = project.layers.find((l) => l.id === id); return { rgb: rgbOf(L?.color ?? '#b8a98a'), kind: kindOf(L?.name ?? ''), name: L?.name ?? '' } })
+  const layers: LayerSpec[] = g.order.map((id) => { const L = project.layers.find((l) => l.id === id); return { rgb: rgbOf(L?.color ?? '#b8a98a'), kind: kindOf(L?.name ?? ''), name: L?.name ?? '', fig: o.figs[id] ?? null } })
+  const wpm = size / 150 // taille (m) d'un millimètre de figuré : environ 150 mm de motif sur la largeur du bloc
   const kLast = layers[K - 1]?.kind, hid = g.order.map((id) => o.hidden.has(id))
   // toit visible : première couche visible présente en chaque noeud (le bloc « descend » sous les couches masquées)
   const NN_ = (g.nx + 1) * (g.ny + 1), kv = new Int8Array(NN_), topN = new Float32Array(NN_)
@@ -111,7 +114,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
       const K1 = K + 1, cols = new Float32Array(TEXW * K1), xy: [number, number][] = []
       for (let c = 0; c < TEXW; c++) { const t = c / (TEXW - 1), p = at(t); cols.set(elev(t), c * K1); xy.push([p.X, p.Y]) }
       const field = o.field ? wallField(cols, xy, K, hid, g.order, o.field) : null
-      const out = await paintAsync({ type: 'wall', input: { W: TEXW, H: TEXH, K, cols, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind })), hidden: hid, turf: o.grass, field } }, stale)
+      const out = await paintAsync({ type: 'wall', input: { W: TEXW, H: TEXH, K, cols, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), hidden: hid, turf: o.grass, field, mm: { du: len / (TEXW - 1) / wpm, e0: eMax, ve: o.ve, m: wpm } } }, stale)
       return toTex(out, TEXW, TEXH)
     }
     const pos3 = new Float32Array((Mc + 1) * (RR + 1) * 3), uv = new Float32Array((Mc + 1) * (RR + 1) * 2), idx: number[] = []
@@ -144,7 +147,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
   }
   const tg = track(new THREE.BufferGeometry()); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(tu, 2)); tg.setIndex(ti); tg.computeVertexNormals()
   const tm = track(new THREE.MeshStandardMaterial({ color: 0xcfd6c0, bumpScale: 3, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 }))
-  const top = new THREE.Mesh(tg, tm); top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintAsync({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind })), grass: o.grass, field } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
+  const top = new THREE.Mesh(tg, tm); top.castShadow = true; top.receiveShadow = true; if (!allHidden) { group.add(top); jobs.unshift({ mesh: top, key: 't', make: async (stale: () => boolean) => { await tick(); if (stale()) throw STALE; const S = 768, field = o.field ? topField(g, S, kv, topN, g.order, o.field, K) : null; return toTex(await paintAsync({ type: 'top', input: { S, nx: g.nx, ny: g.ny, kv, layers: layers.map((l) => ({ rgb: l.rgb, kind: l.kind, fig: l.fig })), grass: o.grass, field, mm: { du: W_ / (S - 1) / wpm, dv: D_ / (S - 1) / wpm } } }, stale), S, S) } }) } // le dessus d'abord : c'est le plus visible
 
   // fond du bloc (jamais vu d'en dessous, mais ferme le volume)
   const bg = track(new THREE.PlaneGeometry(W_, D_)); bg.rotateX(Math.PI / 2)
@@ -198,6 +201,15 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
     return (id, x, y, e) => { const v = f(byLayer ? id : '*', x, y, e); return v === null ? null : colorOf(v, range.lo, range.hi, log, bands, nl) }
   }, [vol, opt, cfg.vcol, cfg.vfield, cfg.ngf, cfg.fdist, list, project, pos, log, range, bands, nl, cfg.pal, cfg.palRev])
   const hiddenKey = cfg.volHide.join('|')
+  // figurés des couches (ceux des coupes), chargés avant de dessiner le bloc
+  const lit = useUI((s) => s.cp.lit)
+  const [figs, setFigs] = React.useState<Record<string, FigMask | null> | null>(null)
+  React.useEffect(() => {
+    let live = true
+    void Promise.all(project.layers.map(async (l) => { const k = figKeyOf(lit, project.layers, l.id); return [l.id, k ? await figMask(k) : null] as const }))
+      .then((r) => { if (live) setFigs(Object.fromEntries(r)) })
+    return () => { live = false }
+  }, [project.layers, lit])
 
   // scène, caméra, lumières, sol : créés une fois
   React.useEffect(() => {
@@ -248,11 +260,11 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
   // bloc : reconstruit quand les données ou les réglages changent
   React.useEffect(() => {
     const S = st.current
-    if (!S.scene || !vol) return
+    if (!S.scene || !vol || !figs) return
     setBusy(true); let dead = false
     const id = window.setTimeout(() => { // laisse l'écran se peindre avant le calcul des textures
       S.built?.dispose(); if (S.built) S.scene!.remove(S.built.group)
-      const b = buildBlock(vol.grid, project, pos, { ve: cfg.ve, grass: cfg.vgrass, water: cfg.wSurf, ngf: cfg.ngf, hidden: new Set(cfg.volHide), field })
+      const b = buildBlock(vol.grid, project, pos, { ve: cfg.ve, grass: cfg.vgrass, water: cfg.wSurf, ngf: cfg.ngf, hidden: new Set(cfg.volHide), field, figs })
       S.scene!.add(b.group); S.built = b
       // sol et lumière à la taille du bloc
       S.floor!.scale.setScalar(b.size * 7); S.floor!.position.y = b.yFloor
@@ -263,7 +275,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
       const box = labelBox.current; if (box) { box.innerHTML = ''; S.els = []; if (cfg.names) b.labels.forEach((l) => { const d = document.createElement('div'); d.textContent = l.name; d.style.cssText = 'position:absolute;left:0;top:0;font:600 11px Inter,system-ui,sans-serif;color:#111827;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap'; box.appendChild(d); S.els!.push(d) }) }
       if (!S.placed) { S.placed = true; api.current?.view('iso') } else S.render?.()
       // textures : réutilisées tant que les données, les couches visibles, le champ et le terrain ne changent pas ; sinon dessinées pièce par pièce
-      const key = `${idOf(vol)}|${idOf(field)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}`, C = texCache.current
+      const key = `${idOf(vol)}|${idOf(field)}|${idOf(figs)}|${hiddenKey}|${cfg.vgrass}|${cfg.ngf}|${cfg.ve}`, C = texCache.current
       C.key = key
       const stale = () => dead
       const pend = b.jobs.map((j) => { // tout est lancé d'un coup : les Workers dessinent en parallèle, le dessus passe en premier
@@ -285,7 +297,7 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
       })()
     }, 30)
     return () => { dead = true; window.clearTimeout(id) }
-  }, [vol, project.layers, cfg.ve, cfg.vgrass, cfg.wSurf, cfg.names, cfg.ngf, pos, field, hiddenKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vol, project.layers, cfg.ve, cfg.vgrass, cfg.wSurf, cfg.names, cfg.ngf, pos, field, hiddenKey, figs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="relative h-[calc(100%-1.75rem)] min-h-[460px] w-full overflow-hidden rounded-xl border bg-[#e9edf2]">
