@@ -62,11 +62,11 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
 }
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', coupe: '#8f897e', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
-  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 7 : phase
+  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 8 : phase
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
@@ -87,7 +87,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   React.useEffect(() => {
     const el = host.current!
     const w = el.clientWidth, h = el.clientHeight
-    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true })
+    const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio)); gl.setSize(w, h); gl.localClippingEnabled = true
     el.appendChild(gl.domElement)
     const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, w / h, 0.1, 10000)
@@ -230,7 +230,46 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       labs.appendChild(el); S0.labels.push({ el, v: new THREE.Vector3(X(x), Y(z), Z(y)) })
     }
 
-    const { sol, sub, rem } = surfaces(m, phase)
+    // trame de l'ossature de chaque bâtiment (poteaux, semelles) : calculée avant les surfaces, qui creusent les fouilles des semelles
+    /** rectangle orienté englobant (axes principaux) d'un nuage de points du plan */
+    const repere = (P: number[][]) => {
+      const mx = P.reduce((q, v) => q + v[0], 0) / P.length, my = P.reduce((q, v) => q + v[1], 0) / P.length
+      let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my) }
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = [Math.cos(th), Math.sin(th)], uy = [-Math.sin(th), Math.cos(th)]
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity
+      for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
+      const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
+      const carre = (c: number[], r: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
+      return { mx, my, a0, a1, b0, b1, pt, carre }
+    }
+    const ossa = new Map<number, { fb: Float32Array; polys: [number, number][][]; bords: [[number, number], [number, number]][]; R: ReturnType<typeof repere>; cols: number[][]; zAss: (x: number, y: number) => number }>()
+    m.emps.forEach((e, k) => {
+      if (e.zFini === null || !e.elev) return
+      const fb = bordDe(m, k), { polys, bords } = decoupe(m, fb)
+      if (!polys.length) return
+      const R = repere(polys.flat()), r = 0.2, ins = 0.35, cols: number[][] = []
+      // trame des poteaux (~6 m) dans le rectangle orienté, gardés s'ils tombent dans l'emprise
+      const na = Math.max(1, Math.ceil((R.a1 - R.a0 - 2 * ins) / 6)), nb = Math.max(1, Math.ceil((R.b1 - R.b0 - 2 * ins) / 6))
+      for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) {
+        const c = R.pt(R.a0 + ins + (i * (R.a1 - R.a0 - 2 * ins)) / na, R.b0 + ins + (j * (R.b1 - R.b0 - 2 * ins)) / nb)
+        if (dansPolygone(c[0], c[1], e.pts) && distPoly(c[0], c[1], e.pts) >= r && echantillon(m, fb, c[0], c[1]) > 0) cols.push(c)
+      }
+      // assise interpolée entre les sondages de l'ouvrage ; sans assise calculée, semelle de hauteur courante sous le fond de forme
+      const pl = m.plots.filter((p) => dansPolygone(p.x, p.y, e.pts))
+      const zAss = (x: number, y: number) => {
+        if (!pl.length) return e.zFF - Math.max(0.5, hSem)
+        let sw = 0, sz = 0
+        for (const p of pl) { const w = 1 / ((x - p.x) ** 2 + (y - p.y) ** 2 + 1); sw += w; sz += w * p.z }
+        return Math.min(sz / sw, e.zFF - 0.3)
+      }
+      ossa.set(k, { fb, polys, bords, R, cols, zAss })
+    })
+    // fouilles : une par semelle isolée, et une tranchée le long du contour pour la semelle filante
+    const fosses = [...ossa.values()].flatMap((o) => [
+      ...o.cols.map((c) => ({ x: c[0], y: c[1], b: 1.2, z: o.zAss(c[0], c[1]) })),
+      ...o.bords.map(([a, b]) => { const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; return { x, y, b: 0.8, z: o.zAss(x, y) } }),
+    ])
+    const { sol, sub, rem } = surfaces(m, phase, fosses)
     const N = sol.length
     // fond du bloc : 2 m sous le point le plus bas des travaux
     let zLow = Infinity
@@ -255,14 +294,14 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // déblais retirés (fantôme)
     if (ph >= 2 && vides) {
       const T = new Float32Array(N), B = new Float32Array(N)
-      for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 && m.plein[n] ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 6 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // phase 6 : le fantôme s'arrête sur le dallage
+      for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 && m.plein[n] ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 7 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // dès le dallage, le fantôme s'arrête dessus
       add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03, DANS, (e) => [e.tn, Math.min(e.tn, e.des)]), mat(C.deb, 0.18), 3)
     }
     // purges : matériau de substitution
     if (ph >= 3) {
       // substitution : sous le fond de forme plein, amincie jusqu'au pied du talus
       const Ts = new Float32Array(N), B = new Float32Array(N)
-      for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n] }
+      for (let n = 0; n < N; n++) { Ts[n] = Number.isNaN(sub[n]) ? Math.min(m.tn[n], m.des[n]) : sub[n]; B[n] = Number.isNaN(sub[n]) ? Ts[n] : sub[n] - m.purge[n]; if (sol[n] < B[n] - 1e-3) Ts[n] = B[n] = sol[n] } // une fouille de fondation traverse la substitution
       add(prism(Ts, B, undefined, 0.01, DANS, (e) => { const top = Math.min(e.tn, e.des); return e.purge > 0.01 ? [top, top - e.purge] : [top, top] }), mat(C.sub), 0, '#78716c')
     }
     // remblais
@@ -277,8 +316,8 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const h = p.zFF - p.z
       if (h > hSem + 0.01) { box(p.x, p.y, p.b, p.z + hSem, p.z, C.sem); box(p.x, p.y, p.b, p.zFF, p.z + hSem, C.gb) } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem)
     }
-    // phase 7 : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
-    if (ph >= 7 && m.emps.some((e) => e.elev)) {
+    // élévation : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
+    if (ph >= 8 && m.emps.some((e) => e.elev)) {
       const T = new Float32Array(N), B = new Float32Array(N), f = new Float32Array(N)
       for (let n = 0; n < N; n++) {
         const k = m.emp[n], ok = k >= 0 && !!m.emps[k].elev && m.tn[n] > m.des[n]
@@ -320,112 +359,127 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
     })
     // dallage sur couche de forme, ou plancher porté sur vide sanitaire : sur le fond de forme plein de l'emprise (talus exclus)
-    // solides fermés (dalles, poteaux, poutres, voiles) : la découpe les montre pleins, avec une face de coupe en béton
-    const pleins: number[] = []
-    /** prisme droit fermé sur un quadrilatère (plan) entre zb et zt */
-    const prisme = (out: number[], q: number[][], zt: number, zb: number) => {
-      const yt = Y(zt), yb = Y(zb), v = (k: number, y: number) => [X(q[k][0]), y, Z(q[k][1])]
-      out.push(...v(0, yt), ...v(1, yt), ...v(2, yt), ...v(0, yt), ...v(2, yt), ...v(3, yt), ...v(0, yb), ...v(2, yb), ...v(1, yb), ...v(0, yb), ...v(3, yb), ...v(2, yb))
-      for (let k = 0; k < 4; k++) { const l = (k + 1) % 4; out.push(...v(k, yt), ...v(l, yt), ...v(l, yb), ...v(k, yt), ...v(l, yb), ...v(k, yb)) }
+    // ─── Ouvrage en béton (dallage, fondations, ossature) ───
+    // Chaque élément est un volume fermé, découpé ici par le calcul au droit de la découpe (face de coupe pleine),
+    // et non par le plan de découpe du moteur : pas de coque vide, pas de gabarit.
+    const xc = icut < nx ? x0 + icut * step + 0.03 : Infinity // 3 cm devant la face coupée du sol : la section du béton passe devant
+    const matB = (c: string) => mat(c, 1, { clippingPlanes: [] })
+    /** polygone du plan coupé par x ≤ xc (Sutherland-Hodgman) */
+    const coupeX = (P: number[][]): number[][] => {
+      if (xc === Infinity) return P
+      const out: number[][] = []
+      for (let i = 0; i < P.length; i++) {
+        const A = P[i], B = P[(i + 1) % P.length], ia = A[0] <= xc, ib = B[0] <= xc
+        if (ia) out.push(A)
+        if (ia !== ib) { const u = (xc - A[0]) / (B[0] - A[0]); out.push([xc, A[1] + (B[1] - A[1]) * u]) }
+      }
+      return out
+    }
+    /** volume extrudé d'un polygone du plan entre zb et zt ; murs : tous les côtés, ou seulement ceux de la coupe */
+    const extrude = (out: number[], P0: number[][], zt: number, zb: number, murs: 'tous' | 'coupe' = 'tous') => {
+      const P = coupeX(P0)
+      if (P.length < 3 || zt - zb < 1e-4) return
+      const yt = Y(zt), yb = Y(zb), v = (q: number[], y: number) => [X(q[0]), y, Z(q[1])]
+      for (let q = 1; q + 1 < P.length; q++) { out.push(...v(P[0], yt), ...v(P[q], yt), ...v(P[q + 1], yt), ...v(P[0], yb), ...v(P[q + 1], yb), ...v(P[q], yb)) }
+      for (let i = 0; i < P.length; i++) {
+        const A = P[i], B = P[(i + 1) % P.length]
+        if (murs === 'coupe' && !(Math.abs(A[0] - xc) < 1e-6 && Math.abs(B[0] - xc) < 1e-6)) continue
+        out.push(...v(A, yt), ...v(B, yt), ...v(B, yb), ...v(A, yt), ...v(B, yb), ...v(A, yb))
+      }
+    }
+    /** segment du plan coupé par x ≤ xc */
+    const coupeSeg = (a: number[], b: number[]): [number[], number[]] | null => {
+      if (a[0] <= xc && b[0] <= xc) return [a, b]
+      if (a[0] > xc && b[0] > xc) return null
+      const u = (xc - a[0]) / (b[0] - a[0]), p = [xc, a[1] + (b[1] - a[1]) * u]
+      return a[0] <= xc ? [a, p] : [p, b]
+    }
+    const traits = (li: number[], c: string) => {
+      if (!li.length) return
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
+      root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: c })))
     }
     if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
       if (zf === null) return
-      const fb = bordDe(m, k), { polys, bords } = decoupe(m, fb) // contour exact (interpolé), sans marches
+      const o = ossa.get(k), fb = o?.fb ?? bordDe(m, k), { polys, bords } = o ?? decoupe(m, fb) // contour exact (interpolé), sans marches
+      if (!polys.length) return
       const slab = (zt: number, zb: number, c: string) => {
         if (zt - zb < 0.005) return
-        const out: number[] = [], yt = Y(zt), yb = Y(zb)
-        for (const P of polys) for (let q = 1; q + 1 < P.length; q++) {
-          const A = P[0], B = P[q], D = P[q + 1]
-          out.push(X(A[0]), yt, Z(A[1]), X(B[0]), yt, Z(B[1]), X(D[0]), yt, Z(D[1]))
-          out.push(X(A[0]), yb, Z(A[1]), X(D[0]), yb, Z(D[1]), X(B[0]), yb, Z(B[1]))
-        }
-        const li: number[] = []
-        for (const [a, b] of bords) {
+        const out: number[] = [], li: number[] = [], yt = Y(zt), yb = Y(zb)
+        for (const P of polys) extrude(out, P, zt, zb, 'coupe')
+        for (const [a0, b0] of bords) {
+          const sg = coupeSeg(a0, b0); if (!sg) continue
+          const [a, b] = sg
           out.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yt, Z(a[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yb, Z(a[1]))
           li.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(a[0]), yb, Z(a[1]), X(b[0]), yb, Z(b[1]))
         }
-        add(out, mat(c)); pleins.push(...out)
-        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
-        root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#64748b', clippingPlanes: clip })))
+        add(out, matB(c)); traits(li, '#64748b')
       }
-      if (vs) {
-        slab(zf, zf - DAL_EP, C.dal)
-        m.plots.filter((p) => Math.abs(p.zFF - e.zFF) < 0.01).forEach((p) => box(p.x, p.y, 0.3, zf - DAL_EP, p.zFF, C.sem))
-      } else { slab(zf - DAL_EP, e.zFF, C.cf); slab(zf, zf - DAL_EP, C.dal) }
-      // élévation : ossature béton (gros œuvre) — dalles débordant sur le contour, poutres de rive, poteaux, voiles des sous-sols
+      /** bande sur le contour, de o à o + t vers l'intérieur (poutres de rive, voiles, acrotère, semelle filante) ; zb peut dépendre du point */
+      const bande = (out: number[], li: number[], zt: number, zb: number | ((x: number, y: number) => number), t: number, o = 0) => {
+        for (const [a, b] of bords) {
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue
+          let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L
+          const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
+          if (echantillon(m, fb, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, fb, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny }
+          const zbs = typeof zb === 'number' ? zb : zb(mx, my)
+          extrude(out, [[a[0] + nx * o, a[1] + ny * o], [b[0] + nx * o, b[1] + ny * o], [b[0] + nx * (o + t), b[1] + ny * (o + t)], [a[0] + nx * (o + t), a[1] + ny * (o + t)]], zt, zbs)
+          const sg = coupeSeg(a, b); if (sg) li.push(X(sg[0][0]), Y(zbs), Z(sg[0][1]), X(sg[1][0]), Y(zbs), Z(sg[1][1]), X(sg[0][0]), Y(zt), Z(sg[0][1]), X(sg[1][0]), Y(zt), Z(sg[1][1]))
+        }
+      }
+      if (ph >= 7) {
+        if (vs) {
+          slab(zf, zf - DAL_EP, C.dal)
+          m.plots.filter((p) => Math.abs(p.zFF - e.zFF) < 0.01).forEach((p) => box(p.x, p.y, 0.3, zf - DAL_EP, p.zFF, C.sem))
+        } else { slab(zf - DAL_EP, e.zFF, C.cf); slab(zf, zf - DAL_EP, C.dal) }
+      }
       const el = e.elev
-      if (ph >= 7 && el) {
-        const zh = el.zHaut, zRdc = el.niveaux[el.nSS].z, EP = 0.25, RET = 0.45
-        el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - EP, C.beton))
-        slab(zh, zh - EP, C.beton)
-        // bande épaisse sur le contour, vers l'intérieur (poutres de rive, voiles, acrotère) : un prisme fermé par segment du contour
-        const bande = (out: number[], li: number[], zt: number, zb: number, t: number) => {
-          for (const [a, b] of bords) {
-            const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue
-            let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L
-            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
-            if (echantillon(m, fb, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, fb, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny }
-            prisme(out, [a, b, [b[0] + nx * t, b[1] + ny * t], [a[0] + nx * t, a[1] + ny * t]], zt, zb)
-            li.push(X(a[0]), Y(zb), Z(a[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(zt), Z(a[1]), X(b[0]), Y(zt), Z(b[1]))
-          }
-        }
-        const rv: number[] = [], rl: number[] = []
-        for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET, 0.12)
-        if (el.toit !== 'pans') bande(rv, rl, zh + H_ACRO, zh, 0.15) // acrotère
-        add(rv, mat(C.poutre)); pleins.push(...rv)
-        // voile de soutènement des sous-sols : 25 cm, sur tout le contour, du dallage au plancher du RDC ; le remblai vient contre lui
-        if (el.nSS) { const vv: number[] = []; bande(vv, rl, zRdc - EP, zf, 0.25); add(vv, mat(C.paroi), 0); pleins.push(...vv) }
-        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rl, 3))
-        root.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#57534e', clippingPlanes: clip })))
-        // rectangle orienté englobant le contour (axes principaux) : support de la toiture à deux pans
-        const P = polys.flat()
-        if (P.length >= 3) {
-          const mx = P.reduce((q, v) => q + v[0], 0) / P.length, my = P.reduce((q, v) => q + v[1], 0) / P.length
-          let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my) }
-          const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = [Math.cos(th), Math.sin(th)], uy = [-Math.sin(th), Math.cos(th)]
-          let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity
-          for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
-          const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
-          // poteaux : trame régulière (~6 m) dans le rectangle orienté, gardés s'ils tombent dans l'emprise ; section 40 × 40 cm
-          const r = 0.2, ins = 0.35, pp: number[] = [], zs = [zf, ...el.niveaux.slice(1).map((nv) => nv.z), zh]
-          const na = Math.max(1, Math.ceil((a1 - a0 - 2 * ins) / 6)), nb = Math.max(1, Math.ceil((b1 - b0 - 2 * ins) / 6))
-          for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) {
-            const c = pt(a0 + ins + (i * (a1 - a0 - 2 * ins)) / na, b0 + ins + (j * (b1 - b0 - 2 * ins)) / nb)
-            if (!dansPolygone(c[0], c[1], e.pts) || distPoly(c[0], c[1], e.pts) < r) continue
-            const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
-            for (let i = 0; i + 1 < zs.length; i++) prisme(pp, q, zs[i + 1] - EP, zs[i]) // un poteau par étage, entre deux dalles
-          }
-          if (pp.length) { add(pp, mat(C.poteau), 0, '#6b6760'); pleins.push(...pp) }
-          if (el.toit === 'pans') {
-            const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
-            const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
-            const zt = Y(zh), zf2 = Y(zh + ht), v = (q: [number, number], y: number) => [X(q[0]), y, Z(q[1])]
-            const tri: number[] = [
-              ...v(A, zt), ...v(B, zt), ...v(F1, zf2), ...v(A, zt), ...v(F1, zf2), ...v(F0, zf2), // pan 1
-              ...v(D, zt), ...v(F0, zf2), ...v(F1, zf2), ...v(D, zt), ...v(F1, zf2), ...v(Cc, zt), // pan 2
-            ]
-            add(tri, mat(C.toit, 0.95), 3, '#7c2d12')
-            const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
-            add(pg, mat(C.beton), 0, '#6b6760')
-          } else {
-            // toiture-terrasse : l'acrotère est dessiné avec les poutres de rive
-          }
-          if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
-        }
+      if (!el || !o) return
+      const { R, cols, zAss } = o, EP = 0.25, RET = 0.45, zh = el.zHaut, zRdc = el.niveaux[el.nSS].z, r = 0.2
+      const zPied = e.zFF // les poteaux partent de la semelle
+      {
+        const se: number[] = [], gb: number[] = [], li: number[] = []
+        const pose = (P: number[][], za: number) => { const h = e.zFF - za; if (h > hSem + 0.01) { extrude(se, P, za + hSem, za); extrude(gb, P, e.zFF, za + hSem) } else extrude(se, P, e.zFF, za) }
+        for (const c of cols) pose(R.carre(c, 0.6), zAss(c[0], c[1]))
+        // semelle filante de 60 cm sous le contour (sous le voile ou la façade)
+        const fil: number[] = []
+        bande(fil, li, e.zFF, (x, y) => zAss(x, y), 0.6, -0.175)
+        add(se, matB(C.sem), 0, '#475569'); add(gb, matB(C.gb), 0, '#64748b'); add(fil, matB(C.sem)); traits(li, '#475569')
       }
+      if (ph < 8) {
+        // amorces des poteaux : de la semelle à 80 cm au-dessus du niveau fini
+        const am: number[] = []
+        for (const c of cols) extrude(am, R.carre(c, r), zf + 0.8, zPied)
+        add(am, matB(C.poteau)); return
+      }
+      // élévation : ossature béton — dalles, poutres de rive, poteaux par étage, voile de soutènement des sous-sols, acrotère
+      el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - EP, C.beton))
+      slab(zh, zh - EP, C.beton)
+      const rv: number[] = [], rl: number[] = []
+      for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET, 0.12)
+      if (el.toit !== 'pans') bande(rv, rl, zh + H_ACRO, zh, 0.15) // acrotère
+      add(rv, matB(C.poutre))
+      if (el.nSS) { const vv: number[] = []; bande(vv, rl, zRdc - EP, zPied, 0.25); add(vv, matB(C.paroi)) } // voile : de la semelle filante au RDC
+      traits(rl, '#57534e')
+      const zs = [zPied, ...el.niveaux.slice(1).map((nv) => nv.z), zh], pp: number[] = []
+      for (const c of cols) { const q = R.carre(c, r); for (let i = 0; i + 1 < zs.length; i++) extrude(pp, q, zs[i + 1] - EP, zs[i]) } // un poteau par étage, entre deux dalles
+      add(pp, matB(C.poteau))
+      const { a0, a1, b0, b1, pt, mx, my } = R
+      if (el.toit === 'pans') {
+        const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
+        const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
+        const zt = Y(zh), zf2 = Y(zh + ht), v = (q: [number, number], y: number) => [X(q[0]), y, Z(q[1])]
+        const tri: number[] = [
+          ...v(A, zt), ...v(B, zt), ...v(F1, zf2), ...v(A, zt), ...v(F1, zf2), ...v(F0, zf2), // pan 1
+          ...v(D, zt), ...v(F0, zf2), ...v(F1, zf2), ...v(D, zt), ...v(F1, zf2), ...v(Cc, zt), // pan 2
+        ]
+        add(tri, mat(C.toit), 3, '#7c2d12')
+        const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
+        add(pg, mat(C.beton), 0, '#6b6760')
+      }
+      if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
     })
-    // face de coupe : là où le plan de découpe traverse un solide du bâtiment, on peint une section pleine en béton.
-    // Parité du gabarit (stencil) : un point du plan est dans un solide si le rayon traverse un nombre impair de faces derrière lui.
-    if (pleins.length && icut < nx) {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pleins, 3))
-      const ms = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, clippingPlanes: clip, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilWriteMask: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: THREE.InvertStencilOp, stencilZFail: THREE.InvertStencilOp, stencilZPass: THREE.InvertStencilOp })
-      const gm = new THREE.Mesh(g, ms); gm.renderOrder = 20; root.add(gm)
-      const E = Math.max(nx, ny) * step * 4 + (m.zMax - m.zMin) * ve * 4
-      const mc = new THREE.MeshLambertMaterial({ color: C.coupe, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp }) // le gabarit est vidé à chaque image
-      const cp = new THREE.Mesh(new THREE.PlaneGeometry(E, E).rotateY(Math.PI / 2), mc)
-      cp.position.x = -(nx * step) / 2 + icut * step; cp.renderOrder = 21; root.add(cp)
-    }
     // emprises : contour posé sur le terrain (crête du déblai ou pied du remblai, où le terrain naturel n'est pas touché) et nom
     m.emps.forEach((e) => {
       const col = groupColor(project, e.grp), pts: THREE.Vector3[] = []
@@ -472,7 +526,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
     ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 2 && m.emps.some((e) => e.pen <= 0.01) ? [[C.paroi, 'Soutènement']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
     ...(ph === 5 && m.plots.length ? [[C.fou, 'Fouilles ouvertes']] : []), ...(ph >= 6 && m.plots.length ? [[C.sem, 'Semelle'], ...(m.plots.some((p) => p.zFF - p.z > hSem + 0.01) ? [[C.gb, 'Gros béton']] : [])] : []),
-    ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 7 && m.emps.some((e) => e.elev) ? [[C.beton, 'Ossature béton (dalles, poteaux, poutres)'], [C.contre, 'Remblai contre le bâtiment'], ...(m.emps.some((e) => e.elev?.nSS) ? [[C.paroi, 'Voile de soutènement (sous-sol)']] : []), ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
+    ...(ph >= 7 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 8 && m.emps.some((e) => e.elev) ? [[C.beton, 'Ossature béton (dalles, poteaux, poutres)'], [C.contre, 'Remblai contre le bâtiment'], ...(m.emps.some((e) => e.elev?.nSS) ? [[C.paroi, 'Voile de soutènement (sous-sol)']] : []), ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
   ] as [string, string][]
 
   return (

@@ -246,7 +246,7 @@ export function TerrassPage() {
                       <td className="num whitespace-nowrap px-3 py-1.5" title={p.ss ? `Sous le plancher du R-${p.ss} (${f2(zPlancherBas(p))} NGF)` : undefined}>{ok(p.zFini) ? `${f2((zPlancherBas(p) as number) - p.ep)} NGF` : '—'}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-xs">
                         <span className="hidden print:inline">{resumeElev(elevationDe(p)) || '—'}</span>
-                        <div className="flex items-center gap-1 print:hidden" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 7 sur la coupe, la vue de dessus et la 3D.">
+                        <div className="flex items-center gap-1 print:hidden" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 8 sur la coupe, la vue de dessus et la 3D.">
                           <span className="text-muted-foreground">R+</span>
                           <NumInput className="h-8 w-11" value={p.etages ?? null} decimals={0} min={0} max={60} placeholder="—" ariaLabel="Nombre d’étages au-dessus du RDC" onCommit={(z) => editT((x) => { if (z === null) delete x.plats[i].etages; else x.plats[i].etages = Math.max(0, Math.round(z)) })} />
                           <span className="ml-1 text-muted-foreground">×</span>

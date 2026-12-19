@@ -51,8 +51,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const L = lignes.filter((l) => l.tn !== null)
   const fg = useFigs(project.layers.map((q) => q.id))
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  // élévation (phase 7) : étages au-dessus du RDC de chaque plateforme
-  const elev = L.map((l) => (vis(7) ? elevationDe(l.pl) : null))
+  // élévation (phase 8) : étages au-dessus du RDC de chaque plateforme
+  const elev = L.map((l) => (vis(8) ? elevationDe(l.pl) : null))
   const zs = L.flatMap((l, k) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : []), ...(elev[k] ? [elev[k]!.zHaut + hToit(elev[k]!)] : [])])
   const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
@@ -337,7 +337,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#78716c" strokeWidth={1.5} /></svg>Terrain naturel</span>
         <span className="inline-flex items-center gap-1.5" title="Glisser le bas de la fondation au droit d’un sondage pour forcer sa cote d’assise ; double-clic pour revenir au calcul"><svg width="18" height="12"><rect x="1" y="0" width="16" height="9" fill="#94a3b8" fillOpacity={0.5} stroke={FDN} /><line x1="0" x2="18" y1="10" y2="10" stroke={FDN} strokeWidth={2.5} /></svg>Fondation <span data-sansexport className="text-muted-foreground">(glisser l’assise)</span></span>
         {segAssise.length > 1 && <span className="inline-flex items-center gap-1.5" title="Relie les cotes d’assise (calculées ou forcées) d’un sondage au suivant, en ligne droite. Entre deux sondages, la vraie cote dépend du toit de la couche d’ancrage, inconnu à cet endroit : simple repère, à confirmer. Interrompue au droit d’un sondage sans assise."><svg width="22" height="6"><line x1="1" x2="21" y1="3" y2="3" stroke={ASS} strokeWidth={2} strokeDasharray="0.1 4.5" strokeLinecap="round" /></svg>Assise des fondations <span className="text-muted-foreground">(interpolée entre sondages)</span></span>}
-        {vis(6) && L.some((l) => l.zFini !== null && l.zFF !== null) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="0" y="0" width="18" height="3.5" fill="#e2e8f0" stroke={FDN} strokeWidth={0.8} />{vs ? <rect x="0" y="3.5" width="18" height="8" fill="#fff" stroke="#94a3b8" strokeDasharray="2 2" /> : <rect x="0" y="3.5" width="18" height="8" fill="url(#tr-cf)" stroke="#94a3b8" strokeWidth={0.6} />}</svg>{vs ? 'Plancher porté · vide sanitaire' : 'Dallage · couche de forme'}</span>}
+        {vis(7) && L.some((l) => l.zFini !== null && l.zFF !== null) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="0" y="0" width="18" height="3.5" fill="#e2e8f0" stroke={FDN} strokeWidth={0.8} />{vs ? <rect x="0" y="3.5" width="18" height="8" fill="#fff" stroke="#94a3b8" strokeDasharray="2 2" /> : <rect x="0" y="3.5" width="18" height="8" fill="url(#tr-cf)" stroke="#94a3b8" strokeWidth={0.6} />}</svg>{vs ? 'Plancher porté · vide sanitaire' : 'Dallage · couche de forme'}</span>}
         {L.some((l) => l.zFF !== null && l.ancNom !== null && l.zAssise === null) && <span className="inline-flex items-center gap-1.5" title="Couche d’ancrage absente ou non atteinte au droit du sondage : survolez le bloc pour le motif"><svg width="18" height="12"><rect x="1" y="1" width="16" height="10" fill="#fff7ed" stroke={DEB} strokeDasharray="3 2" /><path d="M9,2.5 l4,7 h-8 z" fill={DEB} /></svg>Assise non définie</span>}
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
@@ -424,7 +424,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
             {nPts.length > 0 && (nProj ?? nPts[nPts.length - 1][1]) >= zBot && <text x={xD - 4} y={Y(nProj ?? nPts[nPts.length - 1][1]) - 4} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(nProj ?? nPts[nPts.length - 1][1])}`}</text>}
           </g>
           {(() => { const zn = nProj ?? (nPts.length ? Math.max(...nPts.map((q) => q[1])) : null); return zn !== null && zn < zBot && <text x={xD - 4} y={Y(zBot) - 5} textAnchor="end" fontSize={9.5} fontWeight={600} fill={NAP} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`Nappe ${nProj !== null ? 'de projet ' : ''}${f2(zn)} NGF ↓ (sous la coupe)`}</text> })()}
-          {vis(6) && L.map((l, k) => { // dallage (ou plancher porté) et couche de forme (ou vide sanitaire), poteaux reliant les fondations au dallage
+          {vis(7) && L.map((l, k) => { // dallage (ou plancher porté) et couche de forme (ou vide sanitaire), poteaux reliant les fondations au dallage
             if (l.zFini === null || l.zFF === null || l.zFini - l.zFF < 0.02) return null
             const st = l.zFini - l.zFF, ed = Math.max(3 / pxm, Math.min(0.15, 0.35 * st)), sous = l.zFini - ed
             const xa = gL(k), xb = gR(k), N = 16, haut: string[] = [], bas: string[] = []
@@ -441,10 +441,10 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
           })}
           {L.map((l, k) => l.zFini !== null && l.zFF !== null && (
             <g key={'n' + l.sd.id}>
-              {vis(6) ? <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
-                : <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={1.4} strokeOpacity={0.22} strokeDasharray="2 4"><title>{`Niveau fini projeté ${f2(l.zFini)} (réalisé en phase 6)`}</title></line>}
+              {vis(7) ? <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={2.2} strokeOpacity={dragF?.bouge && dragF.id === l.pl?.id ? 0.25 : 1} />
+                : <line x1={gL(k)} x2={gR(k)} y1={Y(l.zFini)} y2={Y(l.zFini)} stroke={FIN} strokeWidth={1.4} strokeOpacity={0.22} strokeDasharray="2 4"><title>{`Niveau fini projeté ${f2(l.zFini)} (réalisé en phase 7)`}</title></line>}
               {dragF?.bouge && dragF.id === l.pl?.id && <line x1={gL(k)} x2={gR(k)} y1={Y(dragF.z)} y2={Y(dragF.z)} stroke={FORCE} strokeWidth={2.2} strokeDasharray="6 3" />}
-              {l.pl && vis(6) && <rect x={gL(k)} y={Y(l.zFini) - 5} width={gR(k) - gL(k)} height={10} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
+              {l.pl && vis(7) && <rect x={gL(k)} y={Y(l.zFini) - 5} width={gR(k) - gL(k)} height={10} fill="transparent" style={{ cursor: 'ns-resize', touchAction: 'none' }}
                 onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragF({ id: l.pl!.id, z: l.zFini as number, y0: e.clientY, bouge: false }) }}
                 onPointerMove={(e) => { if (dragF && dragF.id === l.pl?.id && (dragF.bouge || Math.abs(e.clientY - dragF.y0) > 3)) setDragF({ ...dragF, z: Math.round(Math.max(zBot, Math.min(zTop, zDe(e))) * 20) / 20, bouge: true }) }}
                 onPointerUp={() => { if (dragF?.bouge && dragF.id === l.pl?.id) onFini(dragF.id, dragF.z); setDragF(null) }}
@@ -508,7 +508,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
           })}
           {dragF?.bouge && (() => { const k = L.findIndex((l) => l.pl?.id === dragF.id); return k < 0 ? null : <text x={gL(k) + 3} y={Y(dragF.z) - 16} fontSize={10.5} fontWeight={700} fill={FORCE} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${L[k].pl?.nom ?? ''} → ${f2(dragF.z)}`}</text> })()}
           {batiments.map((b) => b.n)}
-          {vis(6) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nomBas(l)} ${f2(l.zFini as number)}`}</text> })}
+          {vis(7) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nomBas(l)} ${f2(l.zFini as number)}`}</text> })}
         </svg>
       </div>
       <div data-tlegende className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
