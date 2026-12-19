@@ -33,8 +33,9 @@ export function ForeusesTab() {
   const used = (id: string) => mwd.filter((e) => e.foreuse === id).length
   return (
     <div className="space-y-5">
+      <ForagesTable mwd={mwd} foreuses={foreuses} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-3xl text-sm text-muted-foreground">Une foreuse porte ses constantes (section du vérin, constante du moteur, taillant, rotation), recopiées dans les forages rattachés, et un étalonnage à vide proposé par défaut. Chaque forage garde son propre étalonnage début / fin (NF EN ISO 22476‑15), modifiable dans le tableau du bas.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">Une foreuse porte ses constantes (section du vérin, constante du moteur, taillant, rotation), recopiées dans les forages rattachés, et un étalonnage à vide proposé par défaut. Chaque forage garde son propre étalonnage début / fin (NF EN ISO 22476‑15), modifiable dans le tableau ci-dessus.</p>
         <Button onClick={() => setSelId(foreuseActions.add())}><Plus /> Nouvelle foreuse</Button>
       </div>
       {!foreuses.length ? (
@@ -46,7 +47,6 @@ export function ForeusesTab() {
           {f && <ForeuseEditor key={f.id} f={f} used={used(f.id)} onDeleted={() => setSelId('')} />}
         </div>
       )}
-      <ForagesTable mwd={mwd} foreuses={foreuses} />
     </div>
   )
 }
