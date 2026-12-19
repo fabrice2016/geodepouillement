@@ -125,6 +125,13 @@ export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p
           <SelectContent><BaseItems /></SelectContent>
         </Select>
       </Field>
+      {geo && bg.base !== 'none' && <Field label="Comparer avec (rideau glissant)">
+        <Select value={bg.cmp ?? 'none'} onValueChange={(v) => setBg({ cmp: v, cmpX: bg.cmpX ?? 0.5 })}>
+          <SelectTrigger className="h-9" aria-label="Fond comparé"><SelectValue /></SelectTrigger>
+          <SelectContent><BaseItems /></SelectContent>
+        </Select>
+      </Field>}
+      {geo && bg.base !== 'none' && bg.cmp && bg.cmp !== 'none' && <p className="text-[11px] leading-snug text-muted-foreground">Le fond comparé s’affiche à gauche du rideau : faites glisser la poignée sur le plan.</p>}
       {geo && <div className="space-y-2">
         {groups.map((g) => {
           const items = OVERLAYS.filter((o) => o.group === g), n = items.filter((o) => bg.over.includes(o.id)).length

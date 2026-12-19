@@ -80,12 +80,20 @@ function Layer({ src, f, op }: { src: TileSrc; f: Frame; op: number }) {
 }
 
 /** Fond de carte (tuiles réorientées dans le repère du plan) et couches thématiques */
-export function Basemap({ bg, f }: { bg: PlanBg; f: Frame }) {
+export function Basemap({ bg, f, cmp }: { bg: PlanBg; f: Frame; /** rideau : second fond affiché à gauche de x (px SVG) */ cmp?: { id: string; x: number } }) {
   const base = BASES.find((b) => b.id === bg.base)
   const over = OVERLAYS.filter((o) => bg.over.includes(o.id))
-  return <g pointerEvents="none">{base && <Layer src={base} f={f} op={bg.op} />}{over.map((o) => <Layer key={o.id} src={o} f={f} op={bg.opOver} />)}</g>
+  const alt = cmp ? BASES.find((b) => b.id === cmp.id) : undefined
+  const clip = React.useId().replace(/:/g, '')
+  return <g pointerEvents="none">
+    {base && <Layer src={base} f={f} op={bg.op} />}
+    {alt && cmp && <><clipPath id={clip}><rect x={0} y={0} width={Math.max(0, cmp.x)} height={f.H} /></clipPath>
+      <g clipPath={`url(#${clip})`}><rect width={Math.max(0, cmp.x)} height={f.H} fill="hsl(var(--muted))" /><Layer src={alt} f={f} op={bg.op} /></g></>}
+    {over.map((o) => <Layer key={o.id} src={o} f={f} op={bg.opOver} />)}
+  </g>
 }
-export const creditsOf = (bg: PlanBg) => [...new Set([...BASES.filter((b) => b.id === bg.base), ...OVERLAYS.filter((o) => bg.over.includes(o.id))].map((s) => s.credit))].join(' · ')
+export const baseLabel = (id?: string) => BASES.find((b) => b.id === id)?.label ?? ''
+export const creditsOf = (bg: PlanBg, avecCmp = false) => [...new Set([...BASES.filter((b) => b.id === bg.base || (avecCmp && bg.cmp && bg.cmp !== 'none' && b.id === bg.cmp)), ...OVERLAYS.filter((o) => bg.over.includes(o.id))].map((s) => s.credit))].join(' · ')
 
 /** Plan de masse importé : image calée sur deux points (similitude : rotation, échelle, translation) */
 export function planImgMatrix(img: PlanImg, toPlan: (x: number, y: number) => [number, number] | null) {

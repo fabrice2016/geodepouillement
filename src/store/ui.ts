@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { NomMode } from '../core/types'
 
 export type Page = 'apercu' | 'bruts' | 'sondes' | 'sondages' | 'mesures' | 'coupe' | 'synthese' | 'plan' | 'profils' | 'print' | 'guide' | 'iso' | 'referentiel' | 'agress' | 'terrass' | 'eau'
 export const PAGES: Page[] = ['apercu', 'bruts', 'sondes', 'sondages', 'mesures', 'coupe', 'synthese', 'plan', 'profils', 'print', 'guide', 'iso', 'referentiel', 'agress', 'terrass', 'eau']
@@ -8,7 +9,7 @@ const KEY = 'geodep-ui-v2'
 let saveT: ReturnType<typeof setTimeout> | undefined
 export interface CoupeCfg {
   sd: string | null; scale: number; orient: 'l' | 'p'; all: boolean; ecart?: string; ecartTxt?: string; off: Record<string, boolean>; offE: Record<string, boolean>; order: string[]
-  g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; fig?: string }>; pick: Record<string, boolean>
+  g: Record<string, unknown>; tk: Record<string, Record<string, unknown>>; lit: Record<string, { col?: string; name?: string; litho?: string; fig?: string }>; pick: Record<string, boolean>
   zmin: number | null; zmax: number | null; model: string; hide: boolean; open: Record<string, boolean>; zoom: number; edit: string | null
   /** une page par coupe : l'échelle de chaque coupe est ajustée automatiquement (actif sauf si false) */
   fitAuto?: boolean
@@ -31,7 +32,9 @@ export interface IsoCfg {
   open: Record<string, boolean>
 }
 /** Fond de plan du plan d'implantation */
-export interface PlanBg { base: string; /* 'none' ou l'identifiant d'un fond de features/plan/sources */ over: string[]; img: boolean; op: number; opOver: number }
+export interface PlanBg { base: string; /* 'none' ou l'identifiant d'un fond de features/plan/sources */ over: string[]; img: boolean; op: number; opOver: number
+  /** rideau de comparaison : second fond affiché à gauche du rideau ('none' = pas de comparaison), position du rideau (0 à 1 de la largeur) */
+  cmp?: string; cmpX?: number }
 export const PLAN_BG: PlanBg = { base: 'none', over: [], img: true, op: 1, opOver: 0.7 }
 export const ISO_INIT: IsoCfg = { view: 'coupe', pz: 'both', pzfill: true, rep: 'strati', wm: 'hatch', param: '', layer: '', fop: 0.9, fdist: 2, rxf: 1, fmode: 'smooth', nlev: 14, fint: 'idw', real: false, pxm: 14, pts: true, ptVal: true, lines: true, curves: false, pa: '', pb: '', slice: false, sz: 0, sh: 0.5, cmode: 'bands', lab: 'name', hulls: true, v3: 'vol', vreal: false, vgrass: true, ve: 2, vop: 1, xray: false, cw: 1, ngf: false, names: true, volHide: [], pal: 'spectral', palRev: false, vcol: 'layer', tubes: true, vfield: 'cont', wSurf: false, wVol: false, wFlow: false, wAnim: false, npor: 0.3, open: { champ: true, vue: true, piezo: true } }
 interface Prefs {
@@ -45,6 +48,8 @@ interface Prefs {
   coupeAxis: 'depth' | 'ngf'
   coupeScale: number // px par mètre
   coupeValues: boolean
+  /** nom des couches affiché dans l'appli : stratigraphie (formation, défaut) ou lithologie */
+  nomCouche: NomMode
   /** Coupe multi-sondages ordonnée le long d'un profil tracé sur le plan : az = direction du profil (°, 0 = nord, 90 = est), null = axe principal des sondages */
   /** coupe multi-sondages : ne garder qu'un type de sondage (préfixe du nom) ; '' = tous */
   coupeTyp?: string
@@ -89,7 +94,7 @@ interface Prefs {
 }
 const defaults: Prefs = {
   labHideCols: [], labOffTests: [], agHideCols: [], agOff: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, coupeProfil: { on: false, az: null }, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, nomCouche: 'strat', coupeProfil: { on: false, az: null }, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }

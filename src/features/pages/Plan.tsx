@@ -21,7 +21,7 @@ import { fromPlanXY, planCrs, toPlanXY } from '@/lib/geo'
 import { PLAN_BG } from '@/store/ui'
 import { gridPos } from '@/core/placer'
 import { iconOf, typeOf, symHref, defaultIcon, iconNameOf, iconLabel, iconNames, SYM_TYPES, typeLabel, TYPE_LABEL } from '@/features/plan/sondIcon'
-import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
+import { Basemap, PlanImage, baseLabel, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
 import { EmpriseDialog } from '@/features/plan/EmpriseDialog'
@@ -191,11 +191,14 @@ export function PlanPage() {
   const pc = planCrs(project.crs)
   const frame: Frame = { crs: pc, W, H, X, Y, inv, sc: base.sc * view.k, cssScale: (svgRef.current?.getBoundingClientRect().width ?? W) / W }
   const geoBg = pc !== 'local' && (bg.base !== 'none' || bg.over.length > 0)
-  const credits = geoBg ? creditsOf(bg) : ''
+  const cmpOn = geoBg && bg.base !== 'none' && !!bg.cmp && bg.cmp !== 'none' && bg.cmp !== bg.base
+  const cmpPx = (bg.cmpX ?? 0.5) * W
+  const credits = geoBg ? creditsOf(bg, cmpOn) : ''
   const exportSvg = () => {
     if (!svgRef.current) return
     const c = svgRef.current.cloneNode(true) as SVGSVGElement
     c.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    c.querySelectorAll('[data-ui]').forEach((n) => n.remove()) // poignée du rideau : pas dans l'export
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', '#ffffff'); c.insertBefore(bg, c.firstChild)
     download(resolveCssVars(new XMLSerializer().serializeToString(c)), `${slug(project.name)}_plan_${stamp()}.svg`, 'image/svg+xml'); toast.success('Plan exporté (.svg)')
   }
@@ -246,7 +249,7 @@ export function PlanPage() {
           )}
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={() => { if (trace && trace.length >= 3) fermerTrace(trace) }} style={{ cursor: trace ? 'crosshair' : drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
-            {geoBg && <Basemap bg={bg} f={frame} />}
+            {geoBg && <Basemap bg={bg} f={frame} cmp={cmpOn ? { id: bg.cmp!, x: cmpPx } : undefined} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
             {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
             {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
@@ -283,6 +286,19 @@ export function PlanPage() {
                 </g>
               )
             })}
+            {cmpOn && <g>
+              <line x1={cmpPx} x2={cmpPx} y1={0} y2={H} stroke="#fff" strokeWidth={3} pointerEvents="none" style={{ filter: 'drop-shadow(0 0 2px rgba(0,0,0,.45))' }} />
+              {([[cmpPx - 8, 'end', baseLabel(bg.cmp)], [cmpPx + 8, 'start', baseLabel(bg.base)]] as const).map(([x, a, t]) => <text key={a} x={x} y={18} textAnchor={a} fontSize={11} fontWeight={600} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{t}</text>)}
+              <g data-ui transform={`translate(${cmpPx},${H / 2})`} className="outline-none [&:focus-visible>circle]:[stroke:hsl(var(--primary))] [&:focus-visible>circle]:[stroke-width:3px]" style={{ cursor: 'ew-resize' }} role="slider" aria-label="Rideau de comparaison des fonds" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((bg.cmpX ?? 0.5) * 100)} tabIndex={0}
+                onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -0.02 : e.key === 'ArrowRight' ? 0.02 : 0; if (d) { e.preventDefault(); set({ planBg: { ...bg, cmpX: Math.min(1, Math.max(0, (bg.cmpX ?? 0.5) + d)) } }) } }}
+                onPointerDown={(e) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId) }}
+                onPointerMove={(e) => { if (!(e.currentTarget as Element).hasPointerCapture(e.pointerId)) return; e.stopPropagation(); const { px } = toSvg(e); set({ planBg: { ...useUI.getState().planBg, cmpX: Math.min(1, Math.max(0, px / W)) } }) }}
+                onPointerUp={(e) => { e.stopPropagation(); (e.currentTarget as Element).releasePointerCapture(e.pointerId) }}>
+                <circle r={24} fill="#fff" style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,.35))' }} />
+                <path d="M-5 -8 L-12 0 L-5 8 M5 -8 L12 0 L5 8" fill="none" stroke="hsl(var(--primary))" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                <title>Glisser pour comparer les deux fonds (flèches ← → au clavier)</title>
+              </g>
+            </g>}
             <g transform={`translate(${W - 40},${H - 50})`}><circle r={18} fill="hsl(var(--card))" stroke="hsl(var(--border))" /><path d="M0 -13 L5 4 L0 0 L-5 4 Z" fill="hsl(var(--foreground))" /><text y={14} textAnchor="middle" fontSize={9} fontWeight={700} fill="hsl(var(--foreground))">N</text></g>
             {credits && <text x={W - 6} y={H - 5} textAnchor="end" fontSize={8} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={2.5} paintOrder="stroke">{credits}</text>}
             <g transform={`translate(16,${H - 22})`}><line x2={gridStep * base.sc * view.k} stroke="hsl(var(--foreground))" strokeWidth={2} /><text y={-5} fontSize={10} fill="hsl(var(--foreground))">{gridStep} m</text></g>
