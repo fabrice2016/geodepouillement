@@ -57,7 +57,9 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
   const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
-  const zTop = Math.ceil(Math.max(...zs) + 0.3), zBot = Math.floor(Math.min(...bas) - 0.2)
+  // haut de l'échelle : au-dessus de la plus haute élévation, avec la place du nom du bâtiment posé sur le toit ; graduation du haut ≥ cette cote
+  const zBot = Math.floor(Math.min(...bas) - 0.2), haut = Math.max(...zs) + (elev.some(Boolean) ? 1.2 : 0.3)
+  let zTop = Math.ceil(haut - 1e-6); if (zTop - zBot > 12 && (zTop - zBot) % 2) zTop++
   const pxm = Math.max(14, Math.min(80, 420 / ((zTop - zBot) || 1)))
   // talus (pente du projet, H/V), tracés à l'angle vrai : place réservée aux deux bouts pour qu'ils ne chevauchent pas l'axe des cotes
   const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
@@ -322,7 +324,11 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         : <><rect x={x0} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /><rect x={x1 - 6} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /></>}
       {nv0.slice(1).map((nv) => <text key={'t' + nv.nom} x={x0 + 6} y={Y(nv.z) - 5} fontSize={10} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nv.nom} ${f2(nv.z)}`}</text>)}
       <text x={x0 + 6} y={Y(zt) - 5} fontSize={10} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{iMax + 1 < e.niveaux.length ? `${e.niveaux[iMax + 1].nom} ${f2(zt)}` : `${e.toit === 'pans' ? 'Égout' : 'Toiture'} ${f2(zt)}${!fini ? '' : e.toit === 'pans' ? ` · faîtage ${f2(zt + h0)}` : ` · acrotère ${f2(zt + h0)}`}`}</text>
-      <text x={(x0 + x1) / 2} y={Y((e.niveaux[0].z + zt) / 2) + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={BATL} fillOpacity={0.8} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nom ? nom + ' · ' : ''}${libelleElev(e)} · ${e.niveaux.length} niveau${e.niveaux.length > 1 ? 'x' : ''} de ${f2(e.hEt)} m`}</text>
+      {(() => { // nom du bâtiment : une seule fois, au-dessus du toit ; abrégé puis resserré si le bâtiment est étroit
+        const long = `${nom ? nom + ' · ' : ''}${libelleElev(e)} · ${e.niveaux.length} niveau${e.niveaux.length > 1 ? 'x' : ''} de ${f2(e.hEt)} m`, court = nom || libelleElev(e)
+        const larg = x1 - x0, t = long.length * 6.2 <= larg ? long : court, tl = t.length * 6.2 > larg ? larg : undefined
+        return <text x={(x0 + x1) / 2} y={Y(zt + h0) - 7} textAnchor="middle" fontSize={11} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3} textLength={tl} lengthAdjust={tl ? 'spacingAndGlyphs' : undefined}><title>{long}</title>{t}</text>
+      })()}
     </g> })
   }
   /** légende recopiée dans les exports : en-tête (symboles), couches et note, comme à l'écran */
