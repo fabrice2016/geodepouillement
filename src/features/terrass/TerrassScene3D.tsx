@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { exportImage } from '@/features/iso/shared'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Box, Download, LocateFixed } from 'lucide-react'
@@ -1001,7 +1002,13 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       toast.success(`Modèle exporté : ${lots.size} objets, à l'échelle réelle`)
     } catch (e) { toast.error("Export glTF impossible : " + (e as Error).message) }
   }
-  const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
+  const legRef = React.useRef<HTMLDivElement>(null)
+  /** PNG de la vue 3D, avec la légende et la note dessous comme les autres exports */
+  const png = () => {
+    const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!)
+    const el = legRef.current, note = el?.querySelector(':scope > span.ml-auto')?.textContent ?? undefined
+    exportImage(gl.domElement.toDataURL('image/png'), gl.domElement.clientWidth, gl.domElement.clientHeight, 'terrassements-3d', project, { titre: `Terrassements en 3D · ${project.name}${phase ? ` · phase ${phase}` : ''}`, legendes: [el], note })
+  }
   const leg = [
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
     ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 2 && m.emps.some((e) => e.pen <= 0.01) ? [[C.paroi, 'Soutènement']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
@@ -1032,7 +1039,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         <div ref={labHost} className="pointer-events-none absolute inset-0" />
         <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-muted-foreground">Glisser : tourner · clic droit : déplacer · molette : zoom</p>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
+      <div ref={legRef} className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
         {leg.map(([c, t]) => <span key={t} className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm border" style={{ background: c }} />{t}</span>)}
         <span className="ml-auto text-muted-foreground">Couches et terrain interpolés entre sondages ; fondations au droit de chaque sondage (1,2 m de côté) : semelle en tête, gros béton dessous jusqu’à l’assise, comme dans la coupe.</span>
       </div>

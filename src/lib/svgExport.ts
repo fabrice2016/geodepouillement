@@ -44,7 +44,17 @@ export async function typographie(src: SVGSVGElement, c: SVGSVGElement) {
 
 const mesure = (() => { let cx: CanvasRenderingContext2D | null = null; return (t: string, px: number, poids = 400) => { cx ??= document.createElement('canvas').getContext('2d'); if (!cx) return t.length * px * 0.55; cx.font = `${poids} ${px}px "${FAMILLE}", system-ui, sans-serif`; return cx.measureText(t).width } })()
 
-interface Item { pastille: Element | null; couleur: string | null; texte: string; detail: string }
+interface Item { pastille: Element | null; couleur: string | null; degrade: string[] | null; lw: number; lh: number; texte: string; detail: string }
+/** Couleurs d'un dégradé CSS (linear-gradient(…)) dans l'ordre */
+const couleursDegrade = (bg: string) => bg.match(/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []
+let nGrad = 0
+/** Rectangle en dégradé horizontal (définition locale au groupe) */
+function rectDegrade(g: Element, x: number, y: number, w: number, h: number, cs: string[]) {
+  const id = `exp-grad-${++nGrad}`, lg = document.createElementNS(NS, 'linearGradient'); lg.setAttribute('id', id)
+  cs.forEach((c, i) => { const st = document.createElementNS(NS, 'stop'); st.setAttribute('offset', String(cs.length > 1 ? i / (cs.length - 1) : 0)); st.setAttribute('stop-color', c); lg.appendChild(st) })
+  const d = document.createElementNS(NS, 'defs'); d.appendChild(lg); g.appendChild(d)
+  const r = document.createElementNS(NS, 'rect'); r.setAttribute('x', String(x)); r.setAttribute('y', String(y)); r.setAttribute('width', String(w)); r.setAttribute('height', String(h)); r.setAttribute('rx', '2'); r.setAttribute('fill', `url(#${id})`); r.setAttribute('stroke', '#cbd5e1'); g.appendChild(r)
+}
 /** Éléments d'une légende HTML : chaque `span.inline-flex` (pastille <svg> ou carré de couleur, libellé, précision en gris) */
 function items(el: Element): Item[] {
   return [...el.querySelectorAll(':scope > span.inline-flex')].map((s) => {
@@ -54,7 +64,8 @@ function items(el: Element): Item[] {
       if (n.nodeType === Node.TEXT_NODE) texte += n.textContent
       else if (n instanceof HTMLElement && n.tagName === 'SPAN' && n !== carre && !n.hasAttribute('data-sansexport')) detail += n.textContent
     })
-    return { pastille: svg, couleur: carre ? getComputedStyle(carre).backgroundColor : null, texte: texte.trim(), detail: detail.trim() }
+    const cs = carre ? getComputedStyle(carre) : null, deg = cs && cs.backgroundImage.includes('gradient') ? couleursDegrade(cs.backgroundImage) : null
+    return { pastille: svg, couleur: cs ? cs.backgroundColor : null, degrade: deg && deg.length ? deg : null, lw: deg ? Math.round(carre!.offsetWidth) || 28 : 12, lh: deg ? Math.round(carre!.offsetHeight) || 10 : 12, texte: texte.trim(), detail: detail.trim() }
   }).filter((i) => i.texte)
 }
 
@@ -72,17 +83,31 @@ export function ajouterLegende(c: SVGSVGElement, w: number, h: number, o: { titr
   if (o.titre) { y += 6; txt(o.titre, PAD, y + 4, 14, coul, 600); y += LH }
   for (const el of o.legendes) {
     if (!el) continue
+    if (el.hasAttribute('data-echelle')) { // échelle de couleurs : titre, barre (dégradé ou classes), valeurs
+      const [ti, barre, vals] = [...el.children] as HTMLElement[], BW = 220
+      txt(ti?.textContent ?? '', PAD, y, FS, coul, 500); y += 8
+      const cs = barre ? (barre.children.length ? [...barre.children].map((c) => getComputedStyle(c).backgroundColor) : couleursDegrade(getComputedStyle(barre).backgroundImage)) : []
+      if (barre?.children.length) cs.forEach((c, i) => { const r = document.createElementNS(NS, 'rect'); r.setAttribute('x', String(PAD + (i * BW) / cs.length)); r.setAttribute('y', String(y)); r.setAttribute('width', String(BW / cs.length + 0.5)); r.setAttribute('height', '10'); r.setAttribute('fill', c); g.appendChild(r) })
+      else if (cs.length) rectDegrade(g, PAD, y, BW, 10, cs)
+      y += 24
+      const vs = vals ? [...vals.children].map((v) => v.textContent ?? '') : []
+      vs.forEach((v, i) => txt(v, PAD + (vs.length > 1 ? (i * BW) / (vs.length - 1) : 0), y - 2, 11, gris))
+      // valeurs centrées sous la barre : la première calée à gauche, la dernière à droite
+      const tx = [...g.querySelectorAll('text')].slice(-vs.length); tx.forEach((t, i) => t.setAttribute('text-anchor', i === 0 ? 'start' : i === vs.length - 1 ? 'end' : 'middle'))
+      y += LH - 4; continue
+    }
     const its = items(el)
     if (!its.length) continue
     x = PAD
     for (const it of its) {
-      const pw = it.pastille ? Number(it.pastille.getAttribute('width')) || 18 : 12, ph = it.pastille ? Number(it.pastille.getAttribute('height')) || 10 : 12
+      const pw = it.pastille ? Number(it.pastille.getAttribute('width')) || 18 : it.lw, ph = it.pastille ? Number(it.pastille.getAttribute('height')) || 10 : it.lh
       const tw = mesure(it.texte, FS) + (it.detail ? 5 + mesure(it.detail, FS) : 0), larg = pw + 6 + tw
       if (x > PAD && x + larg > w - PAD) { x = PAD; y += LH }
       if (it.pastille) {
         const p = it.pastille.cloneNode(true) as SVGSVGElement
         p.setAttribute('x', String(x)); p.setAttribute('y', String(y - ph / 2 - 4)); p.setAttribute('overflow', 'visible'); g.appendChild(p)
-      } else {
+      } else if (it.degrade) rectDegrade(g, x, y - 4 - it.lh / 2, it.lw, it.lh, it.degrade)
+      else {
         const r = document.createElementNS(NS, 'rect'); r.setAttribute('x', String(x)); r.setAttribute('y', String(y - 10)); r.setAttribute('width', '12'); r.setAttribute('height', '12'); r.setAttribute('rx', '2'); r.setAttribute('fill', it.couleur ?? '#ccc'); r.setAttribute('stroke', '#cbd5e1'); g.appendChild(r)
       }
       txt(it.texte, x + pw + 6, y, FS, coul)

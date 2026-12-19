@@ -15,7 +15,7 @@ import { CoupeView } from '@/features/iso/CoupeView'
 import { PlanView } from '@/features/iso/PlanView'
 import { PiezoView } from '@/features/iso/PiezoView'
 import { StratiView } from '@/features/iso/StratiView'
-import { exportSvg } from '@/features/iso/shared'
+import { exportImage, exportSvg } from '@/features/iso/shared'
 import type { SceneApi } from '@/features/iso/Scene3D'
 import { Vol3DSvg, type Vol3DApi } from '@/features/iso/Vol3DSvg'
 import { useVisible } from '@/lib/useVisible'
@@ -68,7 +68,7 @@ export function IsoPage() {
     return () => ro.disconnect()
   }, [hide])
   const scene = React.useRef<SceneApi | null>(null)
-  const vol3 = React.useRef<Vol3DApi | null>(null)
+  const vol3 = React.useRef<Vol3DApi | null>(null), vue3d = React.useRef<HTMLDivElement>(null)
 
   // profil : sondages de A à B (ordre de la liste)
   const ia = Math.max(0, all.findIndex((s) => s.id === cfg.pa)), ib = (() => { const k = all.findIndex((s) => s.id === cfg.pb); return k < 0 ? all.length - 1 : k })()
@@ -92,7 +92,10 @@ export function IsoPage() {
   const real = view === '3d' && cfg.v3 === 'vol' && cfg.vreal, vol2d = view === '3d' && cfg.v3 === 'vol' && !cfg.vreal
   const exp = (f: 'svg' | 'png') => {
     if (vol2d) { exportSvg(vol3.current?.svg() ?? null, 'volume_3d', f, project); return }
-    if (view === '3d') { const u = scene.current?.png(); if (!u) return; fetch(u).then((r) => r.blob()).then((b) => download(b, `${slug(project.name)}_3d_${stamp()}.png`, 'image/png')); return }
+    if (view === '3d') { // image WebGL + échelle de couleurs dessous (la légende affichée par-dessus la vue n'est pas dans le canvas)
+      const u = scene.current?.png(), cv = vue3d.current?.querySelector('canvas'); if (!u || !cv) return
+      exportImage(u, cv.clientWidth, cv.clientHeight, real ? 'bloc_3d' : '3d', project, { titre: `Iso-valeurs en 3D · ${project.name}`, legendes: [vue3d.current?.querySelector('[data-echelle]') ?? null] }); return
+    }
     exportSvg(svgRef.current, view === 'piezo' ? 'isopiezes' : view === 'plan' ? 'iso_plan' : 'iso_coupe', f, project)
   }
 
@@ -125,9 +128,9 @@ export function IsoPage() {
           : !opt ? <EmptyState icon={<Box />} title="Pas assez de valeurs" description="Il faut au moins 3 mesures du même paramètre pour interpoler. L’onglet Coupe montre quand même la coupe stratigraphique." />
             : view === 'coupe' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}>{cfg.rep === 'strati' ? <StratiView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /> : <CoupeView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} />}</FitSvg>
             : view === 'plan' ? <FitSvg fit={fit} className={cn('rounded-xl border bg-card p-2', fit ? 'flex h-[calc(100%-1.75rem)] min-h-[320px] overflow-auto scroll-thin' : 'inline-block min-w-full')}><PlanView ref={svgRef} project={project} list={list} opt={opt} cfg={cfg} fitW={fitW} fitH={fitH} /></FitSvg>
-            : real ? <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><VolumeReal project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>
+            : real ? <div ref={vue3d} className="contents"><React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><VolumeReal project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense></div>
             : vol2d ? <Vol3DSvg project={project} list={list} opt={opt} cfg={cfg} api={vol3} />
-            : <React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense>}
+            : <div ref={vue3d} className="contents"><React.Suspense fallback={<div className="p-10 text-center text-sm text-muted-foreground">Chargement de la 3D…</div>}><Scene3D project={project} list={list} opt={opt} cfg={cfg} api={scene} /></React.Suspense></div>}
           <p className="mt-2 text-xs text-muted-foreground">Interpolation indicative entre les sondages : à contrôler avec la coupe géologique.</p>
         </div>
         {!hide && (

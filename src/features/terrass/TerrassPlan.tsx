@@ -91,7 +91,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
   const empNom = (k: number) => m.emps[k]
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" data-tdessus>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 text-xs">
         <h2 className="mr-auto text-sm font-semibold">Vue de dessus des terrassements</h2>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={courbes} onCheckedChange={setCourbes} />Courbes</label>
@@ -99,7 +99,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
         <Button variant="outline" size="icon-sm" aria-label="Zoom avant" onClick={() => zoomAt(1.3)}><ZoomIn /></Button>
         <Button variant="outline" size="icon-sm" aria-label="Zoom arrière" onClick={() => zoomAt(1 / 1.3)}><ZoomOut /></Button>
         <Button variant="outline" size="icon-sm" aria-label="Recadrer" onClick={() => setView({ k: 1, x: 0, y: 0 })}><LocateFixed /></Button>
-        <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements-dessus', 'png', project)}><Download /> PNG</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={() => { const c = ref.current?.closest('[data-tdessus]'); exportSvg(ref.current, 'terrassements-dessus', 'png', project, { titre: `Vue de dessus des terrassements · ${project.name}`, legendes: [c?.querySelector('[data-tlegende]') ?? null], note: [...(c?.querySelectorAll('[data-tnote] > span') ?? [])].map((e) => e.textContent?.trim()).filter(Boolean).join(' · ') }) }}><Download /> PNG</Button>
       </div>
       <PhaseBar />
       <div ref={boite} className="relative bg-card">
@@ -139,7 +139,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
             {m.purge[hv] > 0.02 && <div className="text-[#78716c]">Purge {f2(m.purge[hv])} m</div>}
           </div> })()}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
+      <div data-tlegende className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
           {ph >= 2 && <Leg c={['#fed7aa', '#c2410c']} t={`Déblai 0 → ${f2(img.mc)} m`} />}
           {ph >= 3 && img.mp > 0.02 && <Leg c={['#e7e5e4', '#a8a29e']} t={`Purge 0 → ${f2(img.mp)} m`} />}
           {ph >= 4 && img.mr > 0.02 && <Leg c={['#bbf7d0', '#15803d']} t={`Remblai 0 → ${f2(img.mr)} m`} />}
@@ -147,7 +147,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
           {ph >= 8 && m.emps.some((e) => e.elev) && <Leg c={['#cbd5e1', '#cbd5e1']} t="Bâtiment (élévation)" />}
           <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#44403c" strokeDasharray="4 3" /></svg>Limite des terrassements</span>
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
+      <div data-tnote className="flex flex-wrap gap-x-5 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
         <span>Volumes du modèle (talus compris) : déblai <b className="num text-foreground">{fmtNum(m.vol.deb, 0)} m³</b> · remblai <b className="num text-foreground">{fmtNum(m.vol.rem, 0)} m³</b>{m.vol.purge > 0.5 && <> · purges <b className="num text-foreground">{fmtNum(m.vol.purge, 0)} m³</b></>}</span>
         <span className="ml-auto">Terrain naturel et purges interpolés entre sondages ; tout reste dans les emprises tracées sur le plan d’implantation (tirets : enveloppe des sondages élargie de 2 m), talus compris, crête sur le contour ; talus {fmtNum(m.pen, 2)} H / 1 V. Ordres de grandeur, à confirmer avec un levé topographique.</span>
       </div>
