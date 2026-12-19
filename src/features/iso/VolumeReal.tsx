@@ -85,11 +85,11 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
   const sAt = (k: number, X: number, Y: number) => topElev(g, g.S[k], X, Y)
   // altitudes de référence
   let eMax = -1e9, eMin = 1e9; for (let n = 0; n < g.S[0].length; n++) { eMax = Math.max(eMax, g.S[0][n]); eMin = Math.min(eMin, g.S[K][n]) }
-  const span = Math.max(1, eMax - eMin), zbase = eMin - 0.05 * span, jag = (X: number, Y: number) => zbase - span * (0.05 * fbm(X * 7 / size, Y * 7 / size, 3) + 0.015 * fbm(X * 25 / size, Y * 25 / size, 2))
+  const span = Math.max(1, eMax - eMin), zbase = eMin - 0.05 * span // base plane
   const V = (X: number, Y: number, e: number) => new THREE.Vector3(X - cx, (e - eMax) * o.ve, -(Y - cy))
   const layers: LayerSpec[] = g.order.map((id) => { const L = project.layers.find((l) => l.id === id); return { rgb: rgbOf(L?.color ?? '#b8a98a'), kind: kindOf(L?.name ?? ''), name: L?.name ?? '', fig: o.figs[id] ?? null } })
   const wpm = size / 150 // taille (m) d'un millimètre de figuré : environ 150 mm de motif sur la largeur du bloc
-  const kLast = layers[K - 1]?.kind, hid = g.order.map((id) => o.hidden.has(id))
+  const hid = g.order.map((id) => o.hidden.has(id))
   // toit visible : première couche visible présente en chaque noeud (le bloc « descend » sous les couches masquées)
   const NN_ = (g.nx + 1) * (g.ny + 1), kv = new Int8Array(NN_), topN = new Float32Array(NN_)
   for (let n = 0; n < NN_; n++) { kv[n] = -1; for (let k = 0; k < K; k++) if (!hid[k] && g.S[k][n] - g.S[k + 1][n] > 0.02) { kv[n] = k; break } topN[n] = kv[n] >= 0 ? g.S[kv[n]][n] : g.S[K][n] }
@@ -108,7 +108,7 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
   const wallFns = (e: typeof edges[number]) => {
     const len = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])
     const at = (t: number) => ({ X: e.a[0] + (e.b[0] - e.a[0]) * t, Y: e.a[1] + (e.b[1] - e.a[1]) * t })
-    const elev = (t: number) => { const p = at(t), E = new Float32Array(K + 1); for (let k = 0; k < K; k++) E[k] = sAt(k, p.X, p.Y); E[K] = jag(p.X, p.Y); for (let k = K - 1; k >= 1; k--) E[k] = Math.max(E[k], E[K] + (K - k) * 1e-4 * span); for (let k = 1; k < K; k++) E[k] = Math.min(E[k], E[k - 1]); return E }
+    const elev = (t: number) => { const p = at(t), E = new Float32Array(K + 1); for (let k = 0; k < K; k++) E[k] = sAt(k, p.X, p.Y); E[K] = zbase; for (let k = K - 1; k >= 1; k--) E[k] = Math.max(E[k], E[K] + (K - k) * 1e-4 * span); for (let k = 1; k < K; k++) E[k] = Math.min(E[k], E[k - 1]); return E }
     return { at, elev, len }
   }
   const RR = 110
@@ -124,12 +124,10 @@ function buildBlock(g: VolGrid, project: Project, pos: { s: Sondage; x: number; 
     }
     const pos3 = new Float32Array((Mc + 1) * (RR + 1) * 3), uv = new Float32Array((Mc + 1) * (RR + 1) * 2), idx: number[] = []
     for (let c = 0; c <= Mc; c++) {
-      const t = c / Mc, E = elev(t), p = at(t), wnd = sm(Math.min(1, t / 0.035)) * sm(Math.min(1, (1 - t) / 0.035)), sp = E[0] - E[K]
+      const t = c / Mc, E = elev(t), p = at(t), sp = E[0] - E[K]
       for (let r = 0; r <= RR; r++) {
         const v = r / RR, ev = E[0] - v * sp
-        const deep = ev < E[K - 1] ? 1 + (kLast === 'roche' ? 6 : 2.2) * Math.min(1, (E[K - 1] - ev) / (0.25 * span)) : 1
-        const d = e.nette ? 0 : (fbm(t * len * 14 / size + wi * 9, (ev - eMax) * 8 / span, 3) - 0.5) * 2 * 0.004 * size * deep * wnd
-        const q = V(p.X + e.out[0] * d, p.Y + e.out[1] * d, ev), n = (r * (Mc + 1) + c) * 3
+        const q = V(p.X, p.Y, ev), n = (r * (Mc + 1) + c) * 3 // parois planes
         pos3[n] = q.x; pos3[n + 1] = q.y; pos3[n + 2] = q.z
         uv[(r * (Mc + 1) + c) * 2] = t; uv[(r * (Mc + 1) + c) * 2 + 1] = 1 - v
         if (c < Mc && r < RR) { const a = r * (Mc + 1) + c, b = a + 1, cc = a + Mc + 1, dd = cc + 1; idx.push(a, cc, b, b, cc, dd) }
