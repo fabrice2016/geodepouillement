@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { Crosshair, Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, Printer, Upload, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, Crosshair, Download, LocateFixed, MapPin, PanelRightClose, PanelRightOpen, PenLine, Printer, Trash2, Upload, X as Croix, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
@@ -24,6 +24,8 @@ import { iconOf, typeOf, symHref, defaultIcon, iconNameOf, iconLabel, iconNames,
 import { Basemap, PlanImage, creditsOf, type Frame } from '@/features/plan/Basemap'
 import { PlanBgPanel } from '@/features/plan/PlanBgPanel'
 import { PlanPrintDialog } from '@/features/plan/PlanPrint'
+import { EmpriseDialog } from '@/features/plan/EmpriseDialog'
+import { aire, centre, dansPolygone, empriseDe, rattachements } from '@/core/emprise'
 
 /** Coin (x, y) minimal des sondages positionnés, en mètres : sert à poser les sondages sans coordonnées à côté d'eux plutôt qu'à l'origine du repère */
 const boxCache = new WeakMap<object, { x: number; y: number } | null>()
@@ -60,7 +62,12 @@ export function PlanPage() {
   const bg = { ...PLAN_BG, ...planBg }
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
-  const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean } | null>(null)
+  const drag = React.useRef<{ id?: string; sx: number; sy: number; ox: number; oy: number; pan?: boolean; bouge?: boolean } | null>(null)
+  // emprises des ouvrages : tracé en cours (sommets en coordonnées du plan), tracé fermé en attente de son ouvrage, emprise sélectionnée
+  const [trace, setTrace] = React.useState<[number, number][] | null>(null)
+  const [souris, setSouris] = React.useState<[number, number] | null>(null)
+  const [ferme, setFerme] = React.useState<[number, number][] | null>(null)
+  const [empSel, setEmpSel] = React.useState<string | null>(null)
   // le tracé occupe toute la place disponible (largeur et hauteur de la zone) ; le panneau de droite peut être masqué
   const wrap = React.useRef<HTMLDivElement>(null)
   const [box, setBox] = React.useState({ w: 900, h: 560 })
@@ -110,8 +117,10 @@ export function PlanPage() {
   }
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current
+    if (trace) { const { px, py } = toSvg(e); const g = inv(px, py); setSouris([g.x, g.y]) }
     if (!d) return
     const { px, py } = toSvg(e)
+    if (Math.hypot(px - d.sx, py - d.sy) > 3) d.bouge = true
     if (d.pan) setView((v) => ({ ...v, x: d.ox + (px - d.sx), y: d.oy + (py - d.sy) }))
     else if (d.id && Math.hypot(px - d.sx, py - d.sy) > 3) {
       const g = inv(px, py)
@@ -121,7 +130,50 @@ export function PlanPage() {
       actions.updateSondage(d.id, w ? { x: +w[0].toFixed(7), y: +w[1].toFixed(7) } : { x: gx, y: gy }, 'plan-' + d.id)
     }
   }
-  const onUp = () => { drag.current = null }
+  /** ferme le tracé (au moins 3 sommets) et demande l'ouvrage */
+  const fermerTrace = (t: [number, number][]) => {
+    const q = t.filter((a, i) => i === 0 || Math.hypot(a[0] - t[i - 1][0], a[1] - t[i - 1][1]) > 1e-6)
+    if (q.length < 3) { toast.error('Emprise trop petite', { description: 'Cliquez au moins trois sommets.' }); return }
+    setTrace(null); setSouris(null); setFerme(q)
+  }
+  const onUp = () => {
+    const d = drag.current; drag.current = null
+    if (!d) return
+    if (d.pan && !d.bouge) {
+      const g = inv(d.sx, d.sy)
+      if (trace) { // un sommet de plus, ou fermeture en cliquant près du premier
+        if (trace.length >= 3 && Math.hypot(X(trace[0][0]) - d.sx, Y(trace[0][1]) - d.sy) < 10) fermerTrace(trace)
+        else setTrace([...trace, [g.x, g.y]])
+      } else setEmpSel(empriseDe(project, g.x, g.y)?.id ?? null)
+    }
+    if (d.id && d.bouge) { // sondage déposé dans une emprise : il prend son ouvrage
+      const s = useProject.getState().project.sondages.find((x) => x.id === d.id)
+      if (s) { const q = posOf(useProject.getState().project, s), e = empriseDe(project, q.x, q.y); if (e && e.grp && s.grp !== e.grp) { actions.updateSondage(s.id, { grp: e.grp }); toast.success(`${s.name} rattaché à ${e.grp}`) } }
+    }
+  }
+  React.useEffect(() => {
+    if (!trace) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setTrace(null); setSouris(null) } else if (e.key === 'Enter') fermerTrace(trace); else if (e.key === 'Backspace' && trace.length) setTrace(trace.slice(0, -1)) }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [trace])
+  /** enregistre l'emprise tracée et rattache à son ouvrage les sondages qui y tombent */
+  const validerEmprise = (grp: string) => {
+    if (!ferme) return
+    const e = { id: Math.random().toString(36).slice(2, 9), grp, pts: ferme }
+    const p2 = { ...project, emprises: [...(project.emprises ?? []), e] }
+    const r = rattachements(p2, (id) => posOf(project, project.sondages.find((x) => x.id === id)!))
+    useProject.getState().edit((d) => { (d.emprises ??= []).push(e); for (const sd of d.sondages) if (r[sd.id]) sd.grp = r[sd.id] })
+    setFerme(null); setEmpSel(e.id)
+    const n = Object.keys(r).length
+    toast.success(`Emprise de ${grp} enregistrée`, { description: n ? `${n} sondage${n > 1 ? 's' : ''} rattaché${n > 1 ? 's' : ''} à ${grp}.` : 'Aucun sondage à rattacher.' })
+  }
+  const majEmprise = (id: string, fn: (e: NonNullable<Project['emprises']>[number]) => void) => useProject.getState().edit((d) => { const e = d.emprises?.find((x) => x.id === id); if (e) fn(e) })
+  const rattacherTout = () => {
+    const r = rattachements(project, (id) => posOf(project, project.sondages.find((x) => x.id === id)!))
+    const n = Object.keys(r).length
+    if (n) useProject.getState().edit((d) => { for (const sd of d.sondages) if (r[sd.id]) sd.grp = r[sd.id] })
+    toast.success(n ? `${n} sondage${n > 1 ? 's' : ''} rattaché${n > 1 ? 's' : ''} d’après les emprises` : 'Tous les sondages sont déjà sur l’ouvrage de leur emprise')
+  }
   const refit = () => { setPin(null); setView({ k: 1, x: 0, y: 0 }) }
 
   const pc = planCrs(project.crs)
@@ -148,7 +200,8 @@ export function PlanPage() {
   const lost = !pts.some((p) => { const x = X(p.x), y = Y(p.y); return x >= -10 && x <= W + 10 && y >= -10 && y <= H + 10 })
 
   const groups = groupsOf(project)
-  const hulls = groups.map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
+  const avecEmprise = new Set((project.emprises ?? []).map((e) => e.grp))
+  const hulls = groups.filter((g) => !avecEmprise.has(g)).map((g) => ({ g, hull: convexHull(pts.filter((p) => p.s.grp === g).map((p) => [X(p.x), Y(p.y)] as [number, number])) })).filter((h) => h.hull.length >= 3)
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3">
@@ -159,10 +212,18 @@ export function PlanPage() {
             <Button variant="ghost" size="icon-sm" aria-label="Zoom avant" onClick={() => zoomAt(1.3)}><ZoomIn /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Zoom arrière" onClick={() => zoomAt(1 / 1.3)}><ZoomOut /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Ajuster : tout le projet dans la vue" title="Ajuster : tout le projet dans la vue" onClick={refit}><LocateFixed /></Button>
+            <Button variant={trace ? 'default' : 'ghost'} size="icon-sm" aria-label="Tracer l’emprise d’un ouvrage" title="Tracer l’emprise d’un ouvrage : les sondages qui tombent dedans prennent son ouvrage" onClick={() => { setTrace(trace ? null : []); setSouris(null); setEmpSel(null) }}><PenLine /></Button>
             {active && <Button variant="ghost" size="icon-sm" aria-label={`Centrer sur ${active.name}`} title={`Centrer sur ${active.name}`} onClick={() => centerOn(active)}><Crosshair /></Button>}
             <span className="num w-12 text-right text-[11px] text-muted-foreground" title="Zoom par rapport à l'ajustement du projet">×{fmtNum(view.k, view.k < 10 ? 1 : 0)}</span>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
           </div>
+          {trace && (
+            <div className="absolute left-3 top-3 z-10 flex max-w-[60%] flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-xs shadow-md">
+              <span><b>Emprise d’un ouvrage</b> · cliquez les sommets ({trace.length}) ; clic sur le premier point, double-clic ou Entrée pour fermer ; Retour arrière retire le dernier, Échap annule.</span>
+              <Button size="xs" disabled={trace.length < 3} onClick={() => fermerTrace(trace)}><Check /> Terminer</Button>
+              <Button size="xs" variant="outline" onClick={() => { setTrace(null); setSouris(null) }}><Croix /> Annuler</Button>
+            </div>
+          )}
           {lost && (
             <div className="absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center px-4">
               <div className="flex items-center gap-3 rounded-lg border bg-card/95 px-4 py-3 text-sm shadow-md">
@@ -171,19 +232,27 @@ export function PlanPage() {
               </div>
             </div>
           )}
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ cursor: drag.current?.pan ? 'grabbing' : 'grab' }}>
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={() => { if (trace && trace.length >= 3) fermerTrace(trace) }} style={{ cursor: trace ? 'crosshair' : drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} />}
             {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
             {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
             {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
             {gy.map((v) => <text key={'ty' + v} x={4} y={Y(v) - 3} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
+            {(project.emprises ?? []).map((e) => { const c = groupColor(project, e.grp), sel = e.id === empSel, [cx] = centre(e.pts); return <g key={e.id} pointerEvents="none">
+              <polygon points={e.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill={c} fillOpacity={sel ? 0.22 : 0.12} stroke={c} strokeWidth={sel ? 2.6 : 1.8} strokeLinejoin="round" />
+              <text x={X(cx)} y={Math.min(...e.pts.map((q) => Y(q[1]))) - 5} textAnchor="middle" fontSize={11} fontWeight={700} fill={c} stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{e.grp}</text>
+            </g> })}
+            {trace && trace.length > 0 && <g pointerEvents="none">
+              <polyline points={[...trace, ...(souris ? [souris] : [])].map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill="hsl(var(--primary))" fillOpacity={0.08} stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="6 4" />
+              {trace.map(([x, y], i) => <circle key={i} cx={X(x)} cy={Y(y)} r={i === 0 && trace.length >= 3 ? 6 : 4} fill={i === 0 ? 'hsl(var(--primary))' : 'hsl(var(--background))'} stroke="hsl(var(--primary))" strokeWidth={2} />)}
+            </g>}
             {hulls.map(({ g, hull }) => <polygon key={g} points={hull.map((p) => p.join(',')).join(' ')} fill={groupColor(project, g)} fillOpacity={0.08} stroke={groupColor(project, g)} strokeOpacity={0.5} strokeDasharray="5 3" strokeLinejoin="round" />)}
             {pts.map((p) => {
               const isA = p.s.id === active?.id
               const col = groupColor(project, p.s.grp)
               return (
-                <g key={p.s.id} transform={`translate(${X(p.x)},${Y(p.y)})`} onPointerDown={(e) => onDown(e, p.s.id)} onDoubleClick={() => setPage('coupe')} style={{ cursor: 'move' }}>
+                <g key={p.s.id} transform={`translate(${X(p.x)},${Y(p.y)})`} onPointerDown={(e) => onDown(e, trace ? undefined : p.s.id)} onDoubleClick={() => setPage('coupe')} style={{ cursor: 'move' }}>
                   {isA && <circle r={13} fill={col} fillOpacity={0.18} stroke={col} />}
                   {(() => { const ic = iconOf(p.s); return ic
                     ? <><circle r={15} fill="#fff" stroke={col} strokeWidth={2.5} /><image href={ic.href} x={ic.wide ? -12 : -10} y={-10} width={ic.wide ? 24 : 20} height={20} style={{ pointerEvents: 'none' }} /></>
@@ -200,6 +269,19 @@ export function PlanPage() {
         </Card>
         {!hide && <div className="min-h-0 space-y-3 overflow-y-auto scroll-thin">
           <PlanBgPanel bg={bg} setBg={(p) => set({ planBg: { ...bg, ...p } })} crs={project.crs} planImg={project.planImg} />
+          {(() => { const e = (project.emprises ?? []).find((x) => x.id === empSel); if (!e) return null
+            const dedans = project.sondages.filter((sd) => { const q = posOf(project, sd); return dansPolygone(q.x, q.y, e.pts) })
+            return <Card><CardContent className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">Emprise · {e.grp}</div><div className="text-xs text-muted-foreground">{fmtNum(aire(e.pts), 0)} m² · {e.pts.length} sommets</div></div>
+                <Button size="icon-sm" variant="ghost" aria-label="Supprimer l’emprise" title="Supprimer l’emprise (les sondages gardent leur ouvrage)" onClick={() => { useProject.getState().edit((d) => { d.emprises = (d.emprises ?? []).filter((x) => x.id !== e.id) }); setEmpSel(null) }}><Trash2 /></Button></div>
+              <div className="space-y-1 text-sm"><span className="text-muted-foreground">Ouvrage</span>
+                <Select value={e.grp} onValueChange={(v) => majEmprise(e.id, (x) => { x.grp = v })}>
+                  <SelectTrigger className="h-8 w-full" aria-label="Ouvrage de l’emprise"><SelectValue /></SelectTrigger>
+                  <SelectContent>{groups.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
+                </Select></div>
+              <div className="text-sm"><span className="text-muted-foreground">Sondages dedans : </span>{dedans.length ? dedans.map((sd) => <span key={sd.id} className={cn('mr-1.5', sd.grp !== e.grp && 'text-[#c2410c]')} title={sd.grp !== e.grp ? `Ouvrage actuel : ${sd.grp || 'aucun'}` : undefined}>{sd.name}</span>) : '—'}</div>
+              {dedans.some((sd) => sd.grp !== e.grp) && <Button size="sm" variant="outline" className="w-full" onClick={rattacherTout}>Rattacher les sondages à leur emprise</Button>}
+            </CardContent></Card> })()}
           {active ? (
             <Card><CardContent className="p-4">
               <div className="flex items-start justify-between gap-2"><div><div className="font-semibold">{active.name}</div><div className="text-xs text-muted-foreground">{active.grp ?? 'sans groupe'}</div></div>
@@ -239,6 +321,9 @@ export function PlanPage() {
           )}
         </div>}
       </div>
+      <EmpriseDialog open={!!ferme} groupes={groups} nSond={ferme ? project.sondages.filter((sd) => { const q = posOf(project, sd); return dansPolygone(q.x, q.y, ferme) }).length : 0}
+        defaut={ferme ? (() => { const c: Record<string, number> = {}; for (const sd of project.sondages) { const q = posOf(project, sd); if (sd.grp && dansPolygone(q.x, q.y, ferme)) c[sd.grp] = (c[sd.grp] ?? 0) + 1 } return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] })() : undefined}
+        onValider={validerEmprise} onAnnuler={() => setFerme(null)} />
       <PlanPrintDialog open={printOpen} onOpenChange={setPrintOpen} project={project} list={list} pos={(s) => posOf(project, s)} />
     </div>
   )

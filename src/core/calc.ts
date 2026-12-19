@@ -115,7 +115,7 @@ export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
 
 /** Groupes (ouvrages / zones) */
 export const groupsOf = (p: Project) =>
-  [...new Set(p.sondages.map((s) => s.grp).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))
+  [...new Set([...p.sondages.map((s) => s.grp), ...(p.emprises ?? []).map((e) => e.grp)].filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))
 export const GROUP_COLORS = ['#2563eb', '#d97706', '#059669', '#9333ea', '#dc2626', '#0891b2', '#65a30d', '#db2777']
 export const groupColor = (p: Project, g?: string) => {
   const i = g ? groupsOf(p).indexOf(g) : -1

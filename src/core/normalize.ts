@@ -97,6 +97,11 @@ export function normalizeProject(s: any): Project | null {
   if (rp && typeof rp === 'object' && (typeof rp.prevus === 'string' || typeof rp.annules === 'string')) proj.refPlan = { prevus: String(rp.prevus ?? ''), annules: String(rp.annules ?? '') }
   if (typeof s.dossier === 'string' && s.dossier.trim()) proj.dossier = s.dossier.trim()
   const tr = normTerrass(s.terrass); if (tr) proj.terrass = tr
+  if (Array.isArray(s.emprises)) {
+    const em = s.emprises.filter((e: any) => e && Array.isArray(e.pts) && e.pts.length >= 3 && e.pts.every((q: any) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])))
+      .map((e: any) => ({ id: String(e.id || Math.random().toString(36).slice(2, 9)), grp: String(e.grp ?? ''), pts: e.pts.map((q: any) => [+q[0], +q[1]] as [number, number]) }))
+    if (em.length) proj.emprises = em
+  }
   if (typeof s.adresse === 'string' && s.adresse.trim()) {
     proj.adresse = s.adresse.trim()
     const g = s.adresseGeo
@@ -117,6 +122,7 @@ export function toLegacyJson(p: Project) {
     ...(p.refPlan ? { refPlan: p.refPlan } : {}),
     ...(p.dossier ? { dossier: p.dossier } : {}),
     ...(p.terrass && p.terrass.plats.length ? { terrass: p.terrass } : {}),
+    ...(p.emprises && p.emprises.length ? { emprises: p.emprises } : {}),
     ...(p.adresse ? { adresse: p.adresse, ...(p.adresseGeo ? { adresseGeo: p.adresseGeo } : {}) } : {}),
     ...(p.eau && p.eau.length ? { eau: p.eau } : {}),
     ...(p.depouillement ? { depouillement: p.depouillement } : {}),
