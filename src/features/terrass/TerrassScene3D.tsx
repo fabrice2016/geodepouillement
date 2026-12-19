@@ -119,6 +119,55 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
 }
 
 /** Garde la partie x ≤ c d'une soupe de triangles (coordonnées du monde), triangles coupés net sur le plan */
+type Pt = [number, number]
+/** point dans un polygone (règle pair-impair) */
+const dansPoly = (P: Pt[], x: number, y: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c } return c }
+/** coupe un polygone convexe par la droite (a, b) : morceaux de part et d'autre */
+const scinde = (G: Pt[], a: Pt, b: Pt): Pt[][] => {
+  const sd = (p: Pt) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+  const L: Pt[] = [], R: Pt[] = []
+  for (let i = 0; i < G.length; i++) {
+    const p = G[i], q = G[(i + 1) % G.length], sp = sd(p), sq = sd(q)
+    if (sp >= 0) L.push(p); if (sp <= 0) R.push(p)
+    if ((sp > 0 && sq < 0) || (sp < 0 && sq > 0)) { const t = sp / (sp - sq), x: Pt = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; L.push(x); R.push(x) }
+  }
+  return [L, R].filter((P) => P.length >= 3 && Math.abs(P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0)) > 1e-10)
+}
+/**
+ * Herbe : dans les mailles traversées par le contour d'un soutènement, la maille est découpée par les côtés du contour
+ * (morceaux convexes entièrement dedans ou dehors) et seuls les morceaux hors des emprises sont gardés. Ailleurs, découpe usuelle.
+ */
+function herbeExacte(m: { x0: number; y0: number; step: number; nx: number; ny: number }, f: ArrayLike<number>, polys: Pt[][], murs: Pt[][]): Pt[][] {
+  if (!murs.length) return polys
+  const { x0, y0, step, nx, ny } = m, W = nx + 1, eps = 1e-9
+  const cellule = (P: Pt[]) => { let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1] } cx /= P.length; cy /= P.length; return [Math.min(nx - 1, Math.max(0, Math.floor((cx - x0) / step))), Math.min(ny - 1, Math.max(0, Math.floor((cy - y0) / step)))] }
+  // côtés des contours qui touchent chaque maille
+  const cotes = new Map<number, [Pt, Pt][]>()
+  for (const P of murs) for (let r = 0; r < P.length; r++) {
+    const a = P[r], b = P[(r + 1) % P.length]
+    const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - x0) / step - eps)), i1 = Math.min(nx - 1, Math.floor((Math.max(a[0], b[0]) - x0) / step + eps))
+    const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - y0) / step - eps)), j1 = Math.min(ny - 1, Math.floor((Math.max(a[1], b[1]) - y0) / step + eps))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const sq: Pt[] = [[x0 + i * step, y0 + j * step], [x0 + (i + 1) * step, y0 + j * step], [x0 + (i + 1) * step, y0 + (j + 1) * step], [x0 + i * step, y0 + (j + 1) * step]]
+      if (scinde(sq, a, b).length < 2) continue // la droite ne traverse pas la maille
+      const k = j * nx + i; (cotes.get(k) ?? cotes.set(k, []).get(k)!).push([a, b])
+    }
+  }
+  if (!cotes.size) return polys
+  const out = polys.filter((P) => { const [i, j] = cellule(P); return !cotes.has(j * nx + i) })
+  const dehors = (x: number, y: number) => murs.every((P) => !dansPoly(P, x, y))
+  for (const [k, cs] of cotes) {
+    const i = k % nx, j = (k - i) / nx, id = [j * W + i, j * W + i + 1, (j + 1) * W + i + 1, (j + 1) * W + i]
+    const sq: Pt[] = [[x0 + i * step, y0 + j * step], [x0 + (i + 1) * step, y0 + j * step], [x0 + (i + 1) * step, y0 + (j + 1) * step], [x0 + i * step, y0 + (j + 1) * step]]
+    // herbe prévue dans cette maille côté terrain (au moins un nœud hors emprise avec herbe), sinon rien
+    if (!id.some((n, q) => f[n] >= 0 && dehors(sq[q][0], sq[q][1]))) continue
+    let morceaux: Pt[][] = [sq]
+    for (const [a, b] of cs) morceaux = morceaux.flatMap((G) => { const S = scinde(G, a, b); return S.length ? S : [G] })
+    for (const G of morceaux) { const c = G.reduce((s, p) => [s[0] + p[0] / G.length, s[1] + p[1] / G.length], [0, 0]); if (dehors(c[0], c[1])) out.push(G) }
+  }
+  return out
+}
+
 function coupeX(g: THREE.BufferGeometry, c: number): THREE.BufferGeometry {
   const p = g.attributes.position.array, out: number[] = []
   const P = (i: number) => [p[i], p[i + 1], p[i + 2]]
@@ -625,7 +674,11 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (voir.herbe) {
       const f = new Float32Array(m.dedans.length)
       for (let n = 0; n < f.length; n++) f[n] = ph >= 2 ? Math.max(-m.dedans[n], m.des[n] >= m.tn[n] - 0.01 ? -limR[n] : -1) : 1 // herbe conservée derrière le voile d'une plateforme en remblai
-      const { polys } = decoupe(m, f), W = m.nx * m.step, H = m.ny * m.step, pos: number[] = [], uv: number[] = [], lift = 0.02
+      const { polys: polys0 } = decoupe(m, f), W = m.nx * m.step, H = m.ny * m.step, pos: number[] = [], uv: number[] = [], lift = 0.02
+      // contre un soutènement, l'herbe s'arrête sur le contour exact de l'emprise (et non sur l'isoligne interpolée du champ,
+      // qui ondule sur un pan en biais : dents d'herbe au-dessus de la tête du voile, ou terre à nu devant)
+      const murs = ph >= 2 ? m.emps.filter((e) => e.pen <= 0.01).map((e) => contourEmp(e.pts)?.P0).filter((P): P is [number, number][] => !!P) : []
+      const polys = herbeExacte(m, f, polys0, murs)
       const v = (q: [number, number]) => { pos.push(X(q[0]), Y(echantillon(m, m.tn, q[0], q[1])) + lift, Z(q[1])); uv.push((q[0] - m.x0) / W, (q[1] - m.y0) / H) }
       for (const P of polys) for (let q = 1; q + 1 < P.length; q++) { v(P[0]); v(P[q]); v(P[q + 1]) }
       if (pos.length) {
@@ -790,7 +843,9 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         // semelle filante de 60 cm sous le contour (sous le voile ou la façade)
         const fil: number[] = []
         bande(fil, li, e.zFF, (x, y) => zAss(x, y), 0.6, e.pen <= 0.01 ? FIL_SOUT : -0.02) // contre un soutènement, la semelle reste à l'intérieur de la paroi ; sinon son parement extérieur affleure le bord du remblai (2 cm devant, sans scintillement)
-        add(se, matB(C.sem), 0, '#475569'); add(gb, matB(C.gb), 0, '#64748b'); add(fil, matB(C.sem)); traits(li, '#475569')
+        // dessus des semelles au niveau du fond de fouille : la semelle passe devant le sol (sinon scintillement, lamelles grises le long du voile)
+        const devant = (ma: THREE.Material) => Object.assign(ma, { polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+        add(se, devant(matB(C.sem)), 0, '#475569'); add(gb, matB(C.gb), 0, '#64748b'); add(fil, devant(matB(C.sem))); traits(li, '#475569')
       }
       // niveaux montés à cette phase : indices dans el.niveaux (le RDC est à el.nSS)
       const iMax = Math.min(el.niveaux.length - 1, EL.nivMax + el.nSS)
