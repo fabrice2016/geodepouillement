@@ -12,7 +12,7 @@ import { angleTalus } from '@/core/talus'
 import { elevationDe, hToit, libelleElev } from '@/core/elevation'
 import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
-import { PhaseBar, usePhase, usePhasage } from '@/features/terrass/phasage'
+import { PhaseBar, etatElev, usePhase, usePhasage, usePhases } from '@/features/terrass/phasage'
 import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -32,7 +32,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const [correl, setCorrel] = React.useState(true) // couches reliées d'un sondage à l'autre
   // phasage des travaux : partagé avec la vue de dessus et la 3D
   const { vides, vs, setVs } = usePhasage()
-  const phase = usePhase()
+  const phase = usePhase(), EL = etatElev(phase, usePhases()) // niveaux du bâtiment montés à cette phase
   /** l'élément de la phase p est-il visible ? (vue complète : tout) */
   const vis = (p: number) => phase === 0 || phase >= p
   /** volumes retirés masqués : en phasage, on ne garde que le vide (sans hachure de déblai) */
@@ -307,17 +307,21 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
     const e = elev[k]
     if (!e || (k > 0 && L[k - 1].pl?.id === L[k].pl?.id && elev[k - 1])) continue
     let k1 = k; while (k1 + 1 < n && L[k1 + 1].pl?.id === L[k].pl?.id) k1++
-    const x0 = gL(k) + 4, x1 = gR(k1) - 4, h0 = hToit(e), zt = e.zHaut
+    const x0 = gL(k) + 4, x1 = gR(k1) - 4, iMax = Math.min(e.niveaux.length - 1, EL.nivMax + e.nSS)
+    if (iMax < 0) continue // aucun niveau de ce bâtiment n'est encore monté
+    const fini = iMax === e.niveaux.length - 1 && EL.toit, h0 = fini ? hToit(e) : 0
+    const zt = iMax + 1 < e.niveaux.length ? e.niveaux[iMax + 1].z : e.zHaut // dessus du dernier niveau monté
+    const nv0 = e.niveaux.slice(0, iMax + 1)
     const nom = L[k].pl?.grp || L[k].sd.grp || ''
     batiments.push({ n: <g key={'bat' + k} pointerEvents="none">
-      {e.niveaux.map((nv, i) => { const z1 = i + 1 < e.niveaux.length ? e.niveaux[i + 1].z : zt; return <rect key={i} x={x0} y={Y(z1)} width={x1 - x0} height={(z1 - nv.z) * pxm} fill={BAT} fillOpacity={0.55} stroke={BATL} strokeWidth={1} /> })}
-      {e.niveaux.slice(1).map((nv) => <line key={'pl' + nv.nom} x1={x0} x2={x1} y1={Y(nv.z)} y2={Y(nv.z)} stroke={BATL} strokeWidth={2.4} />)}
+      {nv0.map((nv, i) => { const z1 = i + 1 < nv0.length ? nv0[i + 1].z : zt; return <rect key={i} x={x0} y={Y(z1)} width={x1 - x0} height={(z1 - nv.z) * pxm} fill={BAT} fillOpacity={0.55} stroke={BATL} strokeWidth={1} /> })}
+      {nv0.slice(1).map((nv) => <line key={'pl' + nv.nom} x1={x0} x2={x1} y1={Y(nv.z)} y2={Y(nv.z)} stroke={BATL} strokeWidth={2.4} />)}
       <line x1={x0} x2={x1} y1={Y(zt)} y2={Y(zt)} stroke={BATL} strokeWidth={2.4} />
-      {e.toit === 'pans'
+      {!fini ? null : e.toit === 'pans'
         ? <polygon points={`${x0 - 6},${Y(zt)} ${(x0 + x1) / 2},${Y(zt + h0)} ${x1 + 6},${Y(zt)}`} fill={TOIT} fillOpacity={0.75} stroke={BATL} strokeWidth={1.2} strokeLinejoin="round" />
         : <><rect x={x0} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /><rect x={x1 - 6} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /></>}
-      {e.niveaux.slice(1).map((nv) => <text key={'t' + nv.nom} x={x0 + 6} y={Y(nv.z) - 5} fontSize={10} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nv.nom} ${f2(nv.z)}`}</text>)}
-      <text x={x0 + 6} y={Y(zt) - 5} fontSize={10} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${e.toit === 'pans' ? 'Égout' : 'Toiture'} ${f2(zt)}${e.toit === 'pans' ? ` · faîtage ${f2(zt + h0)}` : ` · acrotère ${f2(zt + h0)}`}`}</text>
+      {nv0.slice(1).map((nv) => <text key={'t' + nv.nom} x={x0 + 6} y={Y(nv.z) - 5} fontSize={10} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nv.nom} ${f2(nv.z)}`}</text>)}
+      <text x={x0 + 6} y={Y(zt) - 5} fontSize={10} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{iMax + 1 < e.niveaux.length ? `${e.niveaux[iMax + 1].nom} ${f2(zt)}` : `${e.toit === 'pans' ? 'Égout' : 'Toiture'} ${f2(zt)}${!fini ? '' : e.toit === 'pans' ? ` · faîtage ${f2(zt + h0)}` : ` · acrotère ${f2(zt + h0)}`}`}</text>
       <text x={(x0 + x1) / 2} y={Y((e.niveaux[0].z + zt) / 2) + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={BATL} fillOpacity={0.8} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nom ? nom + ' · ' : ''}${libelleElev(e)} · ${e.niveaux.length} niveau${e.niveaux.length > 1 ? 'x' : ''} de ${f2(e.hEt)} m`}</text>
     </g> })
   }

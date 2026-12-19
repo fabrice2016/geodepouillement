@@ -10,7 +10,7 @@ import { fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
 import { bordDe, decoupe, distPoly, echantillon, echantillonCote, surfaces, type Modele } from './modele'
 import { dansPolygone } from '@/core/emprise'
-import { usePhase, usePhasage } from './phasage'
+import { etatElev, usePhase, usePhasage, usePhases } from './phasage'
 import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
 import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
 import { fbm, vn } from '@/features/iso/texPaint'
@@ -125,7 +125,7 @@ const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: 
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
-  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 8 : phase
+  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 8 : phase, phases = usePhases(), EL = etatElev(phase, phases) // EL : niveaux montés (phases d'élévation)
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
@@ -519,7 +519,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
     // élévation : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
-    if (ph >= 8 && m.emps.some((e) => e.elev)) {
+    if (ph >= 8 && EL.nivMax >= 0 && m.emps.some((e) => e.elev)) {
       const T = new Float32Array(N), B = new Float32Array(N), f = new Float32Array(N)
       for (let n = 0; n < N; n++) {
         const k = m.emp[n], ok = k >= 0 && !!m.emps[k].elev && m.tn[n] > m.des[n]
@@ -698,26 +698,31 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         bande(fil, li, e.zFF, (x, y) => zAss(x, y), 0.6, e.pen <= 0.01 ? FIL_SOUT : -0.02) // contre un soutènement, la semelle reste à l'intérieur de la paroi ; sinon son parement extérieur affleure le bord du remblai (2 cm devant, sans scintillement)
         add(se, matB(C.sem), 0, '#475569'); add(gb, matB(C.gb), 0, '#64748b'); add(fil, matB(C.sem)); traits(li, '#475569')
       }
-      if (ph < 8) {
+      // niveaux montés à cette phase : indices dans el.niveaux (le RDC est à el.nSS)
+      const iMax = Math.min(el.niveaux.length - 1, EL.nivMax + el.nSS)
+      if (ph < 8 || iMax < 0) {
         // amorces des poteaux : de la semelle à 80 cm au-dessus du niveau fini
         const am: number[] = []
         for (const c of cols) extrude(am, R.carre(c, r), zf + 0.8, zPied)
         add(am, matB(C.poteau)); return
       }
       // élévation : ossature béton — dalles, poutres de rive, poteaux par étage, voile de soutènement des sous-sols, acrotère
-      el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - EP, C.beton))
-      slab(zh, zh - EP, C.beton)
+      // un niveau monté = ses poteaux et son plancher haut (dalle du niveau suivant, ou dalle de couverture au dernier)
+      const zs = [zPied, ...el.niveaux.slice(1).map((nv) => nv.z), zh] // zs[i] → zs[i + 1] : niveau i
+      for (let i = 0; i <= iMax; i++) slab(zs[i + 1], zs[i + 1] - EP, C.beton)
       const rv: number[] = [], rl: number[] = []
-      for (const nv of [...el.niveaux.slice(el.nSS + 1), { z: zh }]) bande(rv, rl, nv.z - EP, nv.z - EP - RET, 0.12)
-      if (el.toit !== 'pans') bande(rv, rl, zh + H_ACRO, zh, 0.15) // acrotère
+      for (let i = el.nSS; i <= iMax; i++) bande(rv, rl, zs[i + 1] - EP, zs[i + 1] - EP - RET, 0.12) // poutres de rive (hors sous-sols)
+      const fini = iMax === el.niveaux.length - 1 && EL.toit
+      if (fini && el.toit !== 'pans') bande(rv, rl, zh + H_ACRO, zh, 0.15) // acrotère
       add(rv, matB(C.poutre))
-      if (el.nSS) { const vv: number[] = []; bande(vv, rl, zRdc - EP, zPied, 0.25); add(vv, matB(C.paroi)) } // voile : de la semelle filante au RDC
+      if (el.nSS) { const vv: number[] = []; bande(vv, rl, Math.min(zRdc, zs[iMax + 1]) - EP, zPied, 0.25); add(vv, matB(C.paroi)) } // voile : de la semelle filante au plancher haut du dernier sous-sol monté
       traits(rl, '#57534e')
-      const zs = [zPied, ...el.niveaux.slice(1).map((nv) => nv.z), zh], pp: number[] = []
-      for (const c of cols) { const q = R.carre(c, r); for (let i = 0; i + 1 < zs.length; i++) extrude(pp, q, zs[i + 1] - EP, zs[i]) } // un poteau par étage, entre deux dalles
+      const pp: number[] = []
+      for (const c of cols) { const q = R.carre(c, r); for (let i = 0; i <= iMax; i++) extrude(pp, q, zs[i + 1] - EP, zs[i]) } // un poteau par niveau, entre deux dalles
+      if (iMax < el.niveaux.length - 1) for (const c of cols) extrude(pp, R.carre(c, r), zs[iMax + 1] + 0.8, zs[iMax + 1]) // attentes du niveau suivant
       add(pp, matB(C.poteau))
       const { a0, a1, b0, b1, pt, mx, my } = R
-      if (el.toit === 'pans') {
+      if (fini && el.toit === 'pans') {
         const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
         const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
         const zt = Y(zh), zf2 = Y(zh + ht), v = (q: [number, number], y: number) => [X(q[0]), y, Z(q[1])]
@@ -729,7 +734,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
         add(pg, matO(C.beton), 0, '#6b6760')
       }
-      if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
+      if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zs[iMax + 1] + (fini ? hToit(el, b1 - b0) : 0) + 0.8 / ve, '#334155', true)
     })
     // emprises : contour posé sur le terrain (crête du déblai ou pied du remblai, où le terrain naturel n'est pas touché) et nom
     m.emps.forEach((e) => {
