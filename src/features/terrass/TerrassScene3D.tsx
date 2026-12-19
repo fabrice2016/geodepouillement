@@ -475,11 +475,6 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
-    // comme dans la coupe : semelle en tête (au fond de forme, sur son épaisseur maximale), gros béton dessous jusqu'à l'assise
-    if (ph >= 6) for (const p of m.plots) {
-      const h = p.zFF - p.z, gros = h > hSem + 0.01
-      if (ph === 6 && voir.lab) label(gros ? `semelle ${fmtNum(hSem, 2)} + gros béton ${fmtNum(h - hSem, 2)} m` : `semelle ${fmtNum(h, 2)} m`, p.x - p.b / 2 - 0.3, p.y, (p.zFF + p.z) / 2, '#57534e', false, 9.5) // côté ouest : reste visible quand la découpe passe par l'axe
-    }
     // élévation : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
     if (ph >= 8 && m.emps.some((e) => e.elev)) {
       const T = new Float32Array(N), B = new Float32Array(N), f = new Float32Array(N)
