@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EmptyState, NumInput } from '@/components/common'
 import { depthMax } from '@/core/calc'
 import { PALETTES, paramOptions, setPalette, type ParamOpt } from '@/features/iso/field'
@@ -103,6 +104,14 @@ export function IsoPage() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
         <Tabs value={view} onValueChange={(v) => set({ view: v as IsoCfg['view'] })}><TabsList><TabsTrigger value="coupe">Coupe</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger><TabsTrigger value="3d">3D</TabsTrigger><TabsTrigger value="piezo">Isopièzes</TabsTrigger></TabsList></Tabs>
+        {(view === 'coupe' || view === '3d') && (() => {
+          // axe vertical : profondeur sous la tête ou cote NGF (têtes renseignées) ; le champ interpolé continu reste en m/TN
+          const champ = view === 'coupe' && !!opt && cfg.rep === 'champ'
+          return <ToggleGroup type="single" value={cfg.ngf && !champ ? 'ngf' : 'depth'} onValueChange={(v) => v && set({ ngf: v === 'ngf' })} disabled={champ} aria-label="Axe vertical" title={champ ? 'Le champ interpolé continu est tracé en m/TN : passez en « Coupe stratigraphique corrélée » pour les cotes NGF' : 'Profondeur sous la tête (m/TN) ou cote NGF (sondages dont la tête est renseignée)'}>
+            <ToggleGroupItem value="depth">m/TN</ToggleGroupItem>
+            <ToggleGroupItem value="ngf">NGF</ToggleGroupItem>
+          </ToggleGroup>
+        })()}
         <OuvrageSelect project={project} />
         <TypeSelect types={types} total={tousVisibles.length} typ={typ} onChange={(t) => set({ typ: t, pa: '', pb: '' })} />
         {view !== 'plan' && view !== 'piezo' && <ProfilBouton />}
