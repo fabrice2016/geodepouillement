@@ -18,7 +18,8 @@ import { ok } from '@/core/geocore'
 import { parseNum, splitCells } from '@/lib/io'
 import { sondeActions } from '@/store/raw'
 import { useProject } from '@/store/project'
-import { cn, fmtNum } from '@/lib/utils'
+import { fmtNum } from '@/lib/utils'
+import { MaterielTabs } from './MaterielTabs'
 import { XYChart } from './charts'
 
 const UNITS: Record<string, string> = { MPa: 'MPa', bar: 'bar', kPa: 'kPa' }
@@ -59,14 +60,8 @@ function SondesTab() {
         <EmptyState icon={<Gauge />} title="Aucune sonde" description="Créez une sonde pour y saisir sa géométrie et ses relevés de calibrage et d’étalonnage, puis rattachez-la à vos essais pressiométriques (onglet Paramètres de l’essai).">
           <Button onClick={() => setSelId(sondeActions.add())}><Plus /> Nouvelle sonde</Button></EmptyState>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <div className="space-y-1">
-            {sondes.map((x) => (
-              <button key={x.id} onClick={() => setSelId(x.id)} className={cn('flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition', x.id === s?.id ? 'border-primary/50 bg-primary/10' : 'bg-card hover:bg-accent')}>
-                <Gauge className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate font-medium">{x.nom}</span><Badge variant="secondary" title="essais rattachés">{used(x.id)}</Badge>
-              </button>
-            ))}
-          </div>
+        <div className="space-y-4">
+          <MaterielTabs items={sondes.map((x) => ({ id: x.id, nom: x.nom, n: used(x.id) }))} sel={s?.id} onSel={setSelId} icon={<Gauge />} label="Sondes" countTitle="essais rattachés" />
           {s && <Editor key={s.id} s={s} used={used(s.id)} onDeleted={() => setSelId('')} />}
         </div>
       )}

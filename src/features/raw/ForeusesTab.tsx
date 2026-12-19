@@ -5,7 +5,6 @@ import { ETAL_PH, medianeEtal, type EtalRec } from '@/core/raw/etal'
 import { IMPORT_ACCEPT, importAll } from '@/lib/importAll'
 import { VProfile } from './VProfile'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -19,6 +18,7 @@ import { foreuseActions, rawActions } from '@/store/raw'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { cn } from '@/lib/utils'
+import { MaterielTabs } from './MaterielTabs'
 
 const ok = (v: unknown): v is number => typeof v === 'number' && isFinite(v)
 const fx = (v: unknown) => (ok(v) ? String(Math.round(v * 100) / 100).replace('.', ',') : '')
@@ -41,14 +41,8 @@ export function ForeusesTab() {
         <EmptyState icon={<Drill />} title="Aucune foreuse" description="Créez une foreuse pour y saisir ses constantes et son étalonnage à vide, puis rattachez-y vos forages en paramètres enregistrés.">
           <Button onClick={() => setSelId(foreuseActions.add())}><Plus /> Nouvelle foreuse</Button></EmptyState>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <div className="space-y-1">
-            {foreuses.map((x) => (
-              <button key={x.id} onClick={() => setSelId(x.id)} className={cn('flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition', x.id === f?.id ? 'border-primary/50 bg-primary/10' : 'border-transparent hover:bg-accent')}>
-                <Drill className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate font-medium">{x.nom}</span><Badge variant="secondary" title="forages rattachés">{used(x.id)}</Badge>
-              </button>
-            ))}
-          </div>
+        <div className="space-y-4">
+          <MaterielTabs items={foreuses.map((x) => ({ id: x.id, nom: x.nom, n: used(x.id) }))} sel={f?.id} onSel={setSelId} icon={<Drill />} label="Foreuses" countTitle="forages rattachés" />
           {f && <ForeuseEditor key={f.id} f={f} used={used(f.id)} onDeleted={() => setSelId('')} />}
         </div>
       )}
