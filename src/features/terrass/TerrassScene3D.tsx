@@ -130,7 +130,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
   const [cut, setCut] = React.useState(100) // découpe du bloc (% de la largeur, d'ouest en est)
-  const [voir, setVoir] = React.useState({ sd: true, nappe: true, lab: true, fig: true, herbe: true })
+  const [voir, setVoir] = React.useState({ sd: true, nappe: true, lab: true, fig: true, herbe: true, pot: true })
   // figurés géologiques des couches (ceux des coupes imprimables, sinon déduits du nom), chargés à part
   const lit = useUI((s) => s.cp.lit)
   const [figs, setFigs] = React.useState<Record<string, FigMask | null>>({})
@@ -364,7 +364,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const na = Math.max(1, Math.ceil((R.a1 - R.a0 - 2 * ins) / 6)), nb = Math.max(1, Math.ceil((R.b1 - R.b0 - 2 * ins) / 6))
       for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) {
         const c = R.pt(R.a0 + ins + (i * (R.a1 - R.a0 - 2 * ins)) / na, R.b0 + ins + (j * (R.b1 - R.b0 - 2 * ins)) / nb)
-        if (dansPolygone(c[0], c[1], e.pts) && distPoly(c[0], c[1], e.pts) >= r && echantillon(m, fb, c[0], c[1]) > 0) cols.push(c)
+        if (voir.pot && dansPolygone(c[0], c[1], e.pts) && distPoly(c[0], c[1], e.pts) >= r && echantillon(m, fb, c[0], c[1]) > 0) cols.push(c)
       }
       // assise interpolée entre les sondages de l'ouvrage ; sans assise calculée, semelle de hauteur courante sous le fond de forme
       const pl = m.plots.filter((p) => dansPolygone(p.x, p.y, e.pts))
@@ -748,6 +748,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.sd} onCheckedChange={(v) => setVoir({ ...voir, sd: v })} />Sondages</label>
         {m.nappe && <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.nappe} onCheckedChange={(v) => setVoir({ ...voir, nappe: v })} />Nappe</label>}
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.lab} onCheckedChange={(v) => setVoir({ ...voir, lab: v })} />Étiquettes</label>
+        <label className="flex cursor-pointer items-center gap-1.5" title="Poteaux de l'ossature, avec leurs semelles isolées et leurs fouilles. Les fondations au droit des sondages et la semelle filante restent affichées."><Switch checked={voir.pot} onCheckedChange={(v) => setVoir({ ...voir, pot: v })} />Poteaux</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Herbe sur le terrain naturel resté en place"><Switch checked={voir.herbe} onCheckedChange={(v) => setVoir({ ...voir, herbe: v })} />Terre végétale</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Figurés géologiques des couches, ceux des coupes imprimables"><Switch checked={voir.fig} onCheckedChange={(v) => setVoir({ ...voir, fig: v })} />Figurés</label>
         <span className="ml-auto flex gap-2">
