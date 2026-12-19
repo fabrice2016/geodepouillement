@@ -175,6 +175,19 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   // découpe
   // le bloc est construit jusqu'à la colonne de découpe (face coupée fermée, aux couleurs des couches) ; le plan coupe le reste
   const icut = cut >= 100 ? m.nx : Math.max(1, Math.round((m.nx * cut) / 100))
+  /** découpe aimantée : position (en % de la largeur) de l'axe de chaque fondation de sondage */
+  const aimants = React.useMemo(() => m.plots.map((p) => ({ nom: p.nom, v: (100 * Math.round((p.x - m.x0) / m.step)) / m.nx })).filter((a) => a.v >= 5 && a.v < 100), [m])
+  const surSemelle = cut < 100 ? aimants.find((a) => Math.abs(a.v - cut) < 1e-6) : undefined
+  const clavier = React.useRef(false)
+  /**
+   * Aimant : à moins d'un demi-pas de l'axe d'une fondation, la découpe s'y arrête. En glissant, elle y reste tant que le curseur
+   * n'en est pas écarté de plus de 1,5 % ; au clavier, un pas suffit pour repartir.
+   */
+  const regleCut = (v: number) => {
+    if (surSemelle && (clavier.current || Math.abs(v - surSemelle.v) <= 1.5)) { if (clavier.current) setCut(v); return }
+    const a = aimants.reduce<(typeof aimants)[number] | null>((b, x) => (x !== surSemelle && Math.abs(x.v - v) <= 0.6 && (!b || Math.abs(x.v - v) < Math.abs(b.v - v)) ? x : b), null)
+    setCut(a ? a.v : v)
+  }
   React.useEffect(() => { st.current.plane.constant = icut >= m.nx ? 1e6 : -(m.nx * m.step) / 2 + icut * m.step + 1e-3; st.current.dirty = true }, [icut, m])
 
   // contenu : reconstruit à chaque changement de phase ou de réglage
@@ -465,8 +478,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // comme dans la coupe : semelle en tête (au fond de forme, sur son épaisseur maximale), gros béton dessous jusqu'à l'assise
     if (ph >= 6) for (const p of m.plots) {
       const h = p.zFF - p.z, gros = h > hSem + 0.01
-      if (gros) { box(p.x, p.y, p.b, p.zFF, p.zFF - hSem, C.sem, 1, '#292524'); box(p.x, p.y, p.b, p.zFF - hSem, p.z, C.gb, 1, '#57534e') } else box(p.x, p.y, p.b, p.zFF, p.z, C.sem, 1, '#292524')
-      if (ph === 6 && voir.lab) label(gros ? `semelle ${fmtNum(hSem, 2)} + gros béton ${fmtNum(h - hSem, 2)} m` : `semelle ${fmtNum(h, 2)} m`, p.x + p.b / 2 + 0.3, p.y, (p.zFF + p.z) / 2, '#57534e', false, 9.5)
+      if (ph === 6 && voir.lab) label(gros ? `semelle ${fmtNum(hSem, 2)} + gros béton ${fmtNum(h - hSem, 2)} m` : `semelle ${fmtNum(h, 2)} m`, p.x - p.b / 2 - 0.3, p.y, (p.zFF + p.z) / 2, '#57534e', false, 9.5) // côté ouest : reste visible quand la découpe passe par l'axe
     }
     // élévation : remblai contre le bâtiment, entre le talus de la fouille et le voile (ou la façade), jusqu'au terrain naturel
     if (ph >= 8 && m.emps.some((e) => e.elev)) {
@@ -561,6 +573,20 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       if (!li.length) return
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
       root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: c })))
+    }
+    // fondations au droit des sondages : volumes fermés découpés par le calcul (section pleine à la découpe), arêtes non coupées
+    if (ph >= 6 && m.plots.length) {
+      const se: number[] = [], gb: number[] = []
+      for (const p of m.plots) {
+        const r = p.b / 2, P = [[p.x - r, p.y - r], [p.x + r, p.y - r], [p.x + r, p.y + r], [p.x - r, p.y + r]]
+        if (p.zFF - p.z > hSem + 0.01) { extrude(se, P, p.zFF, p.zFF - hSem); extrude(gb, P, p.zFF - hSem, p.z) } else extrude(se, P, p.zFF, p.z)
+      }
+      const plein = (pos: number[], c: string, ar: string) => {
+        if (!pos.length) return
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals()
+        root.add(new THREE.Mesh(g, matB(c))); root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 40), new THREE.LineBasicMaterial({ color: ar })))
+      }
+      plein(se, C.sem, '#292524'); plein(gb, C.gb, '#57534e')
     }
     if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
@@ -723,7 +749,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs">
         <span className="flex items-center gap-2">Exagération verticale<span className="w-24"><Slider min={1} max={5} step={0.5} value={[ve]} onValueChange={([v]) => garde(v)} aria-label="Exagération verticale" /></span><b className="num w-7">×{fmtNum(ve, 1)}</b></span>
-        <span className="flex items-center gap-2" title="Couper le bloc d'ouest en est pour voir l'intérieur">Découpe<span className="w-28"><Slider min={5} max={100} step={1} value={[cut]} onValueChange={([v]) => setCut(v)} aria-label="Découpe du bloc" /></span></span>
+        <span className="flex items-center gap-2" title="Couper le bloc d'ouest en est pour voir l'intérieur">Découpe<span className="w-28" onKeyDownCapture={() => { clavier.current = true }} onPointerDownCapture={() => { clavier.current = false }}><Slider min={5} max={100} step={1} value={[cut]} onValueChange={([v]) => regleCut(v)} aria-label="Découpe du bloc" /></span>{surSemelle && <span className="text-xs font-medium text-muted-foreground" title="La découpe passe par l'axe de la fondation de ce sondage">{surSemelle.nom}</span>}</span>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.sd} onCheckedChange={(v) => setVoir({ ...voir, sd: v })} />Sondages</label>
         {m.nappe && <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.nappe} onCheckedChange={(v) => setVoir({ ...voir, nappe: v })} />Nappe</label>}
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={voir.lab} onCheckedChange={(v) => setVoir({ ...voir, lab: v })} />Étiquettes</label>
