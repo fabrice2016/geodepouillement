@@ -201,21 +201,24 @@ export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; pan
               const a = ml + i * (tw + gap)
               const pp = rows.filter((r, j) => ok(t.f(r)) && (r.z as number) >= z0 && (r.z as number) <= z1 && j % step === 0)
               const xs = pp.map((r) => t.f(r) as number), x0 = Math.min(0, ...xs)
-              const sk = xmax[t.l], xm = ok(sk) && (sk as number) > x0 ? (sk as number) : xs.length ? Math.max(...xs, x0 + 1e-9) * 1.05 : x0 + 1
+              // échelle automatique : la plus grande valeur, mesure ou étalonnage (début / fin) affiché
+              const xe = kind === 'forage' && overlay ? eKeys.flatMap((ph) => etalRows(etal[ph]).map((r) => (r as Record<string, unknown>)[t.l]).filter((v): v is number => ok(v))) : []
+              const sk = xmax[t.l], xm = ok(sk) && (sk as number) > x0 ? (sk as number) : xs.length || xe.length ? Math.max(...xs, ...xe, x0 + 1e-9) * 1.05 : x0 + 1
               const X = (v: number) => a + ((v - x0) / (xm - x0)) * tw
               const nt = Math.max(2, Math.floor(tw / 70)), raw = (xm - x0) / nt, mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), fr = raw / mag, st = (fr < 1.5 ? 1 : fr < 3 ? 2 : fr < 7 ? 5 : 10) * mag
               const tk: number[] = []; for (let v = Math.ceil(x0 / st) * st; v <= xm + st * 1e-9; v += st) tk.push(+v.toPrecision(10))
               return (
                 <g key={t.l}>
                   <rect x={a} y={mt} width={tw} height={H - mt - mb} fill="hsl(var(--card))" stroke="hsl(var(--border))" />
+                  <clipPath id={`vp-cl-${i}`}><rect x={a} y={mt} width={tw} height={H - mt - mb} /></clipPath>
                   {strata.map((q) => { if (q.base <= z0 || q.top >= z1) return null; const l = layers.find((x) => x.id === q.layerId); return <rect key={q.id} x={a} y={Y(Math.max(q.top, z0))} width={tw} height={Y(Math.min(q.base, z1)) - Y(Math.max(q.top, z0))} fill={l?.color ?? '#ddd'} opacity={0.14} pointerEvents="none" /> })}
                   <text x={a + tw / 2} y={13} textAnchor="middle" fontWeight={600} style={{ fill: 'hsl(var(--foreground))' }}>{t.l}</text>
                   <text x={a + tw / 2} y={26} textAnchor="middle">{t.u}</text>
                   {zt.map((v) => <line key={v} x1={a} x2={a + tw} y1={Y(v)} y2={Y(v)} stroke="hsl(var(--border))" />)}
                   {tk.map((v) => v >= x0 && v <= xm && <g key={v}><line x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="hsl(var(--border))" /><text x={X(v)} y={mt - 6} textAnchor="middle" fontSize={10}>{fmtNum(v, st < 1 ? Math.min(3, Math.ceil(-Math.log10(st))) : 0)}</text></g>)}
                   {(t.vl ?? []).map((v) => v >= x0 && v <= xm && <line key={v} x1={X(v)} x2={X(v)} y1={mt} y2={H - mb} stroke="#D96B27" strokeDasharray="4 3" />)}
-                  {kind === 'forage' && overlay && eKeys.map((ph) => { let R0 = etalRows(etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map((r) => r.z)); R0 = R0.map((r) => ({ ...r, z: r.z + sh })) } const pe = R0.filter((r) => ok((r as Record<string, unknown>)[t.l])); return pe.length > 1 ? <polyline key={ph} fill="none" stroke={FET[ph].c} strokeWidth={1.6} strokeDasharray="5 3" points={pe.map((r) => `${X((r as Record<string, number>)[t.l]).toFixed(1)},${Y(r.z).toFixed(1)}`).join(' ')} /> : null })}
-                  <g clipPath="url(#vp-cl)"><polyline fill="none" stroke={ln(colOf(t, i))} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
+                  {kind === 'forage' && overlay && eKeys.map((ph) => { let R0 = etalRows(etal[ph]); if (ph === 'f' && R0.length) { const sh = z1 - Math.max(...R0.map((r) => r.z)); R0 = R0.map((r) => ({ ...r, z: r.z + sh })) } const pe = R0.filter((r) => ok((r as Record<string, unknown>)[t.l])); return pe.length > 1 ? <polyline key={ph} clipPath={`url(#vp-cl-${i})`} fill="none" stroke={FET[ph].c} strokeWidth={1.6} strokeDasharray="5 3" points={pe.map((r) => `${X((r as Record<string, number>)[t.l]).toFixed(1)},${Y(r.z).toFixed(1)}`).join(' ')} /> : null })}
+                  <g clipPath={`url(#vp-cl-${i})`}><polyline fill="none" stroke={ln(colOf(t, i))} strokeWidth={1.4} strokeLinejoin="round" points={pp.map((r) => `${Math.min(a + tw, X(t.f(r) as number)).toFixed(1)},${Y(r.z as number).toFixed(1)}`).join(' ')} /></g>
                 </g>
               )
             })}
