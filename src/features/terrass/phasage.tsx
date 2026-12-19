@@ -66,16 +66,19 @@ function useSuiviBarre() {
 export function PhaseFlottante() {
   const st = usePhasage(), { on, setPh } = st, P = usePhases(), ph = Math.min(st.ph, P.length)
   const vis = useBarres((s) => s.vis), cachee = !Object.values(vis).some(Boolean)
-  if (!cachee || (!on && !st.coupe) || !P.length) return null
+  // tant que la souris (ou le focus clavier) est sur la pilule, elle reste : un réglage qui fait bouger la page
+  // (barre de phasage plus basse, coupe plus courte) ne doit pas la faire disparaître sous le curseur
+  const [tenue, setTenue] = React.useState(false)
+  if (!P.length || (!tenue && (!cachee || (!on && !st.coupe)))) return null
   const cur = P[ph - 1]
   const sw = (l: string, c: boolean, f: (v: boolean) => void, t?: string, dis?: boolean) => <label className={cn('flex shrink-0 items-center gap-1.5', dis ? 'opacity-50' : 'cursor-pointer')} title={t}><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={c} disabled={dis} onCheckedChange={f} />{l}</label>
   return (
-    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex w-max max-w-[calc(100vw-6rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border bg-card/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui>
+    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex w-max max-w-[calc(100vw-6rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border bg-card/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui onPointerEnter={() => setTenue(true)} onPointerLeave={() => setTenue(false)} onFocus={() => setTenue(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTenue(false) }}>
       <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">{sw('Phasage', on, st.setOn, 'Afficher les travaux phase par phase')}
-      {on && <span className="flex items-center gap-1"><Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
-      <div style={{ width: Math.max(120, P.length * 12) }}><Slider min={1} max={P.length} step={1} value={[ph]} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
-      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
-      <span className="w-60 truncate pl-1 font-semibold" title={cur?.d}>{`Phase ${ph}/${P.length} · ${cur?.n ?? ''}`}</span></span>}</span>
+      <span className={cn('flex items-center gap-1', !on && 'pointer-events-none opacity-40')} aria-disabled={!on}><Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
+      <div style={{ width: Math.max(120, P.length * 12) }}><Slider min={1} max={P.length} step={1} value={[ph]} disabled={!on} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
+      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
+      <span className="w-60 truncate pl-1 font-semibold" title={cur?.d}>{on ? `Phase ${ph}/${P.length} · ${cur?.n ?? ''}` : 'Vue complète (toutes les phases)'}</span></span></span>
       {st.coupe && <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t pt-1.5">
         {sw('Distances réelles', st.reel && st.reelOk, st.setReel, st.reelOk ? 'Distances entre sondages d’après leurs coordonnées' : 'Coordonnées X/Y manquantes pour au moins un sondage', !st.reelOk)}
         {sw('Couches corrélées', st.correl, st.setCorrel)}
