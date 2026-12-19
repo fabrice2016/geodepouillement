@@ -12,6 +12,7 @@ import { cn, fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
 import { bordDe, decoupe, type Modele } from './modele'
 import { PhaseBar, usePhase, usePhasage } from './phasage'
+import { hToit, libelleElev } from '@/core/elevation'
 
 const f2 = (v: number) => fmtNum(v, 2)
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
@@ -22,7 +23,7 @@ const pasCourbes = (dz: number) => [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((p) => dz
 
 /** Vue de dessus des terrassements : carte des épaisseurs déblayées / remblayées, emprises, talus, purges, fouilles et fondations selon la phase */
 export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
-  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 6 : phase
+  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 7 : phase
   const ref = React.useRef<SVGSVGElement>(null), boite = React.useRef<HTMLDivElement>(null)
   const [W, setW] = React.useState(900)
   const [fond, setFond] = React.useState(true)
@@ -118,7 +119,8 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
           {ph >= 2 && <path d={limite.map(seg).join('')} fill="none" stroke="#44403c" strokeWidth={1.2} strokeDasharray="4 3" />}
           {m.emps.map((e, k) => { const c = groupColor(project, e.grp), top = Math.min(...e.pts.map((q) => Y(q[1]))), cx = e.pts.reduce((s, q) => s + X(q[0]), 0) / e.pts.length
             return <g key={k}>
-              <polygon points={e.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill="none" stroke={c} strokeWidth={ph >= 6 ? 2.4 : 1.8} strokeDasharray={e.trace ? undefined : '6 4'} />
+              <polygon points={e.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill={ph >= 7 && e.elev ? '#94a3b8' : 'none'} fillOpacity={0.28} stroke={c} strokeWidth={ph >= 6 ? 2.4 : 1.8} strokeDasharray={e.trace ? undefined : '6 4'} />
+              {ph >= 7 && e.elev && <text x={cx} y={top + 25} textAnchor="middle" fontSize={9.5} fontWeight={600} fill="#334155" stroke="#fff" strokeWidth={2.5} paintOrder="stroke">{`${libelleElev(e.elev)} · ${e.elev.toit === 'pans' ? 'faîtage' : 'acrotère'} ${f2(e.elev.zHaut + hToit(e.elev))} NGF`}</text>}
               <text x={cx} y={top - 6} textAnchor="middle" fontSize={11} fontWeight={700} fill={c} stroke="#fff" strokeWidth={3} paintOrder="stroke">{`${e.grp || 'Sans ouvrage'}${e.trace ? '' : ' (enveloppe)'}`}</text>
               <text x={cx} y={top + 12} textAnchor="middle" fontSize={9.5} fill="#334155" stroke="#fff" strokeWidth={2.5} paintOrder="stroke">{ph >= 6 && e.zFini !== null ? `${e.nom} ${f2(e.zFini)}` : ph >= 2 ? `fond de forme ${f2(e.zFF)}` : e.zFini !== null ? `niveau fini projeté ${f2(e.zFini)}` : ''}</text>
             </g> })}
@@ -142,6 +144,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
           {ph >= 3 && img.mp > 0.02 && <Leg c={['#e7e5e4', '#a8a29e']} t={`Purge 0 → ${f2(img.mp)} m`} />}
           {ph >= 4 && img.mr > 0.02 && <Leg c={['#bbf7d0', '#15803d']} t={`Remblai 0 → ${f2(img.mr)} m`} />}
           {ph >= 6 && <Leg c={['#e2e8f0', '#e2e8f0']} t={vs ? 'Plancher sur vide sanitaire' : 'Dallage'} />}
+          {ph >= 7 && m.emps.some((e) => e.elev) && <Leg c={['#cbd5e1', '#cbd5e1']} t="Bâtiment (élévation)" />}
           <span className="inline-flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="#44403c" strokeDasharray="4 3" /></svg>Limite des terrassements</span>
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">

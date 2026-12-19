@@ -166,7 +166,7 @@ function normTerrass(t: unknown): Project['terrass'] | undefined {
   const plats = (Array.isArray(o.plats) ? o.plats : []).filter((q) => q && typeof q === 'object' && typeof (q as { id?: unknown }).id === 'string').map((q) => {
     const r = q as Record<string, unknown>, surf = num(r.surf)
     const ancH = num(r.ancH)
-    return { id: String(r.id), nom: String(r.nom ?? ''), grp: String(r.grp ?? ''), zFini: num(r.zFini), ep: num(r.ep) ?? 0, ...(surf !== null ? { surf } : {}), ...(typeof r.ancLayer === 'string' && r.ancLayer ? { ancLayer: r.ancLayer } : {}), ...(ancH !== null ? { ancH } : {}) }
+    return { id: String(r.id), nom: String(r.nom ?? ''), grp: String(r.grp ?? ''), zFini: num(r.zFini), ep: num(r.ep) ?? 0, ...(surf !== null ? { surf } : {}), ...(typeof r.ancLayer === 'string' && r.ancLayer ? { ancLayer: r.ancLayer } : {}), ...(ancH !== null ? { ancH } : {}), ...(num(r.etages) !== null && (num(r.etages) as number) >= 0 ? { etages: Math.round(num(r.etages) as number) } : {}), ...(num(r.hEt) !== null && (num(r.hEt) as number) > 0 ? { hEt: num(r.hEt) as number } : {}), ...(r.toit === 'pans' || r.toit === 'terrasse' ? { toit: r.toit as 'pans' | 'terrasse' } : {}) }
   })
   if (!plats.length) return undefined
   const forc: Record<string, string> = {}

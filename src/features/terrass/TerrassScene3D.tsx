@@ -10,13 +10,14 @@ import { fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
 import { bordDe, decoupe, echantillon, surfaces, type Modele } from './modele'
 import { usePhase, usePhasage } from './phasage'
+import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1' }
+const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#e2e8f0', sem: '#94a3b8', gb: '#cbd5e1', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
 export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
-  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 6 : phase
+  const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 7 : phase
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
@@ -241,6 +242,49 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         slab(zf, zf - DAL_EP, C.dal)
         m.plots.filter((p) => Math.abs(p.zFF - e.zFF) < 0.01).forEach((p) => box(p.x, p.y, 0.3, zf - DAL_EP, p.zFF, C.sem))
       } else { slab(zf - DAL_EP, e.zFF, C.cf); slab(zf, zf - DAL_EP, C.dal) }
+      // élévation : murs semi-transparents, planchers à chaque niveau, toiture (terrasse avec acrotère, ou deux pans)
+      const el = e.elev
+      if (ph >= 7 && el) {
+        const zh = el.zHaut
+        el.niveaux.slice(1).forEach((nv) => slab(nv.z, nv.z - 0.2, C.plancher))
+        slab(zh, zh - 0.2, C.plancher)
+        const murs: number[] = [], li: number[] = []
+        for (const [a, b] of bords) {
+          murs.push(X(a[0]), Y(zh), Z(a[1]), X(b[0]), Y(zh), Z(b[1]), X(b[0]), Y(zf), Z(b[1]), X(a[0]), Y(zh), Z(a[1]), X(b[0]), Y(zf), Z(b[1]), X(a[0]), Y(zf), Z(a[1]))
+          for (const nv of [...el.niveaux.slice(1), { z: zh }]) li.push(X(a[0]), Y(nv.z), Z(a[1]), X(b[0]), Y(nv.z), Z(b[1]))
+        }
+        add(murs, mat(C.mur, 0.38), 3)
+        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
+        root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#475569', clippingPlanes: clip })))
+        // rectangle orienté englobant le contour (axes principaux) : support de la toiture à deux pans
+        const P = polys.flat()
+        if (P.length >= 3) {
+          const mx = P.reduce((q, v) => q + v[0], 0) / P.length, my = P.reduce((q, v) => q + v[1], 0) / P.length
+          let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my) }
+          const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = [Math.cos(th), Math.sin(th)], uy = [-Math.sin(th), Math.cos(th)]
+          let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity
+          for (const [x, y] of P) { const pa = (x - mx) * ux[0] + (y - my) * ux[1], pb = (x - mx) * uy[0] + (y - my) * uy[1]; a0 = Math.min(a0, pa); a1 = Math.max(a1, pa); b0 = Math.min(b0, pb); b1 = Math.max(b1, pb) }
+          const pt = (pa: number, pb: number): [number, number] => [mx + pa * ux[0] + pb * uy[0], my + pa * ux[1] + pb * uy[1]]
+          if (el.toit === 'pans') {
+            const ht = hToit(el, b1 - b0), bm = (b0 + b1) / 2, o = 0.4 // débord de toiture (m)
+            const A = pt(a0 - o, b0 - o), B = pt(a1 + o, b0 - o), Cc = pt(a1 + o, b1 + o), D = pt(a0 - o, b1 + o), F0 = pt(a0 - o, bm), F1 = pt(a1 + o, bm)
+            const zt = Y(zh), zf2 = Y(zh + ht), v = (q: [number, number], y: number) => [X(q[0]), y, Z(q[1])]
+            const tri: number[] = [
+              ...v(A, zt), ...v(B, zt), ...v(F1, zf2), ...v(A, zt), ...v(F1, zf2), ...v(F0, zf2), // pan 1
+              ...v(D, zt), ...v(F0, zf2), ...v(F1, zf2), ...v(D, zt), ...v(F1, zf2), ...v(Cc, zt), // pan 2
+            ]
+            add(tri, mat(C.toit, 0.95), 3, '#7c2d12')
+            const pg: number[] = [...v(pt(a0, b0), zt), ...v(pt(a0, b1), zt), ...v(pt(a0, bm), zf2), ...v(pt(a1, b0), zt), ...v(pt(a1, bm), zf2), ...v(pt(a1, b1), zt)] // pignons
+            add(pg, mat(C.mur, 0.6), 3)
+          } else {
+            // acrotère : bande verticale sur le contour
+            const ac: number[] = []
+            for (const [a, b] of bords) ac.push(X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh + H_ACRO), Z(b[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh + H_ACRO), Z(a[1]), X(b[0]), Y(zh), Z(b[1]), X(a[0]), Y(zh), Z(a[1]))
+            add(ac, mat(C.plancher, 0.9), 3)
+          }
+          if (voir.lab) label(`${e.grp ? e.grp + ' · ' : ''}${libelleElev(el)} · ${fmtNum(zh, 2)} NGF`, mx, my, zh + hToit(el, b1 - b0) + 0.8 / ve, '#334155', true)
+        }
+      }
     })
     // emprises : contour posé sur le terrain (crête du déblai ou pied du remblai, où le terrain naturel n'est pas touché) et nom
     m.emps.forEach((e) => {
@@ -288,7 +332,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
     ...(ph >= 2 && vides ? [[C.deb, 'Déblais retirés']] : []), ...(ph >= 3 && m.vol.purge > 0.5 ? [[C.sub, 'Purge · substitution']] : []), ...(ph >= 4 && m.vol.rem > 0.5 ? [[C.rem, 'Remblai']] : []),
     ...(ph === 5 && m.plots.length ? [[C.fou, 'Fouilles ouvertes']] : []), ...(ph >= 6 && m.plots.length ? [[C.sem, 'Semelle'], ...(m.plots.some((p) => p.zFF - p.z > hSem + 0.01) ? [[C.gb, 'Gros béton']] : [])] : []),
-    ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
+    ...(ph >= 6 ? (vs ? [[C.dal, 'Plancher porté · vide sanitaire']] : [[C.cf, 'Couche de forme'], [C.dal, 'Dallage']]) : []), ...(ph >= 7 && m.emps.some((e) => e.elev) ? [[C.mur, 'Bâtiment · étages'], ...(m.emps.some((e) => e.elev?.toit === 'pans') ? [[C.toit, 'Toiture']] : [])] : []), ...(voir.nappe && m.nappe ? [[C.nappe, 'Nappe']] : []),
   ] as [string, string][]
 
   return (

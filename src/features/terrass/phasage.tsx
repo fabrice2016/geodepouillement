@@ -13,6 +13,7 @@ export const PHASES = [
   { n: 'Remblais', d: 'Remblais compactés jusqu’au fond de forme, talus de remblai.' },
   { n: 'Fouilles des fondations', d: 'Ouverture des fouilles jusqu’à la cote d’assise (blindage là où il est signalé).' },
   { n: 'Fondations et dallage', d: 'Fondations coulées, dallage au niveau fini.' },
+  { n: 'Élévation', d: 'Bâtiment monté sur le dallage : étages et toiture saisis dans les plateformes projetées.' },
 ]
 
 const lit = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
@@ -25,7 +26,7 @@ interface Phasage {
 /** état mémorisé entre deux visites (mêmes clés qu'avant : rien n'est perdu) */
 export const usePhasage = create<Phasage>((set) => ({
   on: lit('gd.terrass.phasage') === '1',
-  ph: Math.min(6, Math.max(1, Number(lit('gd.terrass.phase')) || 1)),
+  ph: Math.min(7, Math.max(1, Number(lit('gd.terrass.phase')) || 1)),
   vides: lit('gd.terrass.vides') !== '0',
   vs: lit('gd.terrass.vs') === '1',
   setOn: (v) => { set({ on: v }); garde('gd.terrass.phasage', v ? '1' : '0') },

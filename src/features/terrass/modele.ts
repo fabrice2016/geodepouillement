@@ -1,6 +1,7 @@
 import type { Project } from '@/core/types'
 import { TALUS, type LigneTerrass } from '@/core/terrass'
 import { ok } from '@/core/geocore'
+import { elevationDe, type Elevation } from '@/core/elevation'
 import { aire, dansPolygone } from '@/core/emprise'
 import { interfacesOf, layerOrder, smoothR2 } from '@/features/iso/volume'
 
@@ -14,7 +15,7 @@ import { interfacesOf, layerOrder, smoothR2 } from '@/features/iso/volume'
  *  · couches de sol : interfaces interpolées entre sondages, comme le modèle en volume des iso-valeurs ;
  *  · fondations : un plot au droit de chaque sondage qui a une cote d'assise.
  */
-export interface Emp { grp: string; pts: [number, number][]; trace: boolean; zFF: number; zFini: number | null; ep: number; nom: string }
+export interface Emp { grp: string; pts: [number, number][]; trace: boolean; zFF: number; zFini: number | null; ep: number; nom: string; /** étages au-dessus du RDC (phase 7), null si non renseignés */ elev: Elevation | null }
 export interface Plot { nom: string; x: number; y: number; zFF: number; z: number; zFini: number | null; b: number }
 export interface Modele {
   x0: number; y0: number; step: number; nx: number; ny: number
@@ -88,7 +89,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   const retenu = (i: number) => !ouvr || ouvr.has(L[i].sd.grp ?? '')
   L.forEach((l, i) => { if (l.zFF !== null && retenu(i)) { const g = l.sd.grp ?? ''; parGrp.set(g, [...(parGrp.get(g) ?? []), i]) } })
   for (const [g, idx] of parGrp) {
-    const l0 = L[idx[0]], zFF = l0.zFF as number, base = { grp: g, zFF, zFini: l0.zFini, ep: l0.zFini !== null ? l0.zFini - zFF : 0, nom: l0.pl?.nom ?? '' }
+    const l0 = L[idx[0]], zFF = l0.zFF as number, base = { grp: g, zFF, zFini: l0.zFini, ep: l0.zFini !== null ? l0.zFini - zFF : 0, nom: l0.pl?.nom ?? '', elev: elevationDe(l0.pl) }
     const tr = (project.emprises ?? []).filter((e) => e.grp === g && g && e.pts.length >= 3)
     if (tr.length) tr.forEach((e) => emps.push({ ...base, pts: e.pts, trace: true }))
     else emps.push({ ...base, pts: enveloppe(idx.map((i) => [xy[i].x, xy[i].y] as [number, number])), trace: false })

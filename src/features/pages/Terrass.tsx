@@ -12,6 +12,7 @@ import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
 import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import { F_TALUS, angleTalus, penteTalus } from '@/core/talus'
+import { H_ETAGE } from '@/core/elevation'
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
@@ -203,7 +204,7 @@ export function TerrassPage() {
           <div className="overflow-x-auto" data-tprint="Plateformes projetées">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Fond de forme', 'Surface (m²)', 'Couche d’ancrage', 'Ancrage (m)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Fond de forme', 'Élévation', 'Surface (m²)', 'Couche d’ancrage', 'Ancrage (m)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {t.plats.map((p, i) => {
@@ -220,6 +221,19 @@ export function TerrassPage() {
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-24" value={p.zFini} decimals={2} placeholder="ex. 23,60" ariaLabel="Cote finie (NGF)" onCommit={(z) => editT((x) => { x.plats[i].zFini = z })} /></td>
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-20" value={p.ep} decimals={2} min={0} ariaLabel="Épaisseur de structure (m)" title="Dallage + couche de forme, sous le niveau fini" onCommit={(z) => editT((x) => { x.plats[i].ep = Math.max(0, z ?? 0) })} /></td>
                       <td className="num whitespace-nowrap px-3 py-1.5">{ok(p.zFini) ? `${f2((p.zFini as number) - p.ep)} NGF` : '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-1.5 text-xs">
+                        <div className="flex items-center gap-1" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 7 sur la coupe, la vue de dessus et la 3D.">
+                          <span className="text-muted-foreground">R+</span>
+                          <NumInput className="h-8 w-11" value={p.etages ?? null} decimals={0} min={0} max={60} placeholder="—" ariaLabel="Nombre d’étages au-dessus du RDC" onCommit={(z) => editT((x) => { if (z === null) delete x.plats[i].etages; else x.plats[i].etages = Math.max(0, Math.round(z)) })} />
+                          <span className="ml-1 text-muted-foreground">×</span>
+                          <NumInput className="h-8 w-14" value={p.hEt ?? null} decimals={2} min={2} max={10} placeholder={f2(H_ETAGE)} disabled={p.etages === undefined} ariaLabel="Hauteur d’étage (m)" onCommit={(z) => editT((x) => { if (z === null || z === H_ETAGE) delete x.plats[i].hEt; else x.plats[i].hEt = z })} />
+                          <span className="text-muted-foreground">m</span>
+                          <Select value={p.toit ?? 'terrasse'} disabled={p.etages === undefined} onValueChange={(v) => editT((x) => { if (v === 'terrasse') delete x.plats[i].toit; else x.plats[i].toit = 'pans' })}>
+                            <SelectTrigger className="ml-1 h-8 w-28 text-xs" aria-label="Toiture"><SelectValue /></SelectTrigger>
+                            <SelectContent><SelectItem value="terrasse">Toit-terrasse</SelectItem><SelectItem value="pans">Deux pans</SelectItem></SelectContent>
+                          </Select>
+                        </div>
+                      </td>
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-24" value={p.surf ?? null} decimals={0} min={0} placeholder="facultatif" ariaLabel="Surface (m²)" onCommit={(z) => editT((x) => { if (z === null) delete x.plats[i].surf; else x.plats[i].surf = z })} /></td>
                       <td className="px-3 py-1.5">
                         <Select value={p.ancLayer || GLOB} onValueChange={(v) => editT((x) => { if (v === GLOB) delete x.plats[i].ancLayer; else x.plats[i].ancLayer = v })}>

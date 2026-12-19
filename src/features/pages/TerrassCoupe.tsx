@@ -9,6 +9,7 @@ import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
 import { TALUS, type LigneTerrass } from '@/core/terrass'
 import { angleTalus } from '@/core/talus'
+import { elevationDe, hToit, libelleElev } from '@/core/elevation'
 import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
 import { PhaseBar, usePhase, usePhasage } from '@/features/terrass/phasage'
@@ -19,6 +20,7 @@ import { useUI } from '@/store/ui'
 const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
 const ASS = '#7c3aed'
+const BAT = '#e2e8f0', BATL = '#475569', TOIT = '#b45309' // bâtiment (élévation) : murs, planchers, toiture
 const f2 = (v: number) => fmtNum(v, 2)
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
@@ -48,7 +50,9 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const L = lignes.filter((l) => l.tn !== null)
   const fg = useFigs(project.layers.map((q) => q.id))
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
+  // élévation (phase 7) : étages au-dessus du RDC de chaque plateforme
+  const elev = L.map((l) => (vis(7) ? elevationDe(l.pl) : null))
+  const zs = L.flatMap((l, k) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : []), ...(elev[k] ? [elev[k]!.zHaut + hToit(elev[k]!)] : [])])
   const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
   // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
   const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
@@ -285,6 +289,26 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
     obst.push(pick[1]); return pick[0]
   })
 
+  // bâtiments : un par suite de sondages sur la même plateforme, étages empilés sur le niveau fini, toiture
+  const batiments: { n: React.ReactNode }[] = []
+  for (let k = 0; k < n; k++) {
+    const e = elev[k]
+    if (!e || (k > 0 && L[k - 1].pl?.id === L[k].pl?.id && elev[k - 1])) continue
+    let k1 = k; while (k1 + 1 < n && L[k1 + 1].pl?.id === L[k].pl?.id) k1++
+    const x0 = gL(k) + 4, x1 = gR(k1) - 4, h0 = hToit(e), zt = e.zHaut
+    const nom = L[k].pl?.grp || L[k].sd.grp || ''
+    batiments.push({ n: <g key={'bat' + k} pointerEvents="none">
+      {e.niveaux.map((nv, i) => { const z1 = i + 1 < e.niveaux.length ? e.niveaux[i + 1].z : zt; return <rect key={i} x={x0} y={Y(z1)} width={x1 - x0} height={(z1 - nv.z) * pxm} fill={BAT} fillOpacity={0.55} stroke={BATL} strokeWidth={1} /> })}
+      {e.niveaux.slice(1).map((nv) => <line key={'pl' + nv.nom} x1={x0} x2={x1} y1={Y(nv.z)} y2={Y(nv.z)} stroke={BATL} strokeWidth={2.4} />)}
+      <line x1={x0} x2={x1} y1={Y(zt)} y2={Y(zt)} stroke={BATL} strokeWidth={2.4} />
+      {e.toit === 'pans'
+        ? <polygon points={`${x0 - 6},${Y(zt)} ${(x0 + x1) / 2},${Y(zt + h0)} ${x1 + 6},${Y(zt)}`} fill={TOIT} fillOpacity={0.75} stroke={BATL} strokeWidth={1.2} strokeLinejoin="round" />
+        : <><rect x={x0} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /><rect x={x1 - 6} y={Y(zt + h0)} width={6} height={h0 * pxm} fill={BATL} /></>}
+      {e.niveaux.slice(1).map((nv) => <text key={'t' + nv.nom} x={x0 + 6} y={Y(nv.z) - 5} fontSize={10} fontWeight={600} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nv.nom} ${f2(nv.z)}`}</text>)}
+      <text x={x0 + 6} y={Y(zt) - 5} fontSize={10} fill={BATL} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${e.toit === 'pans' ? 'Égout' : 'Toiture'} ${f2(zt)}${e.toit === 'pans' ? ` · faîtage ${f2(zt + h0)}` : ` · acrotère ${f2(zt + h0)}`}`}</text>
+      <text x={(x0 + x1) / 2} y={Y((e.niveaux[0].z + zt) / 2) + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={BATL} fillOpacity={0.8} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nom ? nom + ' · ' : ''}${libelleElev(e)} · ${e.niveaux.length} niveau${e.niveaux.length > 1 ? 'x' : ''} de ${f2(e.hEt)} m`}</text>
+    </g> })
+  }
   /** légende recopiée dans les exports : en-tête (symboles), couches et note, comme à l'écran */
   const legExport = () => {
     const carte = ref.current?.closest('[data-tcoupe]')
@@ -306,6 +330,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
         {vis(3) && purgeD.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Purge · matériau d’apport</span>}
+        {batiments.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="1" y="2" width="16" height="10" fill={BAT} stroke={BATL} /><line x1="1" x2="17" y1="7" y2="7" stroke={BATL} strokeWidth={1.6} /></svg>Élévation (étages)</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
@@ -469,6 +494,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
             )
           })}
           {dragF?.bouge && (() => { const k = L.findIndex((l) => l.pl?.id === dragF.id); return k < 0 ? null : <text x={gL(k) + 3} y={Y(dragF.z) - 16} fontSize={10.5} fontWeight={700} fill={FORCE} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${L[k].pl?.nom ?? ''} → ${f2(dragF.z)}`}</text> })()}
+          {batiments.map((b) => b.n)}
           {vis(6) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`}</text> })}
         </svg>
       </div>
