@@ -15,7 +15,7 @@ import { interfacesOf, layerOrder, smoothR2 } from '@/features/iso/volume'
  *  · couches de sol : interfaces interpolées entre sondages, comme le modèle en volume des iso-valeurs ;
  *  · fondations : un plot au droit de chaque sondage qui a une cote d'assise.
  */
-export interface Emp { grp: string; pts: [number, number][]; trace: boolean; zFF: number; zFini: number | null; ep: number; nom: string; /** étages au-dessus du RDC (phase 7), null si non renseignés */ elev: Elevation | null }
+export interface Emp { grp: string; pts: [number, number][]; trace: boolean; zFF: number; zFini: number | null; ep: number; nom: string; /** pente H/V du bord de fouille (talus du projet, quasi nulle pour un soutènement) */ pen: number; /** étages au-dessus du RDC (phase 7), null si non renseignés */ elev: Elevation | null }
 export interface Plot { nom: string; x: number; y: number; zFF: number; z: number; zFini: number | null; b: number }
 export interface Modele {
   x0: number; y0: number; step: number; nx: number; ny: number
@@ -89,7 +89,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   const retenu = (i: number) => !ouvr || ouvr.has(L[i].sd.grp ?? '')
   L.forEach((l, i) => { if (l.zFF !== null && retenu(i)) { const g = l.sd.grp ?? ''; parGrp.set(g, [...(parGrp.get(g) ?? []), i]) } })
   for (const [g, idx] of parGrp) {
-    const l0 = L[idx[0]], zFF = l0.zFF as number, base = { grp: g, zFF, zFini: l0.zFini, ep: l0.zFini !== null ? l0.zFini - zFF : 0, nom: l0.pl?.nom ?? '', elev: elevationDe(l0.pl) }
+    const l0 = L[idx[0]], zFF = l0.zFF as number, base = { grp: g, zFF, zFini: l0.zFini, ep: l0.zFini !== null ? l0.zFini - zFF : 0, nom: l0.pl?.nom ?? '', pen: l0.paroi ? 0.0005 : pen, elev: elevationDe(l0.pl) }
     const tr = (project.emprises ?? []).filter((e) => e.grp === g && g && e.pts.length >= 3)
     if (tr.length) tr.forEach((e) => emps.push({ ...base, pts: e.pts, trace: true }))
     else emps.push({ ...base, pts: enveloppe(idx.map((i) => [xy[i].x, xy[i].y] as [number, number])), trace: false })
@@ -118,8 +118,8 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
     if (k >= 0) {
       emp[n] = k
       const e = emps[k], dd = distPoly(x, y, e.pts)
-      des[n] = t > e.zFF ? Math.max(e.zFF, t - dd / pen) : Math.min(e.zFF, t + dd / pen) // talus intérieur depuis le contour
-      bord[n] = dd - Math.abs(t - e.zFF) * pen; dedans[n] = dd
+      des[n] = t > e.zFF ? Math.max(e.zFF, t - dd / e.pen) : Math.min(e.zFF, t + dd / e.pen) // talus intérieur depuis le contour
+      bord[n] = dd - Math.abs(t - e.zFF) * e.pen; dedans[n] = dd
       if (Math.abs(des[n] - e.zFF) < 1e-4) { plein[n] = 1; const pa = purgeAt[k]; if (pa) purge[n] = Math.max(0, pa(x, y)) }
     } else { des[n] = t; bord[n] = emps.length ? -Math.min(...emps.map((e) => distPoly(x, y, e.pts))) : -1; dedans[n] = bord[n] }
   }

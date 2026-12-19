@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elevationDe, hToit, libelleElev, H_ACRO, H_ETAGE } from './elevation'
+import { elevationDe, hToit, libelleElev, zPlancherBas, H_ACRO, H_ETAGE } from './elevation'
 
 const pl = { id: 'p', nom: 'RDC', grp: 'A', zFini: 23, ep: 0.5 }
 describe('élévation', () => {
@@ -15,5 +15,12 @@ describe('élévation', () => {
     const e = elevationDe({ ...pl, etages: 0, hEt: 3, toit: 'pans' })!
     expect(libelleElev(e)).toBe('RDC'); expect(e.zHaut).toBe(26)
     expect(hToit(e, 10)).toBeCloseTo(5 * Math.tan((35 * Math.PI) / 180), 6)
+  })
+  it('sous-sols sous le RDC', () => {
+    const e = elevationDe({ ...pl, ss: 2, etages: 1 })!
+    expect(e.niveaux.map((n) => `${n.nom} ${n.z}`)).toEqual(['R-2 17', 'R-1 20', 'RDC 23', 'R+1 25.8'])
+    expect(libelleElev(e)).toBe('R-2 · R+1')
+    expect(zPlancherBas({ ...pl, ss: 3, hSS: 2.8 })).toBeCloseTo(14.6, 6)
+    expect(elevationDe({ ...pl, ss: 1 })!.niveaux.map((n) => n.nom)).toEqual(['R-1', 'RDC'])
   })
 })

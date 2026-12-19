@@ -12,7 +12,7 @@ import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
 import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import { F_TALUS, angleTalus, penteTalus } from '@/core/talus'
-import { H_ETAGE, elevationDe, hToit, libelleElev, type Elevation } from '@/core/elevation'
+import { H_ETAGE, H_SS, elevationDe, hToit, libelleElev, sousSols, zPlancherBas, type Elevation } from '@/core/elevation'
 import type { Terrass } from '@/core/types'
 import { OuvrageSelect, TypeSelect, useFiltreType } from '@/features/coupe/filtres'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
@@ -69,6 +69,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Nappe retenue', (l) => (l.nappeSrc === 'projet' ? 'de projet' : l.nappeSrc === 'mesuree' ? 'mesurée' : '')],
   ['Profondeur de fouille /TN (m)', (l) => l.fouille ?? ''],
   ['Emprise du talus (m)', (l) => l.emprise ?? ''],
+  ['Bord de fouille', (l) => (l.zFF === null ? '' : l.paroi ? 'soutènement' : 'talus')],
   ['F talus (Taylor)', (l) => (l.stab?.F !== null && l.stab?.F !== undefined ? Math.round(l.stab.F * 100) / 100 : '')],
   ['Condition déterminante', (l) => (l.stab?.cond === 'CT' ? 'court terme' : l.stab?.cond === 'LT' ? 'long terme' : '')],
   ['Couche déterminante', (l) => (l.stab?.cond === 'CT' ? l.stab.ct?.couche : l.stab?.cond === 'LT' ? l.stab.lt?.couche : '') ?? ''],
@@ -82,6 +83,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
 /** Coefficient de sécurité du talus de fouille (Taylor) : couche et condition déterminantes en infobulle */
 function StabCell({ l, fMin }: { l: LigneTerrass; fMin: number }) {
   const st = l.stab
+  if (l.paroi && (l.fouille ?? 0) > 0) return <td className="whitespace-nowrap px-3 py-1.5 text-xs text-muted-foreground" title="Fouille à bord vertical : la stabilité relève du dimensionnement du soutènement, pas de Taylor">soutènement</td>
   if (!st || !((l.fouille ?? 0) > 0)) return <td className="num px-3 py-1.5 text-muted-foreground">—</td>
   const det = (c: { F: number; couche: string; N: number } | null, nom: string) => (c ? `${nom} : F = ${fmtNum(c.F, 2)} (${c.couche}, N = ${fmtNum(c.N, 3)})` : `${nom} : non vérifié`)
   const titre = [det(st.ct, 'Court terme (cu)'), det(st.lt, 'Long terme (c′, φ′)'), st.sansParam.length ? `Sans c′, φ′ ni cu : ${st.sansParam.join(', ')}` : '', (l.sousNappe ?? 0) > 0 ? 'Fouille sous la nappe : Taylor ne tient pas compte de l’eau' : ''].filter(Boolean).join('\n')
@@ -172,8 +174,8 @@ export function TerrassPage() {
     const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows()), 'Terrassements')
-    const pf = [['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Épaisseur structure (m)', 'Fond de forme (NGF)', 'Surface (m²)', 'Sondages', 'Déblai moyen (m)', 'Remblai moyen (m)', 'Volume déblai (m³)', 'Volume remblai (m³)', 'Élévation', 'Hauteur d’étage (m)', 'Toiture', 'Haut du dernier niveau (NGF)', 'Acrotère / faîtage (NGF)'],
-      ...t.plats.map((p) => { const v = volumes(toutes, p); return [p.grp || '(sans ouvrage)', p.nom, p.zFini ?? '', p.ep, ok(p.zFini) ? Math.round(((p.zFini as number) - p.ep) * 1000) / 1000 : '', p.surf ?? '', v.n, v.hD ?? '', v.hR ?? '', v.vD ?? '', v.vR ?? '', ...((e) => (e ? [libelleElev(e), e.hEt, e.toit === 'pans' ? 'deux pans' : 'toit-terrasse', e.zHaut, Math.round((e.zHaut + hToit(e)) * 1000) / 1000] : ['', '', '', '', '']))(elevationDe(p))] })]
+    const pf = [['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Épaisseur structure (m)', 'Fond de forme (NGF)', 'Surface (m²)', 'Sondages', 'Déblai moyen (m)', 'Remblai moyen (m)', 'Volume déblai (m³)', 'Volume remblai (m³)', 'Sous-sols', 'Hauteur de sous-sol (m)', 'Plancher le plus bas (NGF)', 'Bord de fouille', 'Élévation', 'Hauteur d’étage (m)', 'Toiture', 'Haut du dernier niveau (NGF)', 'Acrotère / faîtage (NGF)'],
+      ...t.plats.map((p) => { const v = volumes(toutes, p); return [p.grp || '(sans ouvrage)', p.nom, p.zFini ?? '', p.ep, ok(p.zFini) ? Math.round(((zPlancherBas(p) as number) - p.ep) * 1000) / 1000 : '', p.surf ?? '', v.n, v.hD ?? '', v.hR ?? '', v.vD ?? '', v.vR ?? '', p.ss ?? 0, p.ss ? sousSols(p).h : '', zPlancherBas(p) ?? '', p.bord === 'paroi' ? 'soutènement' : 'talus', ...((e) => (e ? [libelleElev(e), e.hEt, e.toit === 'pans' ? 'deux pans' : 'toit-terrasse', e.zHaut, Math.round((e.zHaut + hToit(e)) * 1000) / 1000] : ['', '', '', '', '']))(elevationDe(p))] })]
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pf), 'Plateformes')
     const niv = t.plats.flatMap((p) => { const e = elevationDe(p); return e ? [...e.niveaux.map((nv) => [p.grp || '(sans ouvrage)', p.nom, nv.nom, nv.z]), [p.grp || '(sans ouvrage)', p.nom, e.toit === 'pans' ? 'Égout de toiture' : 'Toiture', e.zHaut], [p.grp || '(sans ouvrage)', p.nom, e.toit === 'pans' ? 'Faîtage' : 'Acrotère', Math.round((e.zHaut + hToit(e)) * 1000) / 1000]] : [] })
     if (niv.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ouvrage', 'Plateforme', 'Niveau', 'Cote (NGF)'], ...niv]), 'Niveaux')
@@ -211,7 +213,7 @@ export function TerrassPage() {
           <div className="overflow-x-auto" data-tprint="Plateformes projetées">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Fond de forme', 'Élévation', 'Surface (m²)', 'Couche d’ancrage', 'Ancrage (m)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{['Ouvrage', 'Plateforme', 'Cote finie (NGF)', 'Structure (m)', 'Sous-sols · bord de fouille', 'Fond de forme', 'Élévation', 'Surface (m²)', 'Couche d’ancrage', 'Ancrage (m)', 'Déblai · remblai moyens', 'Volumes indicatifs', ''].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {t.plats.map((p, i) => {
@@ -227,7 +229,21 @@ export function TerrassPage() {
                       <td className="px-3 py-1.5"><Input className="h-8 w-32" value={p.nom} aria-label="Nom de la plateforme" onChange={(e) => editT((x) => { x.plats[i].nom = e.target.value }, 'pf-nom-' + p.id)} /></td>
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-24" value={p.zFini} decimals={2} placeholder="ex. 23,60" ariaLabel="Cote finie (NGF)" onCommit={(z) => editT((x) => { x.plats[i].zFini = z })} /></td>
                       <td className="px-3 py-1.5"><NumInput className="h-8 w-20" value={p.ep} decimals={2} min={0} ariaLabel="Épaisseur de structure (m)" title="Dallage + couche de forme, sous le niveau fini" onCommit={(z) => editT((x) => { x.plats[i].ep = Math.max(0, z ?? 0) })} /></td>
-                      <td className="num whitespace-nowrap px-3 py-1.5">{ok(p.zFini) ? `${f2((p.zFini as number) - p.ep)} NGF` : '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-1.5 text-xs">
+                        <span className="hidden print:inline">{p.ss ? `R-${p.ss} × ${f2(sousSols(p).h)} m` : 'aucun'} · {p.bord === 'paroi' ? 'soutènement' : 'talus'}</span>
+                        <div className="flex items-center gap-1 print:hidden" title="Sous-sols sous le RDC : nombre (vide = aucun) et hauteur plancher à plancher. Les terrassements (fond de forme, fouille, nappe, fondations) partent alors du plancher du dernier sous-sol. Bord de fouille : talus à la pente du projet (vérifié par Taylor) ou soutènement vertical.">
+                          <span className="text-muted-foreground">R−</span>
+                          <NumInput className="h-8 w-11" value={p.ss ?? null} decimals={0} min={0} max={10} placeholder="—" ariaLabel="Nombre de sous-sols" onCommit={(z) => editT((x) => { if (z === null || z <= 0) delete x.plats[i].ss; else x.plats[i].ss = Math.round(z) })} />
+                          <span className="ml-1 text-muted-foreground">×</span>
+                          <NumInput className="h-8 w-14" value={p.hSS ?? null} decimals={2} min={2} max={10} placeholder={f2(H_SS)} disabled={!p.ss} ariaLabel="Hauteur d’un sous-sol (m)" onCommit={(z) => editT((x) => { if (z === null || z === H_SS) delete x.plats[i].hSS; else x.plats[i].hSS = z })} />
+                          <span className="text-muted-foreground">m</span>
+                          <Select value={p.bord ?? 'talus'} onValueChange={(v) => editT((x) => { if (v === 'talus') delete x.plats[i].bord; else x.plats[i].bord = 'paroi' })}>
+                            <SelectTrigger className="ml-1 h-8 w-32 text-xs" aria-label="Bord de la fouille"><SelectValue /></SelectTrigger>
+                            <SelectContent><SelectItem value="talus">Talus</SelectItem><SelectItem value="paroi">Soutènement</SelectItem></SelectContent>
+                          </Select>
+                        </div>
+                      </td>
+                      <td className="num whitespace-nowrap px-3 py-1.5" title={p.ss ? `Sous le plancher du R-${p.ss} (${f2(zPlancherBas(p))} NGF)` : undefined}>{ok(p.zFini) ? `${f2((zPlancherBas(p) as number) - p.ep)} NGF` : '—'}</td>
                       <td className="whitespace-nowrap px-3 py-1.5 text-xs">
                         <span className="hidden print:inline">{resumeElev(elevationDe(p)) || '—'}</span>
                         <div className="flex items-center gap-1 print:hidden" title="Bâtiment au-dessus du RDC : nombre d’étages (vide = non représenté, 0 = plain-pied), hauteur d’étage plancher à plancher et toiture. Visible en phase 7 sur la coupe, la vue de dessus et la 3D.">
@@ -446,7 +462,7 @@ export function TerrassPage() {
           </div>
           {!pVues.plie && <>
           <TabsContent value="coupe">
-            <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+            <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z === null ? z : Math.round((z + sousSols(q).n * sousSols(q).h) * 1000) / 1000 })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
           </TabsContent>
           <TabsContent value="dessus">
             {modele ? <>{sansXY && <Avert />}<TerrassPlan project={project} m={modele} hSem={hSem} /></> : <SansModele />}

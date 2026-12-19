@@ -1,6 +1,7 @@
 import { paramsOf, pv } from './catalog'
 import { ok } from './geocore'
 import { stabTalus, type StabLigne } from './talus'
+import { zPlancherBas } from './elevation'
 import type { Plateforme, Project, Sondage, Terrass } from './types'
 
 /** Couches proposées à la purge par défaut : couverture, terre végétale, remblais */
@@ -53,6 +54,8 @@ export interface LigneTerrass {
   emprise: number | null
   /** stabilité du talus de fouille (Taylor) : court et long terme, couche la plus défavorable */
   stab?: StabLigne
+  /** fouille à bord vertical (soutènement) : pas de talus ni de vérification de Taylor */
+  paroi?: boolean
   /** profondeur des travaux sous la nappe (fond de fouille ou assise), m > 0 : rabattement à prévoir */
   sousNappe: number | null
   /** alertes de blindage : fouille générale ou tranchée de fondation plus profonde que le seuil */
@@ -104,7 +107,8 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const vide: LigneTerrass = { sd, pl, tn, zFini: null, zFF: null, profFini: null, profFF: null, deblai: null, remblai: null, couche: null, coucheId: null, purge: null, zNappe, nappeSrc: ok(t.nappeProj) ? 'projet' : zMes !== null ? 'mesuree' : null, fouille: null, emprise: null, sousNappe: null, blindage: [], plAss: null, plN: 0, plFaible: false, margeNappe: null, ancNom: null, ancH: null, toitAnc: null, zAssise: null, profAssise: null, hFond: null, margeNappeAssise: null, assiseForcee: false }
   if (!pl) return { ...vide, manque: 'aucune plateforme' }
   if (!ok(pl.zFini)) return { ...vide, manque: 'cote finie à saisir' }
-  const zFini = pl.zFini as number, zFF = r3(zFini - (ok(pl.ep) ? pl.ep : 0))
+  // avec des sous-sols, les terrassements partent du plancher du dernier sous-sol
+  const zFini = zPlancherBas(pl) as number, zFF = r3(zFini - (ok(pl.ep) ? pl.ep : 0)), paroi = pl.bord === 'paroi'
   if (tn === null) return { ...vide, zFini, zFF, manque: 'cote du TN inconnue' }
   const dh = r3(tn - zFF) // > 0 : déblai, < 0 : remblai
   const st = [...sd.strata].filter((x) => x.base > x.top).sort((a, b) => a.top - b.top)
@@ -145,7 +149,7 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const zFouille = r3(zFF - (purge ?? 0))
   const fouille = r3(Math.max(0, tn - zFouille)), seuil = ok(t.blind) ? (t.blind as number) : BLIND
   const blindage: LigneTerrass['blindage'] = []
-  if (fouille > seuil + 1e-9) blindage.push('fouille')
+  if (fouille > seuil + 1e-9 && !paroi) blindage.push('fouille')
   if (ok(fond.hFond) && (fond.hFond as number) > seuil + 1e-9) blindage.push('tranchee')
   const pls = ok(fond.profAssise) ? plDans(p, sd, fond.profAssise as number, (fond.profAssise as number) + ZONE_PL) : []
   const plAss = pls.length ? r3(Math.min(...pls)) : null
@@ -153,7 +157,7 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   return {
     ...vide, ...fond, zFini, zFF,
     plAss, plN: pls.length, plFaible: plAss !== null && plAss < (ok(t.plMin) ? (t.plMin as number) : PL_MIN),
-    fouille, emprise: r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage, stab: stabTalus(p, sd, fouille, ok(t.talus) ? (t.talus as number) : TALUS),
+    fouille, paroi, emprise: paroi ? 0 : r3(fouille * (ok(t.talus) ? (t.talus as number) : TALUS)), blindage, stab: paroi ? undefined : stabTalus(p, sd, fouille, ok(t.talus) ? (t.talus as number) : TALUS),
     sousNappe: zNappe !== null ? r3(Math.max(0, zNappe - bas)) : null,
     profFini: r3(tn - zFini), profFF: dh,
     deblai: Math.max(0, dh), remblai: r3(Math.max(0, -dh)),

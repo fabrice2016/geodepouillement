@@ -20,6 +20,7 @@ import { useUI } from '@/store/ui'
 const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
 const ASS = '#7c3aed'
+const PAR = '#57534e', PAROI = 0.0005 // soutènement vertical : couleur, pente H/V quasi nulle
 const BAT = '#e2e8f0', BATL = '#475569', TOIT = '#b45309' // bâtiment (élévation) : murs, planchers, toiture
 const f2 = (v: number) => fmtNum(v, 2)
 
@@ -60,7 +61,9 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const pxm = Math.max(14, Math.min(80, 420 / ((zTop - zBot) || 1)))
   // talus (pente du projet, H/V), tracés à l'angle vrai : place réservée aux deux bouts pour qu'ils ne chevauchent pas l'axe des cotes
   const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
-  const ext = (l: LigneTerrass) => (l.zFF !== null ? Math.abs((l.tn as number) - l.zFF) * pen * pxm : 0)
+  /** pente du bord de fouille d'une plateforme : talus du projet, ou quasi verticale pour un soutènement */
+  const penOf = (l: LigneTerrass | null | undefined) => (l?.paroi ? PAROI : pen)
+  const ext = (l: LigneTerrass) => (l.zFF === null ? 0 : l.paroi ? 10 : Math.abs((l.tn as number) - l.zFF) * pen * pxm) // soutènement : place de la paroi
   const extL = ext(L[0]), extR = ext(L[L.length - 1])
   const CW = 24, ML = 64, n = L.length, MR = (L.some((l) => l.plFaible) ? 140 : 92) + (extR > 0 ? extR + 6 : 0) // marge droite : place pour la dernière étiquette d’assise (avec Pl*) et le talus
   const X0 = ML + (extL > 0 ? extL + 8 : 0) // début de la coupe, décalé de l'axe des cotes de l'emprise du talus de gauche
@@ -108,8 +111,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const fondAt = (k: number, x: number) => {
     const l = L[k]; let f = l.zFF as number
     const g = autre(k, -1), d = autre(k, 1)
-    if (g && (g.zFF as number) > f + 0.05) f = Math.max(f, (g.zFF as number) - (x - gL(k)) / (pen * hx))
-    if (d && (d.zFF as number) > f + 0.05) f = Math.max(f, (d.zFF as number) - (gR(k) - x) / (pen * hx))
+    if (g && (g.zFF as number) > f + 0.05) f = Math.max(f, (g.zFF as number) - (x - gL(k)) / (penOf(g) * hx))
+    if (d && (d.zFF as number) > f + 0.05) f = Math.max(f, (d.zFF as number) - (gR(k) - x) / (penOf(d) * hx))
     return f
   }
   const zones: { ph: number; n: React.ReactNode }[] = [] // ph : 2 déblai, 4 remblai
@@ -127,8 +130,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   /** début et fin du fond de forme horizontal dans la bande k (il commence au pied d'un talus venant d'une plateforme plus haute) */
   const fondX = (k: number): [number, number] => {
     const l = L[k], f = l.zFF as number, g = autre(k, -1), d = autre(k, 1)
-    const a = g && (g.zFF as number) > f + 0.05 ? Math.min(gR(k), gL(k) + ((g.zFF as number) - f) * pen * hx) : gL(k)
-    const b = d && (d.zFF as number) > f + 0.05 ? Math.max(a, gR(k) - ((d.zFF as number) - f) * pen * hx) : gR(k)
+    const a = g && (g.zFF as number) > f + 0.05 ? Math.min(gR(k), gL(k) + ((g.zFF as number) - f) * penOf(g) * hx) : gL(k)
+    const b = d && (d.zFF as number) > f + 0.05 ? Math.max(a, gR(k) - ((d.zFF as number) - f) * penOf(d) * hx) : gR(k)
     return [a, b]
   }
   // sol en place à la phase affichée : le terrain naturel, abaissé au fond de terrassement (fond de forme et talus) là où l'on a déblayé
@@ -140,7 +143,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       for (const side of [-1, 1] as const) { // talus de déblai en bout de plateforme (vers l'extérieur)
         const nb = L[k + side]; if (nb && nb.zFF !== null) continue
         const xe = side < 0 ? gL(k) : gR(k)
-        if ((x - xe) * side > 0) z = Math.min(z, (l.zFF as number) + Math.abs(x - xe) / (pen * hx))
+        if ((x - xe) * side > 0) z = Math.min(z, (l.zFF as number) + Math.abs(x - xe) / (penOf(l) * hx))
       }
     })
     return z
@@ -209,7 +212,13 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       const xe = side < 0 ? gL(k) : gR(k)
       if (nb && nb.zFF !== null) continue // entre deux plateformes : tracé plus bas, dans la bande de la plateforme basse
       const tn = tnAt(xe)
-      if (tn - f >= 0.05) { // déblai
+      if (tn - f >= 0.05 && l.paroi) { // déblai tenu par un soutènement vertical
+        const hh = tn - f
+        talus.push({ ph: 2, n: <g key={`sp${k}${side}`}>
+          <rect x={side < 0 ? xe - 6 : xe} y={Y(tn + 0.2)} width={6} height={(hh + 0.2) * pxm} fill={PAR} />
+          <title>{`${l.sd.name} : soutènement vertical sur ${f2(hh)} m (de ${f2(tn)} au fond de forme ${f2(f)}) ; type et fiche à dimensionner`}</title>
+        </g> })
+      } else if (tn - f >= 0.05) { // déblai
         const hh = tn - f, xb = xe + side * hh * pen * hx
         talus.push({ ph: 2, n: <g key={`td${k}${side}`}>
           {!sansVides && <polygon points={`${xe},${Y(f)} ${xb},${Y(tn)} ${xe},${Y(tn)}`} fill="url(#tr-d)" opacity={0.6} />}
@@ -233,7 +242,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
       const nb = autre(k, side)
       if (!nb || (nb.zFF as number) <= f + 0.05) continue
       const dz = (nb.zFF as number) - f, xe = side < 0 ? gL(k) : gR(k), M = 24, segD: React.ReactNode[] = [], segR: React.ReactNode[] = []
-      const pente = (x: number) => (nb.zFF as number) - Math.abs(x - xe) / (pen * hx)
+      const pente = (x: number) => (nb.zFF as number) - Math.abs(x - xe) / (penOf(nb) * hx)
       for (let i = 0; i < M; i++) {
         const xa = xe - side * ((gR(k) - gL(k)) * i) / M, xb = xe - side * ((gR(k) - gL(k)) * (i + 1)) / M
         const za = fondAt(k, xa), zb = fondAt(k, xb)
@@ -243,6 +252,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         ;(enRemblai ? segR : segD).push(<line key={i} x1={xa} y1={Y(za)} x2={xb} y2={Y(Math.max(f, zb))} stroke={enRemblai ? REM : DEB} strokeWidth={1.6} strokeLinecap="round" />)
       }
       const tt = `${nb.sd.name} → ${l.sd.name} : talus ${penteTxt} entre plateformes sur ${f2(dz)} m (de ${f2(nb.zFF as number)} à ${f2(f)}), emprise ${f2(dz * pen)} m`
+      if (nb.paroi && Math.min(dz, tnAt(xe) - f) > 0.05) { talus.push({ ph: 2, n: <g key={`spp${k}${side}`}><rect x={side < 0 ? xe - 6 : xe} y={Y(Math.min(nb.zFF as number, tnAt(xe)))} width={6} height={(Math.min(nb.zFF as number, tnAt(xe)) - f) * pxm} fill={PAR} /><title>{`${nb.sd.name} → ${l.sd.name} : soutènement vertical entre plateformes sur ${f2(dz)} m`}</title></g> }); continue }
       if (segD.length) talus.push({ ph: 2, n: <g key={`tpd${k}${side}`}>{segD}<title>{tt}</title></g> })
       if (segR.length) talus.push({ ph: 4, n: <g key={`tpr${k}${side}`}>{segR}<title>{tt}</title></g> })
     }
@@ -271,11 +281,13 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   // axe des distances (m) sous la coupe
   const pasD = useReel ? (() => { const r = D / Math.max(2, (W - ML - MR) / 110), m = Math.pow(10, Math.floor(Math.log10(r))), f = r / m; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * m })() : 0
   const ticksD: number[] = []; if (useReel) for (let d = 0; d <= D + 1e-6; d += pasD) ticksD.push(d)
+  /** nom du plancher le plus bas : dernier sous-sol, sinon la plateforme */
+  const nomBas = (l: LigneTerrass) => (l.pl?.ss ? `R-${l.pl.ss}` : l.pl?.nom ?? '')
   const etiq = L.map((l, k) => (l.zFini !== null && (k === 0 || L[k - 1].pl?.id !== l.pl?.id || L[k - 1].zFini === null) ? k : -1)).filter((k) => k >= 0)
   // étiquettes d'assise : à droite de la fondation, sinon à gauche, sinon sous la cote (2 lignes) ; jamais sur une colonne voisine ni sur l'étiquette d'une plateforme
   type Box = { x0: number; x1: number; y0: number; y1: number }
   const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
-  const obst: Box[] = etiq.map((k) => { const l = L[k], t = `${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`; return { x0: gL(k) + 3, x1: gL(k) + 3 + t.length * 6.2, y0: Y(l.zFini as number) - 13, y1: Y(l.zFini as number) - 1 } })
+  const obst: Box[] = etiq.map((k) => { const l = L[k], t = `${nomBas(l)} ${f2(l.zFini as number)}`; return { x0: gL(k) + 3, x1: gL(k) + 3 + t.length * 6.2, y0: Y(l.zFini as number) - 13, y1: Y(l.zFini as number) - 1 } })
   const posAss: ('d' | 'g' | 'b')[] = L.map((l, k) => {
     const z = zA(l); if (l.zFF === null || z === null) return 'd'
     const hF = l.zFF - z, txt = `${f2(z)}${hF !== null ? ` · h ${f2(hF)}` : ''}${l.plFaible && l.plAss !== null ? ` · Pl* ${f2(l.plAss)}` : ''}`, tw = txt.length * 5.4
@@ -330,6 +342,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
         {nPts.length > 0 && <span className="inline-flex items-center gap-1.5" title={nProj !== null ? 'Nappe de projet saisie dans les réglages' : 'Nappe mesurée, reliée entre les sondages (tirets : prolongée à plat)'}><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke={NAP} strokeWidth={1.6} /></svg>Nappe {nProj !== null ? 'de projet' : 'mesurée'}</span>}
         {L.some((l) => (l.sousNappe ?? 0) > 0) && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill={NAP} fillOpacity={0.18} stroke={NAP} strokeDasharray="3 2" /></svg>Sous la nappe (rabattement)</span>}
         {vis(3) && purgeD.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><rect width="18" height="10" fill="url(#tr-s)" stroke={DEB} strokeDasharray="3 2" /></svg>Purge · matériau d’apport</span>}
+        {L.some((l) => l.paroi && (l.fouille ?? 0) > 0) && vis(2) && <span className="inline-flex items-center gap-1.5"><svg width="10" height="14"><rect x="3" y="0" width="5" height="14" fill={PAR} /></svg>Soutènement</span>}
         {batiments.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="1" y="2" width="16" height="10" fill={BAT} stroke={BATL} /><line x1="1" x2="17" y1="7" y2="7" stroke={BATL} strokeWidth={1.6} /></svg>Élévation (étages)</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
@@ -495,7 +508,7 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
           })}
           {dragF?.bouge && (() => { const k = L.findIndex((l) => l.pl?.id === dragF.id); return k < 0 ? null : <text x={gL(k) + 3} y={Y(dragF.z) - 16} fontSize={10.5} fontWeight={700} fill={FORCE} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${L[k].pl?.nom ?? ''} → ${f2(dragF.z)}`}</text> })()}
           {batiments.map((b) => b.n)}
-          {vis(6) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${l.pl?.nom ?? ''} ${f2(l.zFini as number)}`}</text> })}
+          {vis(6) && etiq.map((k) => { const l = L[k]; return <text key={'e' + k} x={gL(k) + 3} y={Y(l.zFini as number) - 4} fontSize={10} fontWeight={600} fill={FIN} paintOrder="stroke" stroke="#fff" strokeWidth={3}>{`${nomBas(l)} ${f2(l.zFini as number)}`}</text> })}
         </svg>
       </div>
       <div data-tlegende className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">

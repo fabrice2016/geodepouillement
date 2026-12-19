@@ -76,6 +76,25 @@ describe('terrassements', () => {
     expect(l.hFond).toBeCloseTo(0.6)
     expect(l.noteAssise).toBeUndefined()
   })
+  it('sous-sols : terrassements depuis le dernier sous-sol, soutènement sans talus', () => {
+    const p = projet()
+    Object.assign(p.terrass!.plats[0], { ss: 2, hSS: 3 }) // RDC 23,60 → R-2 à 17,60, FF 17,10
+    let l = ligneTerrass(p, p.sondages[0])
+    expect(l.zFini).toBeCloseTo(17.6)
+    expect(l.zFF).toBeCloseTo(17.1)
+    expect(l.deblai).toBeCloseTo(7)
+    expect(l.couche).toBe('Craie du Coniacien')
+    expect(l.emprise).toBeGreaterThan(0)
+    expect(l.blindage).toContain('fouille')
+    p.terrass!.plats[0].bord = 'paroi'
+    l = ligneTerrass(p, p.sondages[0])
+    expect(l.paroi).toBe(true)
+    expect(l.emprise).toBe(0)
+    expect(l.stab).toBeUndefined()
+    expect(l.blindage).not.toContain('fouille')
+    const r = normalizeProject(JSON.parse(JSON.stringify(toLegacyJson(p))))
+    expect(r?.terrass?.plats[0]).toMatchObject({ ss: 2, hSS: 3, bord: 'paroi' })
+  })
   it('volumes indicatifs et relecture du fichier', () => {
     const p = projet(), lignes = p.sondages.map((s) => ligneTerrass(p, s))
     const v = volumes(lignes, p.terrass!.plats[0])
