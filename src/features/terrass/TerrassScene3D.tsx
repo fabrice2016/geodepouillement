@@ -129,7 +129,9 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
   const st = React.useRef<{ gl?: THREE.WebGLRenderer; sc?: THREE.Scene; cam?: THREE.PerspectiveCamera; ctl?: OrbitControls; root?: THREE.Group; dirty?: boolean; labels: { el: HTMLDivElement; v: THREE.Vector3 }[]; plane: THREE.Plane; placed?: boolean }>({ labels: [], plane: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 1e6) })
   const [ve, setVe] = React.useState(() => Number(localStorage.getItem('gd.terrass.ve')) || 2)
-  const [cut, setCut] = React.useState(100) // découpe du bloc (% de la largeur, d'ouest en est)
+  // découpe du bloc (% de la largeur, d'ouest en est), mémorisée dans le navigateur
+  const [cut, setCutE] = React.useState(() => { const v = Number(localStorage.getItem('gd.terrass.cut')); return v >= 5 && v <= 100 ? v : 100 })
+  const setCut = (v: number) => { setCutE(v); try { localStorage.setItem('gd.terrass.cut', String(v)) } catch { /* stockage indisponible */ } }
   // interrupteurs d'affichage, mémorisés dans le navigateur (poteaux de l'ossature masqués par défaut)
   const [voir, setVoirE] = React.useState(() => {
     const d = { sd: true, nappe: true, lab: true, fig: true, herbe: true, pot: false }
@@ -158,7 +160,14 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     sc.add(new THREE.AmbientLight(0xffffff, 0.62))
     const sun = new THREE.DirectionalLight(0xffffff, 0.95); sun.position.set(-60, 140, 90); sc.add(sun)
     const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(80, 60, -70); sc.add(fill) // contre-jour : les faces à l'ombre restent lisibles
-    const ctl = new OrbitControls(cam, gl.domElement); ctl.enableDamping = true; ctl.addEventListener('change', () => { st.current.dirty = true })
+    const ctl = new OrbitControls(cam, gl.domElement); ctl.enableDamping = true
+    // cadrage mémorisé dans le navigateur (position de la caméra et point visé), enregistré quand la vue s'arrête de bouger
+    let tCam = 0
+    ctl.addEventListener('change', () => {
+      st.current.dirty = true
+      clearTimeout(tCam)
+      tCam = window.setTimeout(() => { try { localStorage.setItem('gd.terrass.cam', JSON.stringify([...cam.position.toArray(), ...ctl.target.toArray()])) } catch { /* stockage indisponible */ } }, 400)
+    })
     Object.assign(st.current, { gl, sc, cam, ctl, dirty: true })
     const v = new THREE.Vector3()
     let raf = 0
@@ -731,12 +740,16 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     // cadrage initial
     if (!S0.placed) {
       const ext = Math.max(nx, ny) * step
-      S0.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); S0.ctl!.target.set(0, (Y(zBot) + Y(zref)) / 2, 0); S0.ctl!.update(); S0.placed = true
+      let mem: number[] | null = null
+      try { const v = JSON.parse(localStorage.getItem('gd.terrass.cam') ?? 'null'); if (Array.isArray(v) && v.length === 6 && v.every(Number.isFinite)) mem = v } catch { /* absent */ }
+      if (mem) { S0.cam!.position.set(mem[0], mem[1], mem[2]); S0.ctl!.target.set(mem[3], mem[4], mem[5]) }
+      else { S0.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); S0.ctl!.target.set(0, (Y(zBot) + Y(zref)) / 2, 0) }
+      S0.ctl!.update(); S0.placed = true
     }
     S0.dirty = true
   }, [project, m, phase, ph, vides, vs, ve, hSem, voir, icut, figs])
 
-  const recadrer = () => { st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
+  const recadrer = () => { try { localStorage.removeItem('gd.terrass.cam') } catch { /* stockage indisponible */ } st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
   const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
   const leg = [
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
