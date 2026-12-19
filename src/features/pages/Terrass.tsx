@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Download, FileSpreadsheet, Mountain, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
+import { ChevronDown, Download, FileSpreadsheet, Mountain, Plus, Printer, Trash2, Wand2, X } from 'lucide-react'
 import { imprimerTerrass } from './terrassPrint'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -90,6 +90,21 @@ function StabCell({ l, fMin }: { l: LigneTerrass; fMin: number }) {
   )
 }
 
+/** Titre de bloc pliable : chevron + titre ; l'état replié est mémorisé dans les préférences */
+function usePli(id: string) {
+  const plie = useUI((s) => (s.terrPlie ?? []).includes(id))
+  const basculer = () => { const cur = new Set(useUI.getState().terrPlie ?? []); if (cur.has(id)) cur.delete(id); else cur.add(id); useUI.getState().set({ terrPlie: [...cur] }) }
+  return { plie, basculer }
+}
+function TitrePli({ titre, plie, basculer }: { titre: string; plie: boolean; basculer: () => void }) {
+  return (
+    <button type="button" onClick={basculer} aria-expanded={!plie} title={plie ? 'Déplier le bloc' : 'Replier le bloc'} className="-ml-1 mr-auto inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-sm font-semibold hover:bg-accent">
+      <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform', plie && '-rotate-90')} />
+      <h2>{titre}</h2>
+    </button>
+  )
+}
+
 export function TerrassPage() {
   const { project, list: visibles } = useVisible()
   const typVoulu = useUI((s) => s.terrTyp)
@@ -116,6 +131,14 @@ export function TerrassPage() {
   const couches = project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id)))
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const hMax = t.hMax ?? H_MAX
+  // impression : la page est recopiée telle qu'affichée, on déplie donc les blocs le temps de l'impression
+  const imprimer = () => {
+    const avant = useUI.getState().terrPlie ?? []
+    if (!avant.length) { imprimerTerrass(project.name); return }
+    useUI.getState().set({ terrPlie: [] })
+    setTimeout(() => { imprimerTerrass(project.name); setTimeout(() => useUI.getState().set({ terrPlie: avant }), 1000) }, 300)
+  }
+  const pPlats = usePli('plats'), pSd = usePli('sondages'), pVol = usePli('volumes'), pVues = usePli('vues')
   const hSem = t.hSem ?? 1 // épaisseur maximale de semelle (m), au-delà : gros béton
   // talus « tH pour tV » : pente stockée en H pour 1 V, hauteur de référence pour l'affichage
   const tal = t.talus ?? TALUS, tV = t.talusV ?? 1, tH = Math.round(tal * tV * 1000) / 1000, fMin = t.fTalus ?? F_TALUS
@@ -162,17 +185,18 @@ export function TerrassPage() {
           <ProfilBouton />
           <Button variant="outline" size="sm" onClick={() => void xlsx()} disabled={!t.plats.length}><FileSpreadsheet /> Excel</Button>
           <Button variant="outline" size="sm" onClick={csv} disabled={!t.plats.length}><Download /> CSV</Button>
-          <Button variant="outline" size="sm" onClick={() => imprimerTerrass(project.name)} disabled={!t.plats.length} title="Coupe, tableau des sondages et volumes, en A4 paysage (enregistrer en PDF depuis la boîte d’impression)"><Printer /> Imprimer / PDF</Button>
+          <Button variant="outline" size="sm" onClick={imprimer} disabled={!t.plats.length} title="Coupe, tableau des sondages et volumes, en A4 paysage (enregistrer en PDF depuis la boîte d’impression)"><Printer /> Imprimer / PDF</Button>
         </>} />
       <style>{'@media print { @page { size: A4 landscape; margin: 10mm } }'}</style>
       <ProfilEncart project={project} list={filtree} className="fixed bottom-12 right-4 print:hidden" />
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-          <h2 className="mr-auto text-sm font-semibold">Plateformes projetées</h2>
+        <div className={cn('flex flex-wrap items-center gap-2 px-4 py-3', !pPlats.plie && 'border-b')}>
+          <TitrePli titre="Plateformes projetées" {...pPlats} />
           {ouvrages.length > 1 && <Button variant="outline" size="sm" onClick={parOuvrage}><Wand2 /> Une plateforme par ouvrage</Button>}
           <Button size="sm" onClick={() => ajouter()}><Plus /> Ajouter une plateforme</Button>
         </div>
+        {!pPlats.plie && <>
         {!t.plats.length ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Aucune plateforme. Ajoutez-en une par ouvrage (RDC, sous-sol…) : chaque sondage prend la première plateforme de son ouvrage, sauf exception choisie dans le tableau ci-dessous.</p>
         ) : (
@@ -258,14 +282,16 @@ export function TerrassPage() {
             </label>
           ))}
         </div>
+        </>}
       </Card>
 
       {t.plats.length > 0 && <>
         <Card className="overflow-hidden">
-          <div className="flex items-center gap-2 border-b px-4 py-3">
-            <h2 className="mr-auto text-sm font-semibold">Au droit des sondages</h2>
+          <div className={cn('flex items-center gap-2 px-4 py-3', !pSd.plie && 'border-b')}>
+            <TitrePli titre="Au droit des sondages" {...pSd} />
             <span className="text-xs text-muted-foreground">Déblai et remblai jusqu’au fond de forme · profondeurs comptées depuis le TN</span>
           </div>
+          {!pSd.plie && <>
           <div className="overflow-x-auto" data-tprint="Au droit des sondages">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
@@ -326,14 +352,16 @@ export function TerrassPage() {
               </tbody>
             </table>
           </div>
+          </>}
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 text-xs">
-            <h2 className="mr-auto text-sm font-semibold">Volumes par nature de sol et bilan</h2>
+          <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-xs', !pVol.plie && 'border-b')}>
+            <TitrePli titre="Volumes par nature de sol et bilan" {...pVol} />
             <span className="text-muted-foreground">foisonnement</span>
             <NumInput className="h-8 w-16 border-input" value={t.foison ?? FOISON} decimals={2} min={1} ariaLabel="Coefficient de foisonnement" title="Volume transporté = volume en place × coefficient (1,25 par défaut)" onCommit={(z) => editT((x) => { if (z === null || z === FOISON) delete x.foison; else x.foison = z })} />
           </div>
+          {!pVol.plie && <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs">
             <span className="text-muted-foreground">Réutilisables en remblai :</span>
             {couches.map((l) => (
@@ -383,13 +411,18 @@ export function TerrassPage() {
             </table>
           </div>
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">Épaisseurs moyennes aux sondages de chaque plateforme × surface saisie : ordre de grandeur, à affiner avec un modèle de terrain. Les couches à purger sont évacuées ; transport = (à évacuer + excédent réutilisable) × foisonnement. Classe GTR : la plus fréquente sur les PV de granulométrie de la couche.</p>
+          </>}
         </Card>
-<Tabs value={onglet} onValueChange={setOnglet}>
-          <TabsList data-tonglets>
-            <TabsTrigger value="coupe">Coupe</TabsTrigger>
-            <TabsTrigger value="dessus">Vue de dessus</TabsTrigger>
-            <TabsTrigger value="3d">3D</TabsTrigger>
-          </TabsList>
+        <Tabs value={onglet} onValueChange={(v) => { setOnglet(v); if (pVues.plie) pVues.basculer() }}>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={pVues.basculer} aria-expanded={!pVues.plie} aria-label={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} title={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} className="rounded-md p-1 text-muted-foreground hover:bg-accent"><ChevronDown className={cn('h-4 w-4 transition-transform', pVues.plie && '-rotate-90')} /></button>
+            <TabsList data-tonglets>
+              <TabsTrigger value="coupe">Coupe</TabsTrigger>
+              <TabsTrigger value="dessus">Vue de dessus</TabsTrigger>
+              <TabsTrigger value="3d">3D</TabsTrigger>
+            </TabsList>
+          </div>
+          {!pVues.plie && <>
           <TabsContent value="coupe">
             <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
           </TabsContent>
@@ -405,6 +438,7 @@ export function TerrassPage() {
               </React.Suspense>
             </Card></> : <SansModele />}
           </TabsContent>
+          </>}
         </Tabs>
       </>}
     </div>

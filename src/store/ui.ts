@@ -50,6 +50,8 @@ interface Prefs {
   coupeTyp?: string
   /** Terrassements : type de sondage retenu ; '' = tous */
   terrTyp?: string
+  /** Terrassements : blocs repliés (plats, sondages, volumes, vues) */
+  terrPlie?: string[]
   coupeProfil: { on: boolean; az: number | null; /** encart du plan affiché (le fermer garde l'ordre du profil) */ encart?: boolean; /** longueur du profil côtés A et B (m depuis le pivot) : les sondages au-delà sont exclus */ lim?: { a: number | null; b: number | null } | null }
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean
