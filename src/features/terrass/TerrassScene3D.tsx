@@ -117,8 +117,10 @@ function matFigure(color: string, fig: FigMask, tile: number, clip: THREE.Plane[
 }
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
-/** retrait de la semelle filante depuis le contour quand le bord est un soutènement (paroi de 5 cm + jeu) */
-const FIL_SOUT = 0.1
+/** retrait de la semelle filante depuis le contour quand le bord est un soutènement (voile de 20 cm + jeu) */
+const FIL_SOUT = 0.25
+/** épaisseur du soutènement (m) */
+const EP_PAROI = 0.2
 const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#dcd8d0', sem: '#a19d95', gb: '#c4c0b7', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
@@ -303,6 +305,42 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const carre = (c: number[], r: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sa, sb]) => [c[0] + r * (sa * ux[0] + sb * uy[0]), c[1] + r * (sa * ux[1] + sb * uy[1])])
       return { mx, my, a0, a1, b0, b1, pt, carre, ux, uy }
     }
+    /**
+     * Contour d'une emprise pour les ouvrages linéaires (soutènement, semelle filante, voile) : polygone exact,
+     * normales intérieures par pan et vecteurs d'onglet aux sommets (décalage d'une unité vers l'intérieur).
+     */
+    const contourEmp = (pts: [number, number][]) => {
+      const P0 = pts.filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-3)
+      if (P0.length > 2 && Math.hypot(P0[0][0] - P0[P0.length - 1][0], P0[0][1] - P0[P0.length - 1][1]) < 1e-3) P0.pop()
+      if (P0.length < 3) return null
+      let ar = 0; P0.forEach((p, i) => { const q = P0[(i + 1) % P0.length]; ar += p[0] * q[1] - q[0] * p[1] })
+      const sg = ar > 0 ? 1 : -1, nP = P0.length
+      const nIn = (i: number) => { const p = P0[i], q = P0[(i + 1) % nP], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / L * sg, (q[0] - p[0]) / L * sg] }
+      const onglet = (i: number) => { const a1 = nIn((i - 1 + nP) % nP), a2 = nIn(i); let mx = a1[0] + a2[0], my = a1[1] + a2[1]; const L = Math.hypot(mx, my) || 1; mx /= L; my /= L; const c = Math.max(0.35, mx * a2[0] + my * a2[1]); return [mx / c, my / c] }
+      return { P0, nIn, onglet }
+    }
+    /**
+     * Contour droit du fond de forme d'une emprise : chaque pan du polygone est décalé vers l'intérieur, parallèlement
+     * à lui-même, de la plus grande largeur de talus le long du pan (|TN − fond de forme| × pente) ; les sommets sont
+     * les intersections des pans décalés. Soutènement (pente ≈ 0) : le polygone lui-même.
+     */
+    const fondDroit = (e: (typeof m.emps)[number]): [number, number][] | null => {
+      const K = contourEmp(e.pts); if (!K) return null
+      const { P0, nIn } = K, nP = P0.length
+      if (e.pen <= 0.01) return P0
+      const off = P0.map((p, i) => { const q = P0[(i + 1) % nP]; let w = 0; for (let j = 0; j <= 12; j++) { const u = j / 12, x = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u; w = Math.max(w, Math.abs(echantillon(m, m.tn, x, y) - e.zFF) * e.pen) } return w + 0.05 })
+      const L = P0.map((p, i) => { const n = nIn(i), q = P0[(i + 1) % nP]; return { a: [p[0] + n[0] * off[i], p[1] + n[1] * off[i]], d: [q[0] - p[0], q[1] - p[1]] } })
+      const out: [number, number][] = []
+      for (let i = 0; i < nP; i++) {
+        const l1 = L[(i - 1 + nP) % nP], l2 = L[i], den = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0]
+        if (Math.abs(den) < 1e-9) { out.push([l2.a[0], l2.a[1]]); continue }
+        const t = ((l2.a[0] - l1.a[0]) * l2.d[1] - (l2.a[1] - l1.a[1]) * l2.d[0]) / den
+        out.push([l1.a[0] + l1.d[0] * t, l1.a[1] + l1.d[1] * t])
+      }
+      // garde-fou : un pan inversé (emprise trop étroite pour ses talus) → on garde le contour de la grille
+      let ar0 = 0, ar1 = 0; P0.forEach((p, i) => { const q = P0[(i + 1) % nP]; ar0 += p[0] * q[1] - q[0] * p[1] }); out.forEach((p, i) => { const q = out[(i + 1) % nP]; ar1 += p[0] * q[1] - q[0] * p[1] })
+      return ar1 * ar0 > 0 && Math.abs(ar1) > 0.2 * Math.abs(ar0) ? out : null
+    }
     const ossa = new Map<number, { fb: Float32Array; polys: [number, number][][]; bords: [[number, number], [number, number]][]; R: ReturnType<typeof repere>; cols: number[][]; zAss: (x: number, y: number) => number }>()
     m.emps.forEach((e, k) => {
       if (e.zFini === null || !e.elev) return
@@ -343,7 +381,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         ...[...ossa.values()].flatMap((o) => o.cols.map((c) => ({ cx: c[0], cy: c[1], ux: o.R.ux, uy: o.R.uy, h: 0.9, z: o.zAss(c[0], c[1]) }))),
       ]
       fF = new Float32Array(N).fill(1e9); zF = new Float32Array(N).fill(1e9)
-      const os = [...ossa.entries()].map(([k, o]) => ({ ...o, c: m.emps[k].pen <= 0.01 ? FIL_SOUT + 0.45 : 0.125 })) // axe de la tranchée
+      const os = [...ossa.entries()].map(([k, o]) => ({ ...o, pts: fondDroit(m.emps[k]), c: m.emps[k].pen <= 0.01 ? FIL_SOUT + 0.45 : 0.125 })) // axe de la tranchée
       /** fouille la plus proche d'un point : [distance signée au bord, cote du fond] */
       pitAt = (x, y) => {
         let dm = 1e9, zm = 1e9
@@ -354,7 +392,8 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
           if (d < dm) { dm = d; zm = q.z }
         }
         // tranchée de la semelle filante, le long du contour (de −0,175 à +0,425 m, plus 0,15 m de part et d'autre)
-        for (const o of os) { const fb = echantillon(m, o.fb, x, y); const d = Math.abs(fb - o.c) - 0.45; if (d < dm && Math.abs(fb) < 6) { dm = d; zm = o.zAss(x, y) } }
+        for (const o of os) { const dd = o.pts ? distPoly(x, y, o.pts) : 0; if (dd > 6) continue; const fb = o.pts ? (dansPolygone(x, y, o.pts) ? dd : -dd) : echantillon(m, o.fb, x, y) // distance exacte au contour droit du fond de forme (tranchée rectiligne)
+          ; const d = Math.abs(fb - o.c) - 0.45; if (d < dm && Math.abs(fb) < 6) { dm = d; zm = o.zAss(x, y) } }
         return [dm, zm]
       }
       for (let n = 0; n < N; n++) { const [d, z] = pitAt(x0 + (n % W1) * step, y0 + Math.floor(n / W1) * step); fF[n] = d; zF[n] = z }
@@ -450,21 +489,31 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       }
     }
     // soutènement : paroi verticale en béton sur le bord exact de la fouille (même découpe que le sol et le dallage),
-    // de la tête (TN + 0,30 m) au fond de forme, dès les déblais ; décalée de 5 cm vers l'intérieur pour passer devant la face du sol
+    // voile de 20 cm, de la tête (TN + 0,30 m) au fond de forme, dès les déblais, côté fouille du contour
     if (ph >= 2) m.emps.forEach((e, k) => {
       if (e.pen > 0.01) return
-      const f = bordDe(m, k), { bords } = decoupe(m, f), d = 0.05, pos: number[] = [], li: number[] = []
-      for (const [a0, b0] of bords) {
-        const L = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]); if (L < 1e-6) continue
-        let nx = -(b0[1] - a0[1]) / L, ny = (b0[0] - a0[0]) / L
-        const mx = (a0[0] + b0[0]) / 2, my = (a0[1] + b0[1]) / 2
-        if (echantillon(m, f, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, f, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny } // vers l'intérieur
-        const a = [a0[0] + nx * d, a0[1] + ny * d], b = [b0[0] + nx * d, b0[1] + ny * d]
-        // en déblai : de TN + 0,30 m au fond de forme ; en remblai : de la plateforme à 0,50 m sous le TN (le mur retient le remblai)
-        const tA = echantillon(m, m.tn, a0[0], a0[1]), tB = echantillon(m, m.tn, b0[0], b0[1]), z = e.zFF
-        const ta = Math.max(tA + 0.3, z), tb = Math.max(tB + 0.3, z), za = Math.min(z, tA - 0.5), zb = Math.min(z, tB - 0.5)
-        pos.push(X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(tb), Z(b[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(zb), Z(b[1]), X(a[0]), Y(za), Z(a[1]))
-        li.push(X(a[0]), Y(ta), Z(a[1]), X(b[0]), Y(tb), Z(b[1]), X(a[0]), Y(za), Z(a[1]), X(b[0]), Y(zb), Z(b[1]))
+      // tracé sur le polygone exact de l'emprise (et non sur le contour de la grille) : pans droits, angles nets (onglets)
+      const K0 = contourEmp(e.pts); if (!K0) return
+      const { P0, nIn, onglet } = K0, nP = P0.length, pos: number[] = [], li: number[] = []
+      const E1 = 0.03, E2 = 0.03 + EP_PAROI // faces du voile, depuis le contour
+      const z = e.zFF
+      const haut = (x: number, y: number) => { const t = echantillon(m, m.tn, x, y); return [Math.max(t + 0.3, z), Math.min(z, t - 0.5)] } // déblai : TN + 0,30 → fond de forme ; remblai : plateforme → TN − 0,50
+      const quad = (A: number[], B: number[], C2: number[], D: number[]) => pos.push(...A, ...B, ...C2, ...A, ...C2, ...D)
+      for (let i = 0; i < nP; i++) {
+        const p = P0[i], q = P0[(i + 1) % nP], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / step))
+        const op = onglet(i), oq = onglet((i + 1) % nP), nn = nIn(i)
+        // points du pan : extrémités en onglet, intermédiaires décalés selon la normale du pan (le pan reste rectiligne)
+        const pts = Array.from({ length: n + 1 }, (_, j) => { const u = j / n, x = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u, o = j === 0 ? op : j === n ? oq : nn; const [zt, zb] = haut(x, y); return { x, y, o, zt, zb } })
+        for (let j = 0; j < n; j++) {
+          const A = pts[j], B = pts[j + 1]
+          const v = (P: typeof A, e2: number, top: boolean) => [X(P.x + P.o[0] * e2), Y(top ? P.zt : P.zb), Z(P.y + P.o[1] * e2)]
+          quad(v(A, E1, true), v(B, E1, true), v(B, E1, false), v(A, E1, false)) // parement côté terrain
+          quad(v(A, E2, true), v(A, E2, false), v(B, E2, false), v(B, E2, true)) // parement côté fouille
+          quad(v(A, E1, true), v(A, E2, true), v(B, E2, true), v(B, E1, true)) // tête
+          quad(v(A, E1, false), v(B, E1, false), v(B, E2, false), v(A, E2, false)) // pied
+          li.push(...v(A, E2, true), ...v(B, E2, true), ...v(A, E1, true), ...v(B, E1, true))
+        }
+        const A = pts[0]; li.push(X(A.x + A.o[0] * E2), Y(A.zt), Z(A.y + A.o[1] * E2), X(A.x + A.o[0] * E2), Y(A.zb), Z(A.y + A.o[1] * E2)) // arête verticale de l'angle
       }
       add(pos, matO(C.paroi), 2)
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
@@ -519,6 +568,13 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const slab = (zt: number, zb: number, c: string) => {
         if (zt - zb < 0.005) return
         const out: number[] = [], li: number[] = [], yt = Y(zt), yb = Y(zb)
+        if (KE) { // soutènement : dalle sur le polygone exact (bords droits), triangulée (emprise éventuellement concave)
+          const P = coupeX(KE.P0); if (P.length < 3) return
+          const v = (q: number[], y: number) => [X(q[0]), y, Z(q[1])]
+          for (const [a, b, c2] of THREE.ShapeUtils.triangulateShape(P.map((q) => new THREE.Vector2(q[0], q[1])), [])) out.push(...v(P[a], yt), ...v(P[b], yt), ...v(P[c2], yt), ...v(P[a], yb), ...v(P[c2], yb), ...v(P[b], yb))
+          for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length]; out.push(...v(A, yt), ...v(B, yt), ...v(B, yb), ...v(A, yt), ...v(B, yb), ...v(A, yb)); if (!(Math.abs(A[0] - xc) < 1e-6 && Math.abs(B[0] - xc) < 1e-6)) li.push(...v(A, yt), ...v(B, yt), ...v(A, yb), ...v(B, yb)) }
+          add(out, matB(c)); traits(li, '#64748b'); return
+        }
         for (const P of polys) extrude(out, P, zt, zb, 'coupe')
         for (const [a0, b0] of bords) {
           const sg = coupeSeg(a0, b0); if (!sg) continue
@@ -529,15 +585,32 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         add(out, matB(c)); traits(li, '#64748b')
       }
       /** bande sur le contour, de o à o + t vers l'intérieur (poutres de rive, voiles, acrotère, semelle filante) ; zb peut dépendre du point */
+      /** ouvrage linéaire le long du contour de l'emprise, de o à o + t vers l'intérieur : pans droits, angles en onglet */
+      const FD = fondDroit(e), KE = FD ? contourEmp(FD) : null // contour droit du fond de forme (pans parallèles à l'emprise)
       const bande = (out: number[], li: number[], zt: number, zb: number | ((x: number, y: number) => number), t: number, o = 0) => {
-        for (const [a, b] of bords) {
-          const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue
-          let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L
-          const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
-          if (echantillon(m, fb, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, fb, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny }
-          const zbs = typeof zb === 'number' ? zb : zb(mx, my)
-          extrude(out, [[a[0] + nx * o, a[1] + ny * o], [b[0] + nx * o, b[1] + ny * o], [b[0] + nx * (o + t), b[1] + ny * (o + t)], [a[0] + nx * (o + t), a[1] + ny * (o + t)]], zt, zbs)
-          const sg = coupeSeg(a, b); if (sg) li.push(X(sg[0][0]), Y(zbs), Z(sg[0][1]), X(sg[1][0]), Y(zbs), Z(sg[1][1]), X(sg[0][0]), Y(zt), Z(sg[0][1]), X(sg[1][0]), Y(zt), Z(sg[1][1]))
+        if (!KE) {
+          for (const [a, b] of bords) {
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue
+            let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L
+            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
+            if (echantillon(m, fb, mx + nx * 0.3, my + ny * 0.3) < echantillon(m, fb, mx - nx * 0.3, my - ny * 0.3)) { nx = -nx; ny = -ny }
+            const zbs = typeof zb === 'number' ? zb : zb(mx, my)
+            extrude(out, [[a[0] + nx * o, a[1] + ny * o], [b[0] + nx * o, b[1] + ny * o], [b[0] + nx * (o + t), b[1] + ny * (o + t)], [a[0] + nx * (o + t), a[1] + ny * (o + t)]], zt, zbs)
+            const sg = coupeSeg(a, b); if (sg) li.push(X(sg[0][0]), Y(zbs), Z(sg[0][1]), X(sg[1][0]), Y(zbs), Z(sg[1][1]), X(sg[0][0]), Y(zt), Z(sg[0][1]), X(sg[1][0]), Y(zt), Z(sg[1][1]))
+          }
+          return
+        }
+        const { P0, nIn, onglet } = KE, nP = P0.length
+        for (let i = 0; i < nP; i++) {
+          const p = P0[i], q = P0[(i + 1) % nP], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1e-6) continue
+          const n = typeof zb === 'number' ? 1 : Math.max(1, Math.ceil(L / 2)), nn = nIn(i), op = onglet(i), oq = onglet((i + 1) % nP)
+          for (let j = 0; j < n; j++) {
+            const u0 = j / n, u1 = (j + 1) / n, a = [p[0] + (q[0] - p[0]) * u0, p[1] + (q[1] - p[1]) * u0], b = [p[0] + (q[0] - p[0]) * u1, p[1] + (q[1] - p[1]) * u1]
+            const da = j === 0 ? op : nn, db = j === n - 1 ? oq : nn
+            const zbs = typeof zb === 'number' ? zb : zb((a[0] + b[0]) / 2 + nn[0] * (o + t / 2), (a[1] + b[1]) / 2 + nn[1] * (o + t / 2))
+            extrude(out, [[a[0] + da[0] * o, a[1] + da[1] * o], [b[0] + db[0] * o, b[1] + db[1] * o], [b[0] + db[0] * (o + t), b[1] + db[1] * (o + t)], [a[0] + da[0] * (o + t), a[1] + da[1] * (o + t)]], zt, zbs)
+            const sg = coupeSeg(a as [number, number], b as [number, number]); if (sg) li.push(X(sg[0][0]), Y(zbs), Z(sg[0][1]), X(sg[1][0]), Y(zbs), Z(sg[1][1]), X(sg[0][0]), Y(zt), Z(sg[0][1]), X(sg[1][0]), Y(zt), Z(sg[1][1]))
+          }
         }
       }
       if (ph >= 7) {
