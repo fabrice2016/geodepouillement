@@ -140,6 +140,11 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const setVoir = (v: typeof voir) => { setVoirE(v); try { localStorage.setItem('gd.terrass.voir', JSON.stringify(v)) } catch { /* stockage indisponible */ } }
   // figurés géologiques des couches (ceux des coupes imprimables, sinon déduits du nom), chargés à part
   const lit = useUI((s) => s.cp.lit)
+  // cadrage mémorisé par ouvrage (choix « Maison T3 », « Maison T4 »… ou tous les ouvrages)
+  const ouvrage = useUI((s) => s.groupFilter)
+  const cleCam = React.useRef('')
+  cleCam.current = 'gd.terrass.cam.' + (ouvrage || 'tous')
+  React.useEffect(() => { st.current.placed = false; st.current.dirty = true }, [ouvrage]) // nouvel ouvrage : reprendre son propre cadrage
   const [figs, setFigs] = React.useState<Record<string, FigMask | null>>({})
   React.useEffect(() => {
     let live = true
@@ -166,7 +171,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     ctl.addEventListener('change', () => {
       st.current.dirty = true
       clearTimeout(tCam)
-      tCam = window.setTimeout(() => { try { localStorage.setItem('gd.terrass.cam', JSON.stringify([...cam.position.toArray(), ...ctl.target.toArray()])) } catch { /* stockage indisponible */ } }, 400)
+      tCam = window.setTimeout(() => { try { localStorage.setItem(cleCam.current, JSON.stringify([...cam.position.toArray(), ...ctl.target.toArray()])) } catch { /* stockage indisponible */ } }, 400)
     })
     Object.assign(st.current, { gl, sc, cam, ctl, dirty: true })
     const v = new THREE.Vector3()
@@ -741,7 +746,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (!S0.placed) {
       const ext = Math.max(nx, ny) * step
       let mem: number[] | null = null
-      try { const v = JSON.parse(localStorage.getItem('gd.terrass.cam') ?? 'null'); if (Array.isArray(v) && v.length === 6 && v.every(Number.isFinite)) mem = v } catch { /* absent */ }
+      try { const v = JSON.parse(localStorage.getItem(cleCam.current) ?? 'null'); if (Array.isArray(v) && v.length === 6 && v.every(Number.isFinite)) mem = v } catch { /* absent */ }
       if (mem) { S0.cam!.position.set(mem[0], mem[1], mem[2]); S0.ctl!.target.set(mem[3], mem[4], mem[5]) }
       else { S0.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); S0.ctl!.target.set(0, (Y(zBot) + Y(zref)) / 2, 0) }
       S0.ctl!.update(); S0.placed = true
@@ -749,7 +754,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     S0.dirty = true
   }, [project, m, phase, ph, vides, vs, ve, hSem, voir, icut, figs])
 
-  const recadrer = () => { try { localStorage.removeItem('gd.terrass.cam') } catch { /* stockage indisponible */ } st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
+  const recadrer = () => { try { localStorage.removeItem(cleCam.current) } catch { /* stockage indisponible */ } st.current.placed = false; const ext = Math.max(m.nx, m.ny) * m.step; st.current.cam!.position.set(ext * 0.55, ext * 0.7, ext * 0.95); st.current.ctl!.target.set(0, -((m.zMax - m.zMin) * ve) / 2, 0); st.current.ctl!.update(); st.current.dirty = true }
   const png = () => { const gl = st.current.gl; if (!gl) return; gl.render(st.current.sc!, st.current.cam!); const a = document.createElement('a'); a.href = gl.domElement.toDataURL('image/png'); a.download = 'terrassements-3d.png'; a.click() }
   const leg = [
     ...m.order.map((id) => { const L = project.layers.find((l) => l.id === id); return [L?.color ?? C.sol, L?.name ?? '?'] as [string, string] }),
