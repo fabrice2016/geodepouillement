@@ -61,6 +61,8 @@ interface Prefs {
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean
   planLabels: boolean
+  /** quadrillage en coordonnées du plan d'implantation (lignes et valeurs) */
+  planGrid?: boolean
   planBg: PlanBg
   rawSel: string
   cp: CoupeCfg

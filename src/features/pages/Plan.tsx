@@ -58,7 +58,7 @@ const MINK = 0.01 // dézoom maximal : de quoi replacer le projet dans son conte
 
 export function PlanPage() {
   const { project, list, active } = useVisible()
-  const { planLabels, planBg, symMap: _symMap, symCustom: _symCustom, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planBg: s.planBg, symMap: s.symMap, symCustom: s.symCustom, set: s.set, setPage: s.setPage })))
+  const { planLabels, planGrid = true, planBg, symMap: _symMap, symCustom: _symCustom, set, setPage } = useUI(useShallow((s) => ({ planLabels: s.planLabels, planGrid: s.planGrid, planBg: s.planBg, symMap: s.symMap, symCustom: s.symCustom, set: s.set, setPage: s.setPage })))
   const bg = { ...PLAN_BG, ...planBg }
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [view, setView] = React.useState({ k: 1, x: 0, y: 0 })
@@ -231,6 +231,7 @@ export function PlanPage() {
             {active && <Button variant="ghost" size="icon-sm" aria-label={`Centrer sur ${active.name}`} title={`Centrer sur ${active.name}`} onClick={() => centerOn(active)}><Crosshair /></Button>}
             <span className="num w-12 text-right text-[11px] text-muted-foreground" title="Zoom par rapport à l'ajustement du projet">×{fmtNum(view.k, view.k < 10 ? 1 : 0)}</span>
             <label className="ml-1 flex items-center gap-1.5 border-l pl-2 pr-1 text-xs text-muted-foreground"><Switch checked={planLabels} onCheckedChange={(v) => set({ planLabels: v })} />Noms</label>
+            <label className="flex items-center gap-1.5 pr-1 text-xs text-muted-foreground"><Switch checked={planGrid} onCheckedChange={(v) => set({ planGrid: v })} />Quadrillage</label>
           </div>
           {trace && (
             <div className="absolute left-3 top-3 z-10 flex max-w-[60%] flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-xs shadow-md">
@@ -250,10 +251,10 @@ export function PlanPage() {
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block touch-none select-none bg-muted/20" onWheel={onWheel} onPointerDown={(e) => onDown(e)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={() => { if (trace && trace.length >= 3) fermerTrace(trace) }} style={{ cursor: trace ? 'crosshair' : drag.current?.pan ? 'grabbing' : 'grab' }}>
             {bg.img && project.planImg && <PlanImage img={project.planImg} op={0.9} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
             {geoBg && <Basemap bg={bg} f={frame} cmp={cmpOn ? { id: bg.cmp!, x: cmpPx } : undefined} />}
-            {gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
-            {gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
-            {gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
-            {gy.map((v) => <text key={'ty' + v} x={4} y={Y(v) - 3} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
+            {planGrid && gx.map((v) => <line key={'x' + v} x1={X(v)} x2={X(v)} y1={0} y2={H} stroke="hsl(var(--border))" />)}
+            {planGrid && gy.map((v) => <line key={'y' + v} y1={Y(v)} y2={Y(v)} x1={0} x2={W} stroke="hsl(var(--border))" />)}
+            {planGrid && gx.map((v) => <text key={'tx' + v} x={X(v) + 3} y={H - 4} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
+            {planGrid && gy.map((v) => <text key={'ty' + v} x={4} y={Y(v) - 3} fontSize={9} fill="hsl(var(--muted-foreground))">{v}</text>)}
             {(project.emprises ?? []).map((e) => { const c = groupColor(project, e.grp), sel = e.id === empSel, [cx] = centre(e.pts); return <g key={e.id} pointerEvents="none">
               <polygon points={e.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} fill={c} fillOpacity={sel ? 0.22 : 0.12} stroke={c} strokeWidth={sel ? 2.6 : 1.8} strokeLinejoin="round" />
               <text x={X(cx)} y={Math.min(...e.pts.map((q) => Y(q[1]))) - 5} textAnchor="middle" fontSize={11} fontWeight={700} fill={c} stroke="hsl(var(--background))" strokeWidth={3} paintOrder="stroke">{e.grp}</text>
