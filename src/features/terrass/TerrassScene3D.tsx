@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { groupColor } from '@/core/calc'
 import { fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
-import { surfaces, type Modele } from './modele'
+import { bordDe, decoupe, surfaces, type Modele } from './modele'
 import { usePhase, usePhasage } from './phasage'
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
@@ -75,27 +75,56 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const me = new THREE.Mesh(g, ma); me.renderOrder = order; root.add(me)
       if (edges) { const eg = new THREE.EdgesGeometry(g, 40); root.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: edges, transparent: true, opacity: 0.5, clippingPlanes: clip }))) }
     }
-    /** volume entre deux surfaces de la grille, fermé par des parois là où il s'arrête */
-    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01) => {
+    /**
+     * Volume entre deux surfaces de la grille, fermé par des parois là où il s'arrête.
+     * clip : champ signé (≥ 0 gardé) ; les cellules traversées sont découpées exactement sur son isoligne 0
+     * (carrés marchants), où l'épaisseur est nulle (pied ou crête de talus sur le contour de l'emprise) : pas de marches.
+     */
+    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, clip?: ArrayLike<number>) => {
       const out: number[] = []
       const th = (n: number) => T[n] - B[n]
-      const cell = (i: number, j: number) => {
+      const ids = (i: number, j: number) => { const a = j * W1 + i; return [a, a + 1, a + W1 + 1, a + W1] }
+      const bad = (n: number) => !inc(n) || Number.isNaN(T[n]) || Number.isNaN(B[n])
+      const full = (i: number, j: number) => {
         if (i < 0 || j < 0 || i >= icut || j >= ny) return false
-        const a = j * W1 + i, b = a + 1, c = a + W1, d = c + 1
-        if (!(inc(a) && inc(b) && inc(c) && inc(d))) return false
-        if ([T[a], B[a], T[b], B[b], T[c], B[c], T[d], B[d]].some((q) => Number.isNaN(q))) return false
-        return Math.max(th(a), th(b), th(c), th(d)) > min
+        const c = ids(i, j)
+        if (c.some(bad)) return false
+        if (clip && c.some((n) => clip[n] < 0)) return false
+        return Math.max(...c.map(th)) > min
       }
       const P = (i: number, j: number, top: boolean) => { const n = j * W1 + i; out.push(X(x0 + i * step), Y(top ? T[n] : Math.min(B[n], T[n])), Z(y0 + j * step)) }
       const wall = (a: [number, number], b: [number, number]) => { P(a[0], a[1], true); P(b[0], b[1], true); P(b[0], b[1], false); P(a[0], a[1], true); P(b[0], b[1], false); P(a[0], a[1], false) }
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        if (!cell(i, j)) continue
-        P(i, j, true); P(i + 1, j, true); P(i + 1, j + 1, true); P(i, j, true); P(i + 1, j + 1, true); P(i, j + 1, true)
-        P(i, j, false); P(i + 1, j + 1, false); P(i + 1, j, false); P(i, j, false); P(i, j + 1, false); P(i + 1, j + 1, false)
-        if (!cell(i, j - 1)) wall([i, j], [i + 1, j])
-        if (!cell(i + 1, j)) wall([i + 1, j], [i + 1, j + 1])
-        if (!cell(i, j + 1)) wall([i + 1, j + 1], [i, j + 1])
-        if (!cell(i - 1, j)) wall([i, j + 1], [i, j])
+      const tri = (p: number[][], top: boolean) => { for (let q = 1; q + 1 < p.length; q++) { const o = top ? [0, q, q + 1] : [0, q + 1, q]; for (const r of o) out.push(p[r][0], p[r][1], p[r][2]) } }
+      for (let j = 0; j < ny; j++) for (let i = 0; i < Math.min(nx, icut); i++) {
+        if (full(i, j)) {
+          P(i, j, true); P(i + 1, j, true); P(i + 1, j + 1, true); P(i, j, true); P(i + 1, j + 1, true); P(i, j + 1, true)
+          P(i, j, false); P(i + 1, j + 1, false); P(i + 1, j, false); P(i, j, false); P(i, j + 1, false); P(i + 1, j + 1, false)
+          // parois là où le volume s'arrête (sauf contre une cellule découpée : épaisseur nulle sur le contour)
+          const cut = (a: number, b: number) => !!clip && a >= 0 && b >= 0 && a < icut && b < ny && ids(a, b).some((n) => clip[n] < 0) && ids(a, b).some((n) => clip[n] >= 0)
+          if (!full(i, j - 1) && !cut(i, j - 1)) wall([i, j], [i + 1, j])
+          if (!full(i + 1, j) && !cut(i + 1, j)) wall([i + 1, j], [i + 1, j + 1])
+          if (!full(i, j + 1) && !cut(i, j + 1)) wall([i + 1, j + 1], [i, j + 1])
+          if (!full(i - 1, j) && !cut(i - 1, j)) wall([i, j + 1], [i, j])
+          continue
+        }
+        if (!clip) continue
+        const c = ids(i, j)
+        if (c.some(bad)) continue
+        const v = c.map((n) => clip[n])
+        if (v.every((q) => q < 0) || v.every((q) => q >= 0)) continue
+        if (Math.max(...c.filter((n, q) => v[q] >= 0).map(th)) <= min) continue
+        const G: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
+        const top: number[][] = [], bot: number[][] = []
+        for (let e = 0; e < 4; e++) {
+          const na = c[e], nb = c[(e + 1) % 4], a = v[e], b = v[(e + 1) % 4], ga = G[e], gb = G[(e + 1) % 4]
+          if (a >= 0) { const x = X(x0 + ga[0] * step), z = Z(y0 + ga[1] * step); top.push([x, Y(T[na]), z]); bot.push([x, Y(Math.min(B[na], T[na])), z]) }
+          if ((a >= 0) !== (b >= 0)) {
+            const t = a / (a - b), x = X(x0 + (ga[0] + (gb[0] - ga[0]) * t) * step), z = Z(y0 + (ga[1] + (gb[1] - ga[1]) * t) * step)
+            const yb = Y(B[na] + (B[nb] - B[na]) * t) // épaisseur nulle sur le contour
+            top.push([x, yb, z]); bot.push([x, yb, z])
+          }
+        }
+        tri(top, true); tri(bot, false)
       }
       return out
     }
@@ -136,7 +165,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (ph >= 2 && vides) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = m.tn[n]; const k = m.emp[n], zf = k >= 0 && m.plein[n] ? m.emps[k].zFini : null; B[n] = Math.min(m.tn[n], ph >= 6 && zf !== null ? Math.max(zf, m.des[n]) : m.des[n]) } // phase 6 : le fantôme s'arrête sur le dallage
-      add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03), mat(C.deb, 0.18), 3)
+      add(prism(T, B, (n) => m.tn[n] - m.des[n] > -0.01, 0.03, m.dedans), mat(C.deb, 0.18), 3)
     }
     // purges : matériau de substitution
     if (ph >= 3) {
@@ -147,7 +176,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (ph >= 4) {
       const T = new Float32Array(N), B = new Float32Array(N)
       for (let n = 0; n < N; n++) { T[n] = Number.isNaN(rem[n]) ? m.tn[n] : rem[n]; B[n] = m.tn[n] }
-      add(prism(T, B, () => true, 0.03), mat(C.rem), 0, '#15803d')
+      add(prism(T, B, () => true, 0.03, m.dedans), mat(C.rem), 0, '#15803d')
     }
     // fouilles, puis fondations (semelle + gros béton au-delà de l'épaisseur maximale)
     if (ph === 5) for (const p of m.plots) box(p.x, p.y, p.b, p.zFF, p.z, vides ? C.fou : '#ffffff', vides ? 0.35 : 0.12, '#ea580c')
@@ -159,10 +188,23 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
     if (ph >= 6) m.emps.forEach((e, k) => {
       const zf = e.zFini
       if (zf === null) return
-      const dans = (n: number) => m.emp[n] === k && m.plein[n] === 1
+      const { polys, bords } = decoupe(m, bordDe(m, k)) // contour exact (interpolé), sans marches
       const slab = (zt: number, zb: number, c: string) => {
         if (zt - zb < 0.005) return
-        add(prism(new Float32Array(N).fill(zt), new Float32Array(N).fill(zb), dans, 0.001), mat(c), 0, '#64748b')
+        const out: number[] = [], yt = Y(zt), yb = Y(zb)
+        for (const P of polys) for (let q = 1; q + 1 < P.length; q++) {
+          const A = P[0], B = P[q], D = P[q + 1]
+          out.push(X(A[0]), yt, Z(A[1]), X(B[0]), yt, Z(B[1]), X(D[0]), yt, Z(D[1]))
+          out.push(X(A[0]), yb, Z(A[1]), X(D[0]), yb, Z(D[1]), X(B[0]), yb, Z(B[1]))
+        }
+        const li: number[] = []
+        for (const [a, b] of bords) {
+          out.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yt, Z(a[1]), X(b[0]), yb, Z(b[1]), X(a[0]), yb, Z(a[1]))
+          li.push(X(a[0]), yt, Z(a[1]), X(b[0]), yt, Z(b[1]), X(a[0]), yb, Z(a[1]), X(b[0]), yb, Z(b[1]))
+        }
+        add(out, mat(c))
+        const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(li, 3))
+        root.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#64748b', clippingPlanes: clip })))
       }
       if (vs) {
         slab(zf, zf - DAL_EP, C.dal)

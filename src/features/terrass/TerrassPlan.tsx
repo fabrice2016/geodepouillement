@@ -10,13 +10,13 @@ import { isoSegs } from '@/features/iso/field'
 import { PlanImage, type Frame } from '@/features/plan/Basemap'
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
-import type { Modele } from './modele'
+import { bordDe, decoupe, type Modele } from './modele'
 import { PhaseBar, usePhase, usePhasage } from './phasage'
 
 const f2 = (v: number) => fmtNum(v, 2)
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))))
-const DEB0 = hex('#fed7aa'), DEB1 = hex('#c2410c'), REM0 = hex('#bbf7d0'), REM1 = hex('#15803d'), PUR = hex('#a8a29e'), DAL = hex('#e2e8f0'), TN0 = hex('#f5f5f4'), TN1 = hex('#a8a29e'), VIDE = hex('#fafaf9')
+const DEB0 = hex('#fed7aa'), DEB1 = hex('#c2410c'), REM0 = hex('#bbf7d0'), REM1 = hex('#15803d'), PUR = hex('#a8a29e'), TN0 = hex('#f5f5f4'), TN1 = hex('#a8a29e'), VIDE = hex('#fafaf9')
 /** pas « rond » des courbes de niveau pour un dénivelé donné */
 const pasCourbes = (dz: number) => [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((p) => dz / p <= 14) ?? 10
 
@@ -48,7 +48,7 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
       const n = j * w + i, d = m.tn[n] - m.des[n], o = ((ny - j) * w + i) * 4 // ligne retournée : le nord en haut
       let c: number[] | null = null, a = 150
-      if (ph >= 6 && m.plein[n]) { c = DAL; a = 225 }
+      if (ph >= 6 && m.plein[n]) continue // dallage : tracé vectoriel exact plus bas
       else if (ph >= 3 && m.purge[n] > 0.02 && m.plein[n]) c = mix(hex('#e7e5e4'), PUR, m.purge[n] / mp)
       else if (ph >= 4 && d < -0.02) c = mix(REM0, REM1, -d / mr)
       else if (ph >= 2 && d > 0.02) { c = vides ? mix(DEB0, DEB1, d / mc) : VIDE; a = vides ? 150 : 235 }
@@ -77,6 +77,8 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
   }, [m, ph, courbes, img])
   // limite extérieure des terrassements (pied ou crête des talus)
   const limite = React.useMemo(() => { const v = new Float32Array(m.tn.length); for (let n = 0; n < v.length; n++) v[n] = Math.abs(m.tn[n] - m.des[n]); return isoSegs(v, nx + 1, ny + 1, 0.03) }, [m])
+  // dallage (phase 6) : surface exacte du fond de forme plein de chaque emprise, en coordonnées du plan
+  const dalles = React.useMemo(() => (ph >= 6 ? m.emps.map((e, k) => (e.zFini === null ? null : decoupe(m, bordDe(m, k)))) : []), [m, ph])
   const seg = (s: number[]) => `M${X(x0 + (s[0] - 0.5) * step).toFixed(1)} ${Y(y0 + (s[1] - 0.5) * step).toFixed(1)}L${X(x0 + (s[2] - 0.5) * step).toFixed(1)} ${Y(y0 + (s[3] - 0.5) * step).toFixed(1)}`
 
   const frame: Frame = { crs: planCrs(project.crs), W, H, X, Y, inv, sc, cssScale: 1 }
@@ -107,6 +109,10 @@ export function TerrassPlan({ project, m, hSem }: { project: Project; m: Modele;
           onPointerUp={() => { drag.current = null }} onPointerLeave={() => setHover(null)}>
           {fond && project.planImg && <PlanImage img={project.planImg} op={0.75} toPlan={(x, y) => toPlanXY(project.crs, x, y)} f={frame} />}
           <image href={img.url} x={X(x0 - step / 2)} y={Y(y0 + gh + step / 2)} width={(gw + step) * sc} height={(gh + step) * sc} preserveAspectRatio="none" style={{ imageRendering: 'auto' }} />
+          {dalles.map((d, k) => d && <g key={'dal' + k}>
+            <path d={d.polys.map((P) => 'M' + P.map(([x, y]) => `${X(x).toFixed(1)} ${Y(y).toFixed(1)}`).join('L') + 'Z').join('')} fill="#e2e8f0" opacity={0.92} />
+            <path d={d.bords.map(([a, b]) => `M${X(a[0]).toFixed(1)} ${Y(a[1]).toFixed(1)}L${X(b[0]).toFixed(1)} ${Y(b[1]).toFixed(1)}`).join('')} fill="none" stroke="#475569" strokeWidth={1.2} />
+          </g>)}
           {iso.map((q) => <g key={q.l}><path d={q.segs.map(seg).join('')} fill="none" stroke={q.c} strokeWidth={0.8} strokeOpacity={0.7} />
             {q.segs.length > 0 && (() => { const s = q.segs[Math.floor(q.segs.length / 2)]; return <text x={X(x0 + (s[0] - 0.5) * step)} y={Y(y0 + (s[1] - 0.5) * step)} fontSize={9} fill={q.c} stroke="#fff" strokeWidth={2.5} paintOrder="stroke">{ph === 1 ? f2(q.l) : `${f2(Math.abs(q.l))} m`}</text> })()}</g>)}
           {ph >= 2 && <path d={limite.map(seg).join('')} fill="none" stroke="#44403c" strokeWidth={1.2} strokeDasharray="4 3" />}

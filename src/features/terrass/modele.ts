@@ -22,6 +22,10 @@ export interface Modele {
   tn: Float32Array; des: Float32Array; purge: Float32Array; emp: Int16Array
   /** nœud sur le fond de forme plein de l'emprise (hors talus) */
   plein: Uint8Array
+  /** bord du fond de forme plein : distance au contour − largeur du talus (> 0 sur le plein, = 0 au pied ou en tête de talus) ; hors emprise : − distance à l'emprise la plus proche */
+  bord: Float32Array
+  /** distance signée aux emprises : > 0 à l'intérieur (distance au contour), < 0 à l'extérieur */
+  dedans: Float32Array
   /** interfaces des couches (NGF) : S[0] = terrain naturel … S[K] = fond des sondages */
   S: Float32Array[]; order: string[]
   nappe: Float32Array | null
@@ -91,7 +95,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   const x0 = Math.min(...xs) - reach, x1 = Math.max(...xs) + reach, y0 = Math.min(...ys) - reach, y1 = Math.max(...ys) + reach
   const step = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 110)
   const nx = Math.max(2, Math.ceil((x1 - x0) / step)), ny = Math.max(2, Math.ceil((y1 - y0) / step)), N = (nx + 1) * (ny + 1)
-  const tn = new Float32Array(N), des = new Float32Array(N), purge = new Float32Array(N), emp = new Int16Array(N).fill(-1), plein = new Uint8Array(N)
+  const tn = new Float32Array(N), des = new Float32Array(N), purge = new Float32Array(N), emp = new Int16Array(N).fill(-1), plein = new Uint8Array(N), bord = new Float32Array(N), dedans = new Float32Array(N)
   const aires = emps.map((e) => aire(e.pts))
   // purges : interpolées entre les sondages de chaque ouvrage
   const purgeAt = emps.map((e) => {
@@ -108,8 +112,9 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
       emp[n] = k
       const e = emps[k], dd = distPoly(x, y, e.pts)
       des[n] = t > e.zFF ? Math.max(e.zFF, t - dd / pen) : Math.min(e.zFF, t + dd / pen) // talus intérieur depuis le contour
+      bord[n] = dd - Math.abs(t - e.zFF) * pen; dedans[n] = dd
       if (Math.abs(des[n] - e.zFF) < 1e-4) { plein[n] = 1; const pa = purgeAt[k]; if (pa) purge[n] = Math.max(0, pa(x, y)) }
-    } else des[n] = t
+    } else { des[n] = t; bord[n] = emps.length ? -Math.min(...emps.map((e) => distPoly(x, y, e.pts))) : -1; dedans[n] = bord[n] }
   }
 
   // couches de sol (interfaces interpolées, en NGF)
@@ -150,7 +155,7 @@ export function construireModele(project: Project, lignes: LigneTerrass[], pos: 
   let zMin = Math.min(...zs.map((z, n) => z - (n < N ? 0 : purge[n - N]))), zMax = Math.max(...zs, ...emps.map((e) => e.zFini ?? e.zFF))
   for (const p of plots) zMin = Math.min(zMin, p.z)
   if (K) { let m = Infinity; const B = S[K]; for (let n = 0; n < N; n++) m = Math.min(m, B[n]); zMin = Math.min(zMin, m) }
-  return { x0, y0, step, nx, ny, tn, des, purge, emp, plein, S, order, nappe, emps, plots, sond, pen, zMin, zMax, vol: { deb, rem, purge: vp } }
+  return { x0, y0, step, nx, ny, tn, des, purge, emp, plein, bord, dedans, S, order, nappe, emps, plots, sond, pen, zMin, zMax, vol: { deb, rem, purge: vp } }
 }
 
 /**
@@ -177,4 +182,35 @@ export function surfaces(m: Modele, phase: number) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * (m.nx + 1) + i; sol[n] = Math.min(sol[n], p.z) }
   }
   return { sol, sub, rem }
+}
+
+/** champ de bord propre à l'emprise k (négatif hors de k, y compris dans une emprise voisine) */
+export function bordDe(m: Modele, k: number): Float32Array {
+  const f = new Float32Array(m.bord.length)
+  for (let n = 0; n < f.length; n++) f[n] = m.emp[n] === k ? m.bord[n] : -Math.abs(m.bord[n]) - 1e-3
+  return f
+}
+
+/**
+ * Surface plane découpée exactement sur l'isoligne 0 d'un champ (carrés marchants) : polygones par cellule,
+ * en coordonnées du plan, et segments de contour. Pas de marches d'escalier : le bord est interpolé dans chaque cellule.
+ */
+export function decoupe(m: Modele, f: ArrayLike<number>) {
+  const { x0, y0, step, nx, ny } = m, W = nx + 1
+  const polys: [number, number][][] = [], bords: [[number, number], [number, number]][] = []
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const id = [j * W + i, j * W + i + 1, (j + 1) * W + i + 1, (j + 1) * W + i]
+    const v = id.map((n) => f[n]), P: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
+    if (v.every((q) => q < 0)) continue
+    const out: [number, number][] = [], cut: number[] = []
+    for (let e = 0; e < 4; e++) {
+      const a = v[e], b = v[(e + 1) % 4], pa = P[e], pb = P[(e + 1) % 4]
+      if (a >= 0) out.push([x0 + pa[0] * step, y0 + pa[1] * step])
+      if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); cut.push(out.length); out.push([x0 + (pa[0] + (pb[0] - pa[0]) * t) * step, y0 + (pa[1] + (pb[1] - pa[1]) * t) * step]) }
+    }
+    polys.push(out)
+    // segments de bord : entre deux points interpolés consécutifs du polygone
+    for (let q = 0; q + 1 < cut.length; q += 2) bords.push([out[cut[q]], out[cut[q + 1]]])
+  }
+  return { polys, bords }
 }

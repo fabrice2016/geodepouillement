@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { construireModele, enveloppe, surfaces } from './modele'
+import { bordDe, construireModele, decoupe, enveloppe, surfaces } from './modele'
+import { aire } from '@/core/emprise'
 import type { LigneTerrass } from '@/core/terrass'
 import type { Project, Sondage } from '@/core/types'
 
@@ -41,5 +42,16 @@ describe('modèle de terrain des terrassements', () => {
     expect(m.emps[0].trace).toBe(false)
     const h = enveloppe([[0, 0], [20, 0], [20, 20], [0, 20]])
     expect(Math.min(...h.map((p) => p[0]))).toBeLessThan(0)
+  })
+
+  it('découpe le dallage exactement sur le pied du talus (sans marches)', () => {
+    const m = construireModele(project, S.map((s) => ligne(s)), pos)!
+    const { polys, bords } = decoupe(m, bordDe(m, 0))
+    // emprise 10 × 10, déblai 1 m, talus 3/2 : fond plein = carré de 7 × 7 m
+    const A = polys.reduce((s, P) => s + aire(P), 0)
+    expect(A).toBeGreaterThan(47.5)
+    expect(A).toBeLessThan(50.5)
+    // chaque point du contour est à 1,5 m (± 5 cm) du bord de l'emprise
+    for (const [a] of bords) expect(Math.min(a[0] - 5, 15 - a[0], a[1] - 5, 15 - a[1])).toBeCloseTo(1.5, 1)
   })
 })
