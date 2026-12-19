@@ -292,6 +292,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   const sd = project.sondages.find((s) => s.id === sdId)
   const spt = kind === 'spt', hyd = kind === 'hyd'
   const seuils = useUI((st) => st.seuils)
+  const etiq = useUI((st) => st.profEtiq ?? false)
   const [seuilOpen, setSeuilOpen] = React.useState(false)
   const [dragB, setDragB] = React.useState<string | null>(null)
   const prof = React.useRef<SVGSVGElement | null>(null)
@@ -307,12 +308,23 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   const vm = Math.max(1, ...L.map((o) => Math.max((o.R.out[K1] as number) || 0, ((o.R.out[K2] as number) || 0) * F2)), ...AT.map((o) => Math.max((o.R.out.wL as number) || 0, (o.R.out.wP as number) || 0)))
   const xm = (() => { const m = vm * 1.05, p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p })()
   const X = (v: number) => ml + (v / xm) * (W - ml - mr), Y = (z: number) => mt + ((z - z0) / (z1 - z0)) * (H - mt - mb)
-  const line = (key: string, f: number, col: string, dash?: string, src = L) => {
+  /* étiquette de valeur : côté extérieur par rapport à l'autre courbe du même essai, sans déborder du cadre ni sur les bandes de classes */
+  const DEC: Record<string, number> = { EM: 1, Pl: 2, N: 0, N60: 0, w: 1, wL: 0, wP: 0 }
+  const lab = (key: string, v: number, x: number, y: number, col: string, ox?: number) => {
+    const t = fmtNum(v, DEC[key] ?? 1), w = t.length * 5.6 + 2
+    let right = ox === undefined ? true : x >= ox, flip = false
+    if (right && x + 7 + w > W - mr) { right = false; flip = true }
+    if (!right && x - 7 - w < ml) { right = true; flip = true }
+    // côté imposé par le cadre : l'étiquette passe sous le point pour ne pas chevaucher celle de l'autre courbe
+    return <text x={right ? x + 7 : x - 7} y={flip && ox !== undefined ? y + 13 : y - 5} textAnchor={right ? 'start' : 'end'} fontSize={9.5} fontWeight={600} fill={col} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: 'none' }}>{t}</text>
+  }
+  const line = (key: string, f: number, col: string, dash?: string, src = L, other?: [string, number]) => {
     const P = src.filter((o) => ok(o.R.out[key])).map((o) => ({ x: X((o.R.out[key] as number) * f), y: Y(o.e.z), o })).sort((a, b) => a.y - b.y)
     return (
       <g key={key}>
         {P.length > 1 && <polyline fill="none" stroke={col} strokeWidth={1.8} strokeDasharray={dash} points={P.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />}
         {P.map((q) => { const cur = q.o.e.id === e.id; return <g key={q.o.e.id} style={{ cursor: cur ? 'default' : 'pointer' }} onClick={() => !cur && useUI.getState().set({ rawSel: q.o.e.id })}><title>{`${fmtNum(q.o.e.z)} m${cur ? ' (essai affiché)' : ' · ouvrir cet essai'}`}</title><circle cx={q.x} cy={q.y} r={11} fill="transparent" /><circle cx={q.x} cy={q.y} r={cur ? 5.5 : 4} fill={cur ? 'hsl(var(--card))' : col} stroke={col} strokeWidth={cur ? 2.2 : 0} /></g> })}
+        {etiq && P.map((q) => { const ov = other && q.o.R.out[other[0]]; return <g key={'t' + q.o.e.id}>{lab(key, q.o.R.out[key] as number, q.x, q.y, col, ok(ov) ? X((ov as number) * other![1]) : undefined)}</g> })}
       </g>
     )
   }
@@ -320,7 +332,8 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
   return (
     <Wrap>
       <div>
-        <p className="mb-1 text-xs text-muted-foreground">{hyd ? 'Teneur en eau naturelle et limites d’Atterberg (wL, wP) selon la profondeur' : spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai, glissez une limite pointillée pour la déplacer</p>
+        <p className="mb-1 text-xs text-muted-foreground">{hyd ? 'Teneur en eau naturelle et limites d’Atterberg (wL, wP) selon la profondeur' : spt ? 'N et N60 selon la profondeur' : <>E<sub>M</sub> et p<sub>LM</sub> (×10) selon la profondeur</>} · cliquez un point pour ouvrir l’essai, glissez une limite pointillée pour la déplacer
+          <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 align-middle font-medium text-foreground" title="Écrire la valeur de chaque essai à côté de son point (réglage commun à tous les profils)"><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={etiq} onCheckedChange={(v) => useUI.getState().set({ profEtiq: v })} />Étiquettes</label></p>
         <svg ref={prof} viewBox={`0 0 ${W} ${H}`} className={cn('h-auto w-full select-none', bare ? '' : spt ? 'max-w-[420px]' : 'max-w-[560px]')} role="img" aria-label="Profil pressiométrique du sondage" style={{ fontSize: 10.5 }}>
           {sd.strata.map((s) => { if (s.base <= z0 || s.top >= z1) return null; const l = project.layers.find((x) => x.id === s.layerId); const ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)); return <g key={s.id}><rect x={ml} y={ya} width={W - ml - mr} height={yb - ya} fill={l?.color ?? '#ddd'} opacity={0.2} />{yb - ya > 16 && <text x={ml + 5} y={ya + 12} fill="hsl(var(--muted-foreground))">{l?.name}</text>}</g> })}
           {(() => {
@@ -375,7 +388,7 @@ export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId
               </g>
             )
           })()}
-          {line(K1, 1, ln(hyd ? '#0e7490' : '#D96B27'))}{!hyd && line(K2, F2, ln('#2563eb'), '2 3')}{hyd && line('wL', 1, ln('#b45309'), '5 3', AT)}{hyd && line('wP', 1, ln('#15803d'), '5 3', AT)}
+          {line(K1, 1, ln(hyd ? '#0e7490' : '#D96B27'), undefined, L, hyd ? undefined : [K2, F2])}{!hyd && line(K2, F2, ln('#2563eb'), '2 3', L, [K1, 1])}{hyd && line('wL', 1, ln('#b45309'), '5 3', AT)}{hyd && line('wP', 1, ln('#15803d'), '5 3', AT)}
         </svg>
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">{hyd ? <><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#0e7490') }} />w naturelle (%)</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#b45309') }} />wL (%)</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#15803d') }} />wP (%)</span></> : <><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#D96B27') }} />{spt ? 'N (coups)' : 'EM (MPa)'}</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full" style={{ background: ln('#2563eb') }} />{spt ? 'N60 (coups)' : 'pLM × 10 (MPa)'}</span></>}{!spt && !hyd && SEUIL_DEF.pressio && <button className="text-primary hover:underline" onClick={() => setSeuilOpen(true)}>Seuils d’interprétation</button>}{bare && <button className="ml-auto text-primary hover:underline" onClick={() => setPage('coupe')}>Ouvrir la coupe</button>}</div>
         {!spt && !hyd && <SeuilsDialog kind="pressio" open={seuilOpen} onOpenChange={setSeuilOpen} />}

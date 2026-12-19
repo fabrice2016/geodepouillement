@@ -63,6 +63,8 @@ interface Prefs {
   planLabels: boolean
   /** quadrillage en coordonnées du plan d'implantation (lignes et valeurs) */
   planGrid?: boolean
+  /** valeurs écrites à côté des points des profils de sondage (pressiométrique, SPT, hydrique) */
+  profEtiq?: boolean
   /** rayon de la légende géologique autour du chantier (m) */
   geolR?: number
   /** onglet ouvert de la page Étalonnage & calibrage */
