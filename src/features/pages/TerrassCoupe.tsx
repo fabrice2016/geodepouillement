@@ -8,6 +8,7 @@ import { depthMax } from '@/core/calc'
 import { ok } from '@/core/geocore'
 import { ecarter } from '@/core/profil'
 import { TALUS, type LigneTerrass } from '@/core/terrass'
+import { angleTalus } from '@/core/talus'
 import type { Project } from '@/core/types'
 import { exportSvg } from '@/features/iso/shared'
 import { PhaseBar, usePhase, usePhasage } from '@/features/terrass/phasage'
@@ -90,7 +91,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   }
   // talus (pente du projet, H/V) et échelle horizontale de leur emprise
   const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
-  const hx = useReel ? sc : pxm
+  // tracé à l'angle vrai : même échelle que la verticale, quelle que soit l'exagération des distances entre sondages
+  const hx = pxm
   /** plateforme voisine (côté -1 ou +1) d'une autre plateforme, avec un fond de forme défini */
   const autre = (k: number, side: -1 | 1) => { const nb = L[k + side]; return nb && nb.zFF !== null && L[k].zFF !== null && nb.pl?.id !== L[k].pl?.id ? nb : null }
   /** fond de terrassement au droit de x dans la bande du sondage k : fond de forme de sa plateforme,
@@ -187,7 +189,9 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   //    (déblai sous le terrain naturel, remblai au-dessus) ; le hachurage et le fond de forme de la plateforme basse le suivent ;
   //  · en bout de coupe (ou contre un sondage sans plateforme) : déblai du fond de forme jusqu'au TN, ou remblai du fond de forme jusqu'au TN
   const talus: { ph: number; n: React.ReactNode }[] = [] // ph : 2 déblai, 4 remblai
-  const penteTxt = Math.abs(pen - 1.5) < 1e-3 ? '3/2' : Math.abs(pen - 1) < 1e-3 ? '1/1' : Math.abs(pen - 2) < 1e-3 ? '2/1' : `${fmtNum(pen, 2)}/1`
+  const tV = project.terrass?.talusV ?? 1
+  const nb2 = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
+  const penteTxt = `${nb2(pen * tV)} H/${nb2(tV)} V (${fmtNum(angleTalus(pen), 1)}°)`
   L.forEach((l, k) => {
     if (l.zFF === null) return
     const f = l.zFF
