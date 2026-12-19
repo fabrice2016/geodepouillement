@@ -48,17 +48,28 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const L = lignes.filter((l) => l.tn !== null)
   const fg = useFigs(project.layers.map((q) => q.id))
   if (!L.length) return <Card className="p-4 text-sm text-muted-foreground">Coupe indisponible : aucun sondage n’a de cote de terrain naturel (NGF).</Card>
-  const CW = 24, ML = 64, n = L.length, MR = L.some((l) => l.plFaible) ? 140 : 92 // marge droite : place pour la dernière étiquette d’assise (avec Pl*)
-  const COL = Math.max(120, dispo > 0 ? (dispo - ML - MR) / n : 120)
+  const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
+  const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
+  // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
+  const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
+  const zTop = Math.ceil(Math.max(...zs) + 0.3), zBot = Math.floor(Math.min(...bas) - 0.2)
+  const pxm = Math.max(14, Math.min(80, 420 / ((zTop - zBot) || 1)))
+  // talus (pente du projet, H/V), tracés à l'angle vrai : place réservée aux deux bouts pour qu'ils ne chevauchent pas l'axe des cotes
+  const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
+  const ext = (l: LigneTerrass) => (l.zFF !== null ? Math.abs((l.tn as number) - l.zFF) * pen * pxm : 0)
+  const extL = ext(L[0]), extR = ext(L[L.length - 1])
+  const CW = 24, ML = 64, n = L.length, MR = (L.some((l) => l.plFaible) ? 140 : 92) + (extR > 0 ? extR + 6 : 0) // marge droite : place pour la dernière étiquette d’assise (avec Pl*) et le talus
+  const X0 = ML + (extL > 0 ? extL + 8 : 0) // début de la coupe, décalé de l'axe des cotes de l'emprise du talus de gauche
+  const COL = Math.max(120, dispo > 0 ? (dispo - X0 - MR) / n : 120)
   // positions : espacement régulier, ou distances réelles le long de la coupe (échelle ajustée à la largeur)
   const a0 = absc ? L.map((l) => absc[l.sd.id]) : []
   const reelOk = !!absc && a0.every((a, i) => a !== undefined && (i === 0 || a >= a0[i - 1] - 1e-6)) && n > 1 && a0[n - 1] - a0[0] > 0.01
   const useReel = reel && reelOk, PAD = 70, D = useReel ? a0[n - 1] - a0[0] : 0
-  const sc = useReel ? Math.max(3, ((dispo > 0 ? dispo : 1000) - ML - MR - 2 * PAD) / D) : 0 // px par mètre horizontal
+  const sc = useReel ? Math.max(3, ((dispo > 0 ? dispo : 1000) - X0 - MR - 2 * PAD) / D) : 0 // px par mètre horizontal
   // position vraie sur l'axe des distances ; les colonnes trop proches sont écartées au minimum (CW + 20 px, largeur du bloc de fondation) pour rester lisibles
-  const XV = useReel ? a0.map((a) => ML + PAD + (a - a0[0]) * sc) : []
-  const XS = useReel ? ecarter(XV, CW + 20) : L.map((_, k) => ML + k * COL + COL / 2)
-  const W = useReel ? Math.max(ML + 2 * PAD + D * sc, XS[n - 1] + PAD) + MR : ML + n * COL + MR
+  const XV = useReel ? a0.map((a) => X0 + PAD + (a - a0[0]) * sc) : []
+  const XS = useReel ? ecarter(XV, CW + 20) : L.map((_, k) => X0 + k * COL + COL / 2)
+  const W = useReel ? Math.max(X0 + 2 * PAD + D * sc, XS[n - 1] + PAD) + MR : X0 + n * COL + MR
   const MB = useReel ? 48 : 30
   // en-têtes complets (nom, TN, déblai/remblai, purge, blindage) répartis sur 3 rangées au plus quand les sondages sont proches ; au-delà, nom seul
   const LANE = 68, lane: (number | null)[] = []
@@ -72,12 +83,6 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const gR = (k: number) => (k === n - 1 ? XS[n - 1] + (useReel ? PAD : COL / 2) : (XS[k] + XS[k + 1]) / 2)
   // en-têtes : version courte (nom seul, en quinconce) quand les sondages sont proches
   const ecart = (k: number) => Math.min(k > 0 ? XS[k] - XS[k - 1] : Infinity, k < n - 1 ? XS[k + 1] - XS[k] : Infinity)
-  const zs = L.flatMap((l) => [l.tn as number, ...(l.zFini !== null ? [l.zFini] : [])])
-  const fonds = L.flatMap((l) => [Math.min(l.tn as number, l.zFF ?? Infinity) - (l.purge ?? 0), ...(l.zAssise !== null ? [l.zAssise] : [])])
-  // par défaut : zoom sur la zone terrassée (2 m sous le fond de forme le plus bas) ; sinon sondages entiers
-  const bas = entier ? L.flatMap((l) => [(l.tn as number) - depthMax(l.sd), ...fonds]) : fonds.map((z) => z - 2)
-  const zTop = Math.ceil(Math.max(...zs) + 0.3), zBot = Math.floor(Math.min(...bas) - 0.2)
-  const pxm = Math.max(14, Math.min(80, 420 / ((zTop - zBot) || 1)))
   const H = MT + (zTop - zBot) * pxm + MB
   const Y = (z: number) => MT + (zTop - z) * pxm
   const xc = (k: number) => XS[k]
@@ -90,7 +95,6 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
     return (L[k].tn as number) * (1 - u) + (L[k + 1].tn as number) * u
   }
   // talus (pente du projet, H/V) et échelle horizontale de leur emprise
-  const pen = ok(project.terrass?.talus) ? (project.terrass!.talus as number) : TALUS
   // tracé à l'angle vrai : même échelle que la verticale, quelle que soit l'exagération des distances entre sondages
   const hx = pxm
   /** plateforme voisine (côté -1 ou +1) d'une autre plateforme, avec un fond de forme défini */
