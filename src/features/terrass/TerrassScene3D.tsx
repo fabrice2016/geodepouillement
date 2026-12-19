@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { groupColor } from '@/core/calc'
 import { fmtNum } from '@/lib/utils'
 import type { Project } from '@/core/types'
-import { bordDe, decoupe, surfaces, type Modele } from './modele'
+import { bordDe, decoupe, echantillon, surfaces, type Modele } from './modele'
 import { usePhase, usePhasage } from './phasage'
 
 const DAL_EP = 0.15 // épaisseur figurée du dallage / plancher (m)
@@ -211,12 +211,21 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         m.plots.filter((p) => Math.abs(p.zFF - e.zFF) < 0.01).forEach((p) => box(p.x, p.y, 0.3, zf - DAL_EP, p.zFF, C.sem))
       } else { slab(zf - DAL_EP, e.zFF, C.cf); slab(zf, zf - DAL_EP, C.dal) }
     })
-    // emprises : contour au fond de forme et nom
+    // emprises : contour posé sur le terrain (crête du déblai ou pied du remblai, où le terrain naturel n'est pas touché) et nom
     m.emps.forEach((e) => {
-      const col = groupColor(project, e.grp), z = ph >= 6 && e.zFini !== null ? e.zFini : e.zFF
-      const pts = [...e.pts, e.pts[0]].map(([x, y]) => new THREE.Vector3(X(x), Y(z) + 0.02, Z(y)))
-      root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, clippingPlanes: clip })))
-      if (voir.lab) { const c = e.pts.reduce((s, q) => [s[0] + q[0] / e.pts.length, s[1] + q[1] / e.pts.length], [0, 0]); label(e.grp || 'Sans ouvrage', c[0], c[1], Math.max(z, ...m.sond.map((s) => s.tn)) + 1.2 / ve, col, true) }
+      const col = groupColor(project, e.grp), pts: THREE.Vector3[] = []
+      e.pts.forEach(([xa, ya], q) => {
+        const [xb, yb] = e.pts[(q + 1) % e.pts.length], k = Math.max(1, Math.ceil(Math.hypot(xb - xa, yb - ya) / (step / 2)))
+        for (let r = 0; r < k; r++) { const x = xa + ((xb - xa) * r) / k, y = ya + ((yb - ya) * r) / k; pts.push(new THREE.Vector3(X(x), Y(echantillon(m, m.tn, x, y)) + 0.03, Z(y))) }
+      })
+      pts.push(pts[0].clone())
+      const lm = new THREE.LineBasicMaterial({ color: col, clippingPlanes: clip, depthTest: false, transparent: true, opacity: 0.9 })
+      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lm); ln.renderOrder = 6; root.add(ln)
+      if (voir.lab) {
+        const c = e.pts.reduce((s, q) => [s[0] + q[0] / e.pts.length, s[1] + q[1] / e.pts.length], [0, 0])
+        const zTop = Math.max(e.zFini ?? e.zFF, ...e.pts.map(([x, y]) => echantillon(m, m.tn, x, y)))
+        label(e.grp || 'Sans ouvrage', c[0], c[1], zTop + 1.2 / ve, col, true)
+      }
     })
     // nappe
     if (voir.nappe && m.nappe) {
@@ -229,7 +238,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
       const zb = Math.max(zBot, s.fond), r = Math.max(0.08, step * 0.18)
       const g = new THREE.CylinderGeometry(r, r, Math.max(0.01, (s.tn - zb) * ve), 10), me = new THREE.Mesh(g, mat(C.sd, 0.85))
       me.position.set(X(s.x), (Y(s.tn) + Y(zb)) / 2, Z(s.y)); me.renderOrder = 5; root.add(me)
-      if (voir.lab) label(s.nom, s.x, s.y, s.tn + 0.4 / ve)
+      if (voir.lab) { const zs = Math.max(s.tn, ph >= 4 ? echantillon(m, m.des, s.x, s.y) : s.tn); label(s.nom, s.x, s.y, zs + 0.4 / ve) }
     })
     // repère : nord
     label('N ↑', x0 + (Math.min(icut, nx) * step) / 2, y0 + ny * step + step * 2, zref, '#334155', true)

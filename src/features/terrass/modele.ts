@@ -214,3 +214,10 @@ export function decoupe(m: Modele, f: ArrayLike<number>) {
   }
   return { polys, bords }
 }
+
+/** valeur d'un champ de la grille en un point du plan (interpolation bilinéaire) */
+export function echantillon(m: Modele, f: ArrayLike<number>, x: number, y: number): number {
+  const u = Math.max(0, Math.min(m.nx - 1e-6, (x - m.x0) / m.step)), v = Math.max(0, Math.min(m.ny - 1e-6, (y - m.y0) / m.step))
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = m.nx + 1, n = j * W + i
+  return (f[n] * (1 - a) + f[n + 1] * a) * (1 - b) + (f[n + W] * (1 - a) + f[n + W + 1] * a) * b
+}

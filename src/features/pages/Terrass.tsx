@@ -101,8 +101,8 @@ export function TerrassPage() {
   // onglets Coupe / Vue de dessus / 3D (mémorisé) et modèle de terrain pour les deux derniers
   const [onglet, setOnglet0] = React.useState(() => localStorage.getItem('gd.terrass.onglet') ?? 'coupe')
   const setOnglet = (v: string) => { setOnglet0(v); try { localStorage.setItem('gd.terrass.onglet', v) } catch { /* stockage indisponible */ } }
-  const modele = React.useMemo(() => (onglet === 'coupe' ? null : construireModele(project, lignes, (sd) => posOf(project, sd))), [onglet, project, lignes])
-  const sansXY = list.some((sd) => posOf(project, sd).auto)
+  const modele = React.useMemo(() => (onglet === 'coupe' ? null : construireModele(project, toutes, (sd) => posOf(project, sd))), [onglet, project, toutes]) // tous les ouvrages du projet, quel que soit le filtre
+  const sansXY = project.sondages.some((sd) => posOf(project, sd).auto)
 
   const ajouter = (grp = groupes[0] ?? '') => editT((x) => { x.plats.push({ id: uid('pf'), nom: x.plats.some((q) => q.grp === grp) ? 'Sous-sol' : 'RDC', grp, zFini: null, ep: 0.5 }) })
   const parOuvrage = () => {
