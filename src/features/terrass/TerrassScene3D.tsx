@@ -84,11 +84,14 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
      * keep : ne garder que l'intérieur (côté ≥ 0).
      */
     type Env = { tn: number; des: number; purge: number; S: number[]; k: number }
-    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans'; keep?: boolean }
+    type Cut = { f: ArrayLike<number>; kind: 'bord' | 'dedans' | 'epais'; keep?: boolean }
     type V = { gx: number; gy: number; t: number; b: number; f: number[]; e: Env }
     const envAt = (n: number): Env => ({ tn: m.tn[n], des: m.des[n], purge: m.purge[n], S: m.S.map((q) => q[n]), k: m.emp[n] })
-    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, cuts: Cut[] = [], at?: (e: Env) => [number, number]) => {
+    const prism = (T: ArrayLike<number>, B: ArrayLike<number>, inc: (n: number) => boolean = () => true, min = 0.01, cuts0: Cut[] = [], at?: (e: Env) => [number, number]) => {
       const out: number[] = []
+      // biseau : là où le volume s'amincit jusqu'à disparaître, les cellules sont découpées sur l'épaisseur nulle (bord lisse)
+      const EPS = 0.003
+      const cuts: Cut[] = min >= 0 ? [{ f: Array.from({ length: T.length }, (_, n) => (Number.isNaN(T[n] - B[n]) ? -1 : T[n] - B[n] - EPS)), kind: 'epais', keep: true }, ...cuts0] : cuts0
       const th = (n: number) => T[n] - B[n]
       const ids = (i: number, j: number) => { const a = j * W1 + i; return [a, a + 1, a + W1 + 1, a + W1] }
       const bad = (n: number) => !inc(n) || Number.isNaN(T[n]) || Number.isNaN(B[n])
@@ -98,7 +101,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
         if (i < 0 || j < 0 || i >= icut || i >= nx || j >= ny) return false
         const c = ids(i, j)
         if (c.some(bad) || keepOut(c)) return false
-        return mixed(c) || Math.max(...c.map(th)) > min
+        return mixed(c) || Math.max(...c.map(th)) > (min >= 0 ? EPS : min)
       }
       const P = (i: number, j: number, top: boolean) => { const n = j * W1 + i; out.push(X(x0 + i * step), Y(top ? T[n] : Math.min(B[n], T[n])), Z(y0 + j * step)) }
       const wall = (a: [number, number], b: [number, number]) => { P(a[0], a[1], true); P(b[0], b[1], true); P(b[0], b[1], false); P(a[0], a[1], true); P(b[0], b[1], false); P(a[0], a[1], false) }
@@ -115,7 +118,8 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             const tn = lerp(A.e.tn, Bv.e.tn, u), k = dIn.e.k >= 0 ? dIn.e.k : A.e.k >= 0 ? A.e.k : Bv.e.k
             const des = kind === 'bord' && k >= 0 ? m.emps[k].zFF : kind === 'dedans' ? tn : lerp(A.e.des, Bv.e.des, u)
             const e: Env = { tn, des, purge: lerp(A.e.purge, Bv.e.purge, u), S: A.e.S.map((v, r2) => lerp(v, Bv.e.S[r2], u)), k }
-            const [t, b] = at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
+            let [t, b] = kind !== 'epais' && at ? at(e) : [lerp(A.t, Bv.t, u), lerp(A.b, Bv.b, u)]
+            if (kind === 'epais') { e.des = lerp(A.e.des, Bv.e.des, u); t = b = Math.min(t, b) } // épaisseur nulle sur le biseau
             const X0: V = { gx: lerp(A.gx, Bv.gx, u), gy: lerp(A.gy, Bv.gy, u), t, b, f: A.f.map((v, r2) => lerp(v, Bv.f[r2], u)), e }
             pos.push(X0); neg.push(X0)
           }
@@ -137,7 +141,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
             polys = nxt
           })
           for (const pl of polys) {
-            if (Math.max(...pl.map((v) => v.t - v.b)) <= 0.002) continue
+            if (Math.max(...pl.map((v) => v.t - v.b)) <= 1e-4) continue
             for (let q = 1; q + 1 < pl.length; q++) { pt(pl[0], true); pt(pl[q], true); pt(pl[q + 1], true); pt(pl[0], false); pt(pl[q + 1], false); pt(pl[q], false) }
           }
         }
