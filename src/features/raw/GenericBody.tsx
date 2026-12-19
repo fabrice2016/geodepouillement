@@ -18,6 +18,7 @@ import { CbrViz, ProctorViz, ScissoViz } from './LabExtra'
 import { LAB_REP } from '@/core/raw/api'
 import { useProject } from '@/store/project'
 import { ProfilCard } from './PressioBody'
+import { ForeuseChoix } from './ForeuseChoix'
 
 const fx = (v: unknown, d = 2) => (typeof v === 'number' && isFinite(v) ? fmtNum(v, d) : '—')
 
@@ -82,6 +83,7 @@ export function GenericBody({ e, R }: { e: Essai; R: RawResult }) {
       </TabsContent>
 
       <TabsContent value="params" className="mt-0"><Card><CardContent className="space-y-4 p-4">
+        {e.key === 'forage' && <ForeuseChoix e={e} />}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{champs.map((c) => <ChampInput key={c.k} e={e} c={c} scope="par" />)}{!champs.length && <p className="text-sm text-muted-foreground">Aucun réglage pour cet essai.</p>}</div>
       </CardContent></Card></TabsContent>
       {C.brut && <TabsContent value="releves" className="mt-0"><Card><CardContent className="p-4"><Releves e={e} /></CardContent></Card></TabsContent>}

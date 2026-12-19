@@ -1,5 +1,8 @@
 import * as React from 'react'
-import { AlertTriangle, Copy, Gauge, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Copy, Drill, Gauge, Plus, Trash2 } from 'lucide-react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useUI } from '@/store/ui'
+import { ForeusesTab } from './ForeusesTab'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,15 +28,33 @@ const geo: [string, string, string, string][] = [
   ['pm', 'pm : résistance propre de la membrane', 'MPa', ''], ['pel', 'pel : résistance propre de la sonde', 'MPa', ''],
 ]
 
+/** Page « Étalonnage & calibrage » : sondes pressiométriques et foreuses des paramètres de forage */
 export function SondesPage() {
+  const tab = useUI((s) => s.etalTab ?? 'sondes')
+  return (
+    <div className="space-y-4 p-3">
+      <PageHeader title="Étalonnage & calibrage" description="Bibliothèque du matériel : sondes pressiométriques (calibrage et étalonnage, NF EN ISO 22476‑4) et foreuses des paramètres de forage (constantes et étalonnage à vide, NF EN ISO 22476‑15). Modifier un étalonnage recalcule les essais rattachés." />
+      <Tabs value={tab} onValueChange={(v) => useUI.getState().set({ etalTab: v as 'sondes' | 'forage' })}>
+        <TabsList><TabsTrigger value="sondes"><Gauge /> Sondes pressiométriques</TabsTrigger><TabsTrigger value="forage"><Drill /> Paramètres de forage</TabsTrigger></TabsList>
+        <TabsContent value="sondes" className="mt-4"><SondesTab /></TabsContent>
+        <TabsContent value="forage" className="mt-4"><ForeusesTab /></TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function SondesTab() {
   const project = useProject((s) => s.project)
   const { sondes, essais } = depOf(project)
   const [selId, setSelId] = React.useState('')
   const s = sondes.find((x) => x.id === selId) ?? sondes[0]
   const used = (id: string) => essais.filter((e) => e.sonde === id).length
   return (
-    <div className="space-y-5 p-3">
-      <PageHeader title="Sondes et étalonnages" description="Bibliothèque des sondes pressiométriques : calibrage (dilatation propre a, Vp, Vc) et étalonnage à l’air pe(Vr), NF EN ISO 22476‑4, B.4. Une sonde est réutilisée par tous les essais qui s’y rattachent ; modifier son étalonnage recalcule ces essais." actions={<Button onClick={() => setSelId(sondeActions.add())}><Plus /> Nouvelle sonde</Button>} />
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="max-w-3xl text-sm text-muted-foreground">Calibrage (dilatation propre a, Vp, Vc) et étalonnage à l’air pe(Vr), NF EN ISO 22476‑4, B.4. Une sonde est réutilisée par tous les essais qui s’y rattachent ; modifier son étalonnage recalcule ces essais.</p>
+        <Button onClick={() => setSelId(sondeActions.add())}><Plus /> Nouvelle sonde</Button>
+      </div>
       {!sondes.length ? (
         <EmptyState icon={<Gauge />} title="Aucune sonde" description="Créez une sonde pour y saisir sa géométrie et ses relevés de calibrage et d’étalonnage, puis rattachez-la à vos essais pressiométriques (onglet Paramètres de l’essai).">
           <Button onClick={() => setSelId(sondeActions.add())}><Plus /> Nouvelle sonde</Button></EmptyState>

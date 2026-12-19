@@ -11,6 +11,18 @@ export interface Essai {
   sonde: string | null; maj?: string; ovr?: Record<string, number>; [k: string]: any
 }
 export interface Sonde { id: string; name: string; [k: string]: any }
+/** Constantes d'une foreuse recopiées dans les essais MWD rattachés */
+export const FOREUSE_CST = [
+  { k: 'Sv', l: 'Sv : section du vérin de poussée', u: 'cm²', d: 2 }, { k: 'km', l: 'km : constante du moteur de rotation', u: 'N·m/bar', d: 3 },
+  { k: 'Dt', l: 'Dt : diamètre du taillant', u: 'mm', d: 0 }, { k: 'Nrot', l: 'Vitesse de rotation', u: 'tr/min', d: 0 },
+] as const
+/** Étalonnage à vide (début / fin de forage) des paramètres VIA, PO, CR, PI */
+export const FOREUSE_CAL = [
+  { p: 'VIA', u: 'm/h', d: 'cVIAd', f: 'cVIAf' }, { p: 'PO', u: 'bar', d: 'cPOd', f: 'cPOf' },
+  { p: 'CR', u: 'bar', d: 'cCRd', f: 'cCRf' }, { p: 'PI', u: 'bar', d: 'cPId', f: 'cPIf' },
+] as const
+/** Foreuse (atelier de forage) : constantes et étalonnage à vide proposé par défaut aux forages rattachés */
+export interface Foreuse { id: string; nom: string; cal: Record<string, number | null>; com: string; [k: string]: any }
 export interface RawResult {
   out: Record<string, number | null>; flags: { l: string; t: string }[]; kpis?: { l: string; v: string; u: string; na?: boolean; adj?: boolean }[]
   chips?: [string, string][]; rows?: Record<string, number | null>[]; pts?: any[]; n?: number; [k: string]: any
@@ -28,9 +40,9 @@ const S: any = { proj: null, dep: { fv: 2, essais: [], sondes: [] } }
 export const engine = createEngine(S)
 export const CAT: Record<string, Catalogue> = engine.CATALOGUE
 
-export const depOf = (p: Project): { essais: Essai[]; sondes: Sonde[] } => {
+export const depOf = (p: Project): { essais: Essai[]; sondes: Sonde[]; foreuses: Foreuse[] } => {
   const d = p.depouillement as any
-  return { essais: d?.essais ?? [], sondes: d?.sondes ?? [] }
+  return { essais: d?.essais ?? [], sondes: d?.sondes ?? [], foreuses: d?.foreuses ?? [] }
 }
 
 let last: Project | null = null
@@ -73,7 +85,7 @@ export const computeEssai = (project: Project, e: Essai): RawResult => useEngine
 export function normalizeDep(dep: any, sondageIds: Set<string>) {
   if (!dep || !Array.isArray(dep.essais)) return dep
   const essais = dep.essais.map((e: any) => engine.normEssai(JSON.parse(JSON.stringify(e)))).filter((e: any) => e && sondageIds.has(e.sd))
-  return { ...dep, essais, sondes: Array.isArray(dep.sondes) ? dep.sondes : [] }
+  return { ...dep, essais, sondes: Array.isArray(dep.sondes) ? dep.sondes : [], foreuses: Array.isArray(dep.foreuses) ? dep.foreuses.filter((f: any) => f && f.id).map((f: any) => ({ nom: 'Foreuse', com: '', ...f, cal: f.cal && typeof f.cal === 'object' ? f.cal : {} })) : [] }
 }
 
 /** Ligne(s) transmise(s) à la synthèse pour un essai retenu */

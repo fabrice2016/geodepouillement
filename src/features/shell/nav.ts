@@ -28,7 +28,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
       { page: 'mesures', label: 'Mesures', icon: Table2, hint: 'Valeurs retenues par sondage' },
       { page: 'agress', label: 'Essais au laboratoire', icon: TestTubes, hint: 'Synthèse des essais de laboratoire, agressivité des sols et eaux vis-à-vis du béton (NF EN 206), import des rapports PDF' },
       { page: 'eau', label: 'Essais d’eau', icon: Droplets, hint: 'Dépouillement des essais de perméabilité : Porchet, Matsuo, charge constante, Lefranc à débit constant (NF EN ISO 22282-2), Lugeon, suivi piézométrique' },
-      { page: 'sondes', label: 'Sondes', icon: Gauge, hint: 'Étalonnage et calibrage des sondes pressiométriques' },
+      { page: 'sondes', label: 'Étalonnage & calibrage', icon: Gauge, hint: 'Sondes pressiométriques (calibrage, étalonnage) et foreuses des paramètres de forage (étalonnage à vide)' },
     ],
   },
   {

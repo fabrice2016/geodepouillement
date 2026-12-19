@@ -65,6 +65,8 @@ interface Prefs {
   planGrid?: boolean
   /** rayon de la légende géologique autour du chantier (m) */
   geolR?: number
+  /** onglet ouvert de la page Étalonnage & calibrage */
+  etalTab?: 'sondes' | 'forage'
   planBg: PlanBg
   rawSel: string
   cp: CoupeCfg

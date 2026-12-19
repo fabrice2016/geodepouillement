@@ -1,6 +1,6 @@
 import type { Draft } from 'immer'
 import { DATA_KEYS } from '@/core/catalog'
-import { depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai } from '@/core/raw/api'
+import { FOREUSE_CAL, FOREUSE_CST, depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai, type Foreuse } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
 import { uid } from '@/core/geocore'
 import { nameKey } from '@/lib/niveau'
@@ -9,8 +9,8 @@ import { useProject } from './project'
 export const ensureDep = (d: Draft<Project>) => {
   if (!d.depouillement) (d as any).depouillement = { app: 'DepouillementEssais', version: 2, essais: [], sondes: [] }
   const dep = d.depouillement as any
-  dep.essais ||= []; dep.sondes ||= []
-  return dep as { essais: Essai[]; sondes: any[] }
+  dep.essais ||= []; dep.sondes ||= []; dep.foreuses ||= []
+  return dep as { essais: Essai[]; sondes: any[]; foreuses: Foreuse[] }
 }
 
 /** Recalcule les mesures des sondages à partir des essais retenus (une même clé d'essai = un seul régime : brut → mesures) */
@@ -70,6 +70,60 @@ export const sondeActions = {
   remove(id: string) {
     useProject.getState().edit((d) => { const dep = ensureDep(d); dep.sondes = dep.sondes.filter((x) => x.id !== id); dep.essais.forEach((e) => { if (e.sonde === id) e.sonde = null }) }, { merge: 'sonde-del-' + id })
     syncMeasures('sonde-del-' + id)
+  },
+}
+
+const CAL_K = FOREUSE_CAL.flatMap((c) => [c.d, c.f]) as string[]
+const vide = (v: unknown) => typeof v !== 'number' || !isFinite(v)
+/** Recopie les constantes de la foreuse dans un essai MWD ; l'étalonnage par défaut ne remplit que les valeurs vides (sauf force) */
+function applyForeuse(e: Draft<Essai>, f: Foreuse, cal: 'vides' | 'tout' | 'non' = 'vides') {
+  e.par ||= {}
+  FOREUSE_CST.forEach((c) => { if (!vide(f[c.k])) e.par[c.k] = f[c.k] })
+  if (cal !== 'non') CAL_K.forEach((k) => { if (!vide(f.cal?.[k]) && (cal === 'tout' || vide(e.par[k]))) e.par[k] = f.cal[k] })
+}
+
+/** Bibliothèque des foreuses (paramètres de forage MWD) */
+export const foreuseActions = {
+  add(nom?: string) {
+    const st = useProject.getState()
+    const f: Foreuse = { id: uid('FO'), nom: nom ?? `Foreuse ${depOf(st.project).foreuses.length + 1}`, cal: {}, com: '' }
+    st.edit((d) => { ensureDep(d).foreuses.push(f) }, { merge: 'foreuse-' + f.id })
+    return f.id
+  },
+  /** Modifie la foreuse ; ses constantes sont recopiées dans les forages rattachés */
+  patch(id: string, fn: (f: Foreuse) => void) {
+    useProject.getState().edit((d) => {
+      const dep = ensureDep(d), f = dep.foreuses.find((x) => x.id === id); if (!f) return
+      fn(f as Foreuse)
+      dep.essais.forEach((e) => { if (e.foreuse === id) applyForeuse(e as Draft<Essai>, f as Foreuse, 'non') })
+    }, { merge: 'foreuse-' + id })
+    syncMeasures('foreuse-' + id)
+  },
+  duplicate(id: string) {
+    const st = useProject.getState(), src = depOf(st.project).foreuses.find((x) => x.id === id)
+    if (!src) return null
+    const c = JSON.parse(JSON.stringify(src)) as Foreuse; c.id = uid('FO'); c.nom = src.nom + ' (copie)'
+    st.edit((d) => { ensureDep(d).foreuses.push(c) }, { merge: 'foreuse-' + c.id })
+    return c.id
+  },
+  remove(id: string) {
+    useProject.getState().edit((d) => { const dep = ensureDep(d); dep.foreuses = dep.foreuses.filter((x) => x.id !== id); dep.essais.forEach((e) => { if (e.foreuse === id) e.foreuse = null }) }, { merge: 'foreuse-del-' + id })
+  },
+  /** Rattache des forages MWD à une foreuse (null : détache) */
+  attach(essaiIds: string[], id: string | null) {
+    useProject.getState().edit((d) => {
+      const dep = ensureDep(d), f = id ? dep.foreuses.find((x) => x.id === id) : null
+      dep.essais.forEach((e) => { if (essaiIds.includes(e.id) && e.key === 'forage') { e.foreuse = f ? f.id : null; if (f) applyForeuse(e as Draft<Essai>, f as Foreuse) } })
+    }, { merge: 'foreuse-att-' + essaiIds.join(',') })
+    syncMeasures('foreuse-att')
+  },
+  /** Recopie l'étalonnage par défaut de la foreuse dans ses forages : valeurs vides seulement, ou toutes */
+  applyCal(id: string, mode: 'vides' | 'tout') {
+    useProject.getState().edit((d) => {
+      const dep = ensureDep(d), f = dep.foreuses.find((x) => x.id === id); if (!f) return
+      dep.essais.forEach((e) => { if (e.foreuse === id) applyForeuse(e as Draft<Essai>, f as Foreuse, mode) })
+    }, { merge: 'foreuse-cal-' + id })
+    syncMeasures('foreuse-cal-' + id)
   },
 }
 
