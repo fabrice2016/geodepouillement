@@ -152,43 +152,65 @@ export function ProfilsPage() {
 
   /** Vue côte à côte : un petit profil par sondage (avec sa colonne de couches) ou par groupe, mêmes axes */
   const multiples = () => {
+    // paramètres tracés : le paramètre choisi, puis ceux ajoutés plus bas (« + Ajouter un paramètre ») : une colonne chacun dans chaque panneau
+    const defs = [{ o: cur, ser: shown, lg: useLog }, ...extraOpts.map((o) => {
+      const ser = shown.map((x) => ({ ...x, pts: pointsOf(project, x.s, o, 0.25) as { z: number; v: number }[] }))
+      const vs = ser.flatMap((x) => x.pts.map((p) => p.v))
+      return { o, ser, lg: log && !!o.param.log && vs.length > 0 && vs.every((v) => v > 0) }
+    })]
+    const nd = defs.length
+    const scD = defs.map((d, j) => (j === 0 ? sc : echelle(d.ser.flatMap((x) => x.pts.map((p) => p.v)), d.lg)))
+    const lbl = (o: (typeof defs)[number]['o']) => `${o.param.l}${o.unit ? ` (${o.unit})` : ''}`
     const panels = vue === 'sd'
       ? shown.map((x) => ({ key: x.s.id, titre: x.s.name, sous: x.s.grp ?? '', xs: [x] }))
       : [...new Set(shown.map((x) => x.s.grp ?? ''))].sort((a, b) => (a ? (b ? a.localeCompare(b, 'fr', { numeric: true }) : -1) : 1)).map((g) => { const xs = shown.filter((x) => (x.s.grp ?? '') === g); return { key: g || '__sans', titre: g || 'Sans groupe', sous: `${xs.length} sondage(s)`, xs } })
     if (!panels.length) return <p className="p-6 text-sm text-muted-foreground">Aucun sondage coché.</p>
-    // autant de colonnes que la largeur le permet, lignes équilibrées, chaque panneau étiré à la largeur disponible
-    const dispo = Math.max(320, larg || 1000), minPW = vue === 'sd' ? 150 : 240
+    // autant de colonnes que la largeur le permet, lignes équilibrées, chaque panneau étiré à la largeur disponible ; plus large s'il porte plusieurs paramètres
+    const dispo = Math.max(320, larg || 1000), minPW = (vue === 'sd' ? 150 : 240) * (1 + 0.75 * (nd - 1))
     const c0 = Math.min(panels.length, Math.max(1, Math.floor(dispo / minPW))), rows = Math.ceil(panels.length / c0), cols = Math.ceil(panels.length / rows)
-    const PW = dispo / cols, PH = rows === 1 ? Math.max(360, Math.min(620, window.innerHeight - 330)) : 400, pl = 34, pr = 10, pt = 40, pb = 28
+    const PW = dispo / cols, PH = rows === 1 ? Math.max(360, Math.min(620, window.innerHeight - 330)) : 400, pl = 34, pr = 10, pt = nd > 1 ? 54 : 40, pb = 28, gap = 12
     const W2 = cols * PW, H2 = rows * PH
     return (
-      <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full select-none" role="img" aria-label={`Profils de ${cur.label}, côte à côte`}>
+      <svg ref={svgRef} viewBox={`0 0 ${W2} ${H2}`} className="block h-auto w-full select-none" role="img" aria-label={`Profils de ${defs.map((d) => d.o.label).join(', ')}, côte à côte`}>
         {fg.defs}
         {panels.map((P, n) => {
           const ox = (n % cols) * PW, oy = Math.floor(n / cols) * PH, x0 = ox + pl, x1 = ox + PW - pr, y0 = oy + pt, y1 = oy + PH - pb
-          const pv = parPanneau ? P.xs.flatMap((x) => x.pts.map((p) => p.v)) : vals
-          const ps = parPanneau ? echelle(pv, useLog && pv.every((v) => v > 0)) : sc, pxt = ps.xt
-          const Xp = (v: number) => x0 + ps.frac(v) * (x1 - x0), Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
-          const labs = lab === 'none' ? [] : placer(P.xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), P.xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [x0 + 1, y0 + 1, x1 - 1, y1 - 1], 9.5)
+          const cw = (x1 - x0 - (nd - 1) * gap) / nd, Yp = (z: number) => y0 + (z / zmax) * (y1 - y0)
+          const ids = new Set(P.xs.map((x) => x.s.id))
           return (
             <g key={P.key}>
               <text x={ox + pl} y={oy + 16} fontSize={13} fontWeight={700} fill="hsl(var(--foreground))">{P.titre}</text>
               <text x={ox + pl} y={oy + 30} fontSize={10} fill="hsl(var(--muted-foreground))">{P.sous}</text>
-              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke="hsl(var(--border))" />
-              {zt.map((z) => <g key={z}><line x1={x0} x2={x1} y1={Yp(z)} y2={Yp(z)} stroke="hsl(var(--border))" strokeOpacity={0.6} />{<text x={x0 - 4} y={Yp(z) + 3.5} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{z}</text>}</g>)}
-              {pxt.map((v, i) => <line key={'gx' + i} x1={Xp(v)} x2={Xp(v)} y1={y0} y2={y1} stroke="hsl(var(--border))" strokeOpacity={0.6} strokeDasharray="2 3" />)}
-              {pxt.filter((_, i) => pxt.length <= Math.max(3, Math.floor((x1 - x0) / 34)) || i % 2 === 0 || i === pxt.length - 1).map((v, i, arr) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{ps.fmt(v)}</text>)}
-              {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'}><title>{project.layers.find((l) => l.id === t.layerId)?.name ?? ''}</title></rect>)}
-              {vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={x0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
-              {P.xs.map((x) => <g key={x.s.id}>
-                {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
-                {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
-              </g>)}
-              {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
+              {zt.map((z) => <text key={z} x={x0 - 4} y={Yp(z) + 3.5} textAnchor="end" fontSize={9.5} fill="hsl(var(--muted-foreground))">{z}</text>)}
+              {defs.map((d, j) => {
+                const cx0 = x0 + j * (cw + gap), cx1 = cx0 + cw
+                const xs = d.ser.filter((x) => ids.has(x.s.id))
+                const pv = parPanneau ? xs.flatMap((x) => x.pts.map((p) => p.v)) : []
+                const ps = parPanneau ? echelle(pv, d.lg && pv.every((v) => v > 0)) : scD[j], pxt = ps.xt
+                const Xp = (v: number) => cx0 + ps.frac(v) * (cx1 - cx0)
+                const labs = lab === 'none' ? [] : placer(xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [cx0 + 1, y0 + 1, cx1 - 1, y1 - 1], 9.5)
+                return (
+                  <g key={d.o.id}>
+                    {nd > 1 && <text x={cx0} y={y0 - 6} fontSize={9.5} fontWeight={600} fill="hsl(var(--muted-foreground))">{lbl(d.o)}<title>{lbl(d.o)}</title></text>}
+                    <rect x={cx0} y={y0} width={cx1 - cx0} height={y1 - y0} fill="none" stroke="hsl(var(--border))" />
+                    {zt.map((z) => <line key={z} x1={cx0} x2={cx1} y1={Yp(z)} y2={Yp(z)} stroke="hsl(var(--border))" strokeOpacity={0.6} />)}
+                    {pxt.map((v, i) => <line key={'gx' + i} x1={Xp(v)} x2={Xp(v)} y1={y0} y2={y1} stroke="hsl(var(--border))" strokeOpacity={0.6} strokeDasharray="2 3" />)}
+                    {pxt.filter((_, i) => pxt.length <= Math.max(3, Math.floor((cx1 - cx0) / 34)) || i % 2 === 0 || i === pxt.length - 1).map((v, i, arr) => <text key={i} x={Xp(v)} y={y1 + 13} textAnchor={i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle'} fontSize={9.5} fill="hsl(var(--muted-foreground))">{ps.fmt(v)}</text>)}
+                    {j === 0 && vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top).map((t) => <rect key={t.id} x={cx0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={project.layers.find((l) => l.id === t.layerId)?.color ?? '#ccc'}><title>{project.layers.find((l) => l.id === t.layerId)?.name ?? ''}</title></rect>)}
+                    {j === 0 && vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={cx0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
+                    {xs.map((x) => <g key={x.s.id}>
+                      {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
+                      {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
+                    </g>)}
+                    {!xs.some((x) => x.pts.length) && <text x={(cx0 + cx1) / 2} y={(y0 + y1) / 2} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">aucune mesure</text>}
+                    {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
+                  </g>
+                )
+              })}
             </g>
           )
         })}
-        <text x={W2 / 2} y={H2 - 4} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{cur.param.l}{cur.unit ? ` (${cur.unit})` : ''} · profondeur (m/TN)</text>
+        <text x={W2 / 2} y={H2 - 4} textAnchor="middle" fontSize={11} fill="hsl(var(--foreground))">{defs.map((d) => lbl(d.o)).join(' · ')} · profondeur (m/TN)</text>
       </svg>
     )
   }
