@@ -1,20 +1,70 @@
 import * as React from 'react'
 import { ChevronRight, Info } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { Tip } from '@/components/ui/tooltip'
+import { usePageSlot } from '@/components/pageSlot'
 import { cn } from '@/lib/utils'
 import { parseNum } from '@/lib/io'
 
 /**
- * En-tête de page compact, identique sur toutes les pages : titre court, aide en bulle (ⓘ), actions à droite.
- * Le nom de la page figure déjà dans le fil d'Ariane ; la description longue passe dans la bulle.
+ * En-tête de page : il ne prend pas de ligne à lui. Aide (ⓘ), sous-titre et boutons vont dans la barre du haut,
+ * à côté du fil d'Ariane qui donne déjà le nom de la page ; le titre reste dans un h1 lu par les lecteurs d'écran.
+ * `keepTitle` affiche aussi le titre dans la barre (titre variable, ex. nom du sondage).
+ * Sans barre du haut (impression, test isolé), l'en-tête reste à sa place, sur une ligne.
  */
-export function PageHeader({ title, description, sub, actions, className }: { title: string; description?: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
+/**
+ * Place des boutons de page dans la barre du haut, par paliers : le sous-titre se coupe d'abord (CSS), puis
+ * 1 = icônes seules, texte en infobulle (data-compact, voir index.css), 2 = en dernier recours, l'emplacement passe sur une
+ * seconde ligne de la barre (data-wrap). On revient au palier précédent quand la barre retrouve la largeur mesurée au moment
+ * de la réduction (largeur de la barre entière : elle ne change pas quand l'emplacement passe à la ligne).
+ */
+function useCompact(slot: HTMLElement | null) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !slot || typeof ResizeObserver === 'undefined') return
+    let niv = 0
+    const besoin = [0, 0, 0]
+    const barre = slot.parentElement ?? slot
+    const deborde = () => slot.scrollWidth > slot.clientWidth + 1
+    const appliquer = () => {
+      el.toggleAttribute('data-compact', niv >= 1); slot.toggleAttribute('data-wrap', niv >= 2)
+      el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+        if (!b.querySelector(':scope > svg:first-child') || b.getAttribute('aria-label')) return
+        if (niv >= 1) { if (!b.title) { b.title = b.textContent?.trim() ?? ''; b.dataset.titreAuto = '1' } } else if (b.dataset.titreAuto) { b.removeAttribute('title'); delete b.dataset.titreAuto }
+      })
+    }
+    const maj = () => {
+      while (niv > 0 && barre.clientWidth > besoin[niv]) { niv--; appliquer() }
+      while (niv < 2 && deborde()) { niv++; besoin[niv] = barre.clientWidth + 1; appliquer() }
+    }
+    maj()
+    const ro = new ResizeObserver(maj); ro.observe(barre); ro.observe(el)
+    return () => { ro.disconnect(); slot.removeAttribute('data-wrap') }
+  }, [slot])
+  return ref
+}
+
+export function PageHeader({ title, description, sub, actions, className, keepTitle }: { title: string; description?: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; className?: string; keepTitle?: boolean }) {
+  const slot = usePageSlot((s) => s.el)
+  const acts = useCompact(slot)
+  const info = description && <Tip label={<span className="block max-w-sm text-xs leading-relaxed">{description}</span>}><button type="button" aria-label="À propos de cette page" className="shrink-0 rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"><Info className="h-4 w-4" /></button></Tip>
+  // rien n'est rendu dans la page elle-même : pas de ligne ni d'espacement perdus au-dessus du contenu
+  if (slot) return createPortal(<>
+      <h1 className="sr-only">{title}</h1>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {info}
+        {keepTitle && <span className="shrink-0 text-sm font-semibold">{title}</span>}
+        {sub && <span className="truncate text-sm text-muted-foreground">{keepTitle ? '· ' : ''}{sub}</span>}
+      </div>
+      {actions && <div ref={acts} data-acts className="ml-auto flex shrink-0 items-center justify-end gap-1.5 [&_button]:h-8">{actions}</div>}
+    </>, slot)
   return (
     <div className={cn('flex min-h-9 flex-wrap items-center justify-between gap-3', className)}>
       <div className="flex min-w-0 items-center gap-1.5">
         <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
         {sub && <span className="truncate text-sm text-muted-foreground">· {sub}</span>}
-        {description && <Tip label={<span className="block max-w-sm text-xs leading-relaxed">{description}</span>}><button type="button" aria-label="À propos de cette page" className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"><Info className="h-4 w-4" /></button></Tip>}
+        {info}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 [&_button]:h-8">{actions}</div>}
     </div>

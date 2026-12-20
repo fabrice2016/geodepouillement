@@ -14,6 +14,7 @@ import { useUI } from '@/store/ui'
 import { HistoryDialog } from './HistoryDialog'
 import { IMPORT_FORMATS, IMPORT_LABEL, useImportAll } from './ImportAllButton'
 import { PAGE_GROUP, PAGE_TITLE } from './nav'
+import { setPageSlot } from '@/components/pageSlot'
 import { toast } from 'sonner'
 
 /** Pages filtrées par groupe (useVisible) : le filtre doit y être visible, sinon il agit en silence */
@@ -40,7 +41,7 @@ export function Topbar() {
   const go = (d: number) => { if (!list.length) return; useProject.getState().setActive(list[(idx + d + list.length) % list.length].id) }
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b py-1.5 print:hidden bg-background/80 px-4 backdrop-blur">
       <nav aria-label="Fil d’Ariane" className="mr-2 hidden items-center gap-1.5 whitespace-nowrap text-sm sm:flex"><span className="text-muted-foreground">{PAGE_GROUP[page]}</span><ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" /><span aria-current="page" className="font-semibold">{PAGE_TITLE[page]}</span></nav>
 
       {WITH_CONTEXT.has(page) && project.sondages.length > 0 && (
@@ -68,10 +69,13 @@ export function Topbar() {
         </div>
       )}
 
-      <div className="ml-auto flex items-center gap-1">
-        <Button variant="outline" size="sm" className="mr-1 hidden h-8 w-48 justify-start gap-2 text-muted-foreground lg:flex" onClick={() => setCmd(true)}>
-          <CmdIcon className="!size-3.5" /> Rechercher… <kbd className="ml-auto rounded border bg-muted px-1.5 text-[11px] font-medium">Ctrl K</kbd>
-        </Button>
+      {/* aide, sous-titre et boutons de la page (PageHeader) */}
+      <div ref={setPageSlot} data-page-slot className="flex min-w-0 flex-1 items-center gap-2" />
+
+      <div className="flex shrink-0 items-center gap-1">
+        <Tip label="Rechercher (Ctrl K)"><Button variant="outline" size="sm" className="mr-1 h-8 gap-2 text-muted-foreground 2xl:w-48 2xl:justify-start" onClick={() => setCmd(true)} aria-label="Rechercher">
+          <CmdIcon className="!size-3.5" /><span className="hidden 2xl:inline">Rechercher…</span><kbd className="ml-auto hidden rounded border bg-muted px-1.5 text-[11px] font-medium 2xl:inline">Ctrl K</kbd>
+        </Button></Tip>
         <Tip label="Annuler (Ctrl+Z)"><Button variant="ghost" size="icon" disabled={!past} onClick={undo} aria-label="Annuler"><Undo2 /></Button></Tip>
         <Tip label="Rétablir (Ctrl+Maj+Z)"><Button variant="ghost" size="icon" disabled={!future} onClick={redo} aria-label="Rétablir"><Redo2 /></Button></Tip>
 

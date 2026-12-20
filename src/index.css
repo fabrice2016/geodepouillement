@@ -72,6 +72,10 @@
   ::selection { background: hsl(var(--primary) / 0.2); }
 }
 @layer components {
+  /* boutons de page dans la barre du haut, faute de place : icône seule (voir useCompact dans common.tsx) */
+  [data-acts][data-compact] button:has(> svg:first-child) { font-size: 0; gap: 0; padding-left: .5rem; padding-right: .5rem }
+  [data-page-slot][data-wrap] { order: 99; flex-basis: 100% }
+
   .num { @apply tabular-nums; font-size: 0.8125rem; font-feature-settings: 'tnum', 'cv11', 'ss01'; letter-spacing: -0.005em; }
   .gd-handle:focus-visible > rect, .gd-handle:focus-visible > circle { stroke: hsl(var(--ring)); stroke-width: 3; }
   .scroll-thin { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }

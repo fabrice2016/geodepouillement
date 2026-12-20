@@ -25,3 +25,23 @@ for (const w of [1440, 1240]) test(`Terrassements (${w} px) : la pilule de phasa
   await expect(page.getByText(/Démonstration chargée/)).toBeHidden({ timeout: 10000 })
   await pil.screenshot({ path: `test-results/pilule-phasage-${w}.png` })
 })
+
+test('Terrassements : la pilule ne se décale pas d’une phase à l’autre', async ({ page }) => {
+  await page.setViewportSize({ width: 1240, height: 900 })
+  await page.addInitScript(() => { localStorage.setItem('gd.terrass.phasage', '1'); localStorage.setItem('gd.terrass.ph8', '1') })
+  await chargerDemo(page)
+  const z = await projet<number>(page, 'p => { const t = p.sondages.map((s) => s.zTN ?? s.z ?? s.cote).filter((v) => typeof v === "number"); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0 }')
+  await modifier(page, `d => { d.terrass ??= { plats: [], forc: {} }; d.terrass.plats.push({ id: 'pfT', nom: 'RDC', grp: d.sondages[0].grp ?? '', zFini: ${z}, ep: 0.5 }) }`)
+  await aller(page, 'terrass')
+  await page.getByRole('button', { name: 'Plateformes projetées' }).hover()
+  await page.mouse.wheel(0, 900)
+  const pil = page.getByRole('region', { name: 'Phasage des travaux' })
+  await expect(pil).toBeVisible()
+  const suiv = pil.getByRole('button', { name: 'Phase suivante' })
+  const pos = async () => { const a = (await pil.getByRole('button', { name: 'Phase précédente' }).boundingBox())!, b = (await suiv.boundingBox())!; return [Math.round(a.x), Math.round(b.x)] }
+  const ref = await pos()
+  for (let i = 0; i < 7 && await suiv.isEnabled(); i++) {
+    await suiv.click()
+    expect(await pos()).toEqual(ref)
+  }
+})

@@ -110,7 +110,7 @@ function Detail({ id }: { id: string }) {
 
   return (
     <div className="space-y-5 p-3">
-      <PageHeader title={sd.name} sub={`${fmtNum(total, 1)} m de strates · ${countRows(sd)} mesures · ${Object.keys(sd.data).length} type(s) d’essai`}
+      <PageHeader keepTitle title={sd.name} sub={`${fmtNum(total, 1)} m de strates · ${countRows(sd)} mesures · ${Object.keys(sd.data).length} type(s) d’essai`}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => setPage('mesures')}>Mesures</Button>
           <Button variant="outline" size="sm" onClick={() => setPage('coupe')}>Coupe</Button>
