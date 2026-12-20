@@ -161,6 +161,7 @@ export const paramsOf = (key: string) => PARAMS[key]
 
 /** Valeur d'un paramètre (colonne ou calculé) pour une ligne */
 export const pv = (testKey: string, p: Param, r: Row, c: Ctx): number | null => {
+  if (r['x_' + p.id] === 1) return null // paramètre écarté pour cet essai seulement
   if (p.derived) {
     const f = DERIVED_FN[`${testKey}.${p.id}`]
     const v = f ? f(r, c) : null

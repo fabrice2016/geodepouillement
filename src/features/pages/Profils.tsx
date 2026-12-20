@@ -14,7 +14,7 @@ import { depthMax, groupColor, groupsOf, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { gdLire } from '@/features/guide/guide'
 import { CAT, computeEssai, depOf, rowsFor, type Statut } from '@/core/raw/api'
-import { pv } from '@/core/catalog'
+import { paramsOf, pv } from '@/core/catalog'
 import { useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
@@ -70,16 +70,16 @@ export function ProfilsPage() {
   const [merged, setMerged] = React.useState(true) // paramètres superposés dans un tableau unique
   React.useEffect(() => { setSels([]) }, [cur?.id])
   // clic sur un point ou sa valeur : statut de l'essai (retenu, à revoir, écarté)
-  const [menu, setMenu] = React.useState<{ x: number; y: number; eid: string } | null>(null)
+  const [menu, setMenu] = React.useState<{ x: number; y: number; eid: string; pid: string; pl: string } | null>(null)
   // essais écartés ou à revoir du paramètre affiché : absents des mesures, montrés à part (en creux) pour pouvoir les retenir de nouveau ;
   // pas pour les essais en continu (paramètres de forage…), dont le statut vaut pour tout l'enregistrement
   const horsDe = React.useCallback((o: NonNullable<typeof cur>) => {
     if (CAT[o.test]?.profile) return []
     const ids = new Set(list.map((s) => s.id))
     // même chemin que les mesures retenues : lignes de l'essai, puis valeur du paramètre (pv), pour tous les paramètres (EM, Pl*, Pf…)
-    return depOf(project).essais.filter((e) => ids.has(e.sd) && e.key === o.test && e.statut !== 'retenu').flatMap((e) => {
+    return depOf(project).essais.filter((e) => ids.has(e.sd) && e.key === o.test && (e.statut !== 'retenu' || (Array.isArray(e.exclP) && e.exclP.includes(o.param.id)))).flatMap((e) => {
       const sd = list.find((q) => q.id === e.sd)!
-      return rowsFor(project, e).flatMap((r) => { const v = pv(o.test, o.param, r, { proj: project, sd }); return typeof v === 'number' && Number.isFinite(v) ? [{ eid: e.id, sd: e.sd, z: typeof r.z === 'number' ? r.z : e.z, v, st: e.statut }] : [] }).slice(0, 1)
+      return rowsFor(project, e).flatMap((r) => { const v = pv(o.test, o.param, r, { proj: project, sd }); return typeof v === 'number' && Number.isFinite(v) ? [{ eid: e.id, sd: e.sd, z: typeof r.z === 'number' ? r.z : e.z, v, st: e.statut === 'retenu' ? 'param' : e.statut }] : [] }).slice(0, 1)
     })
   }, [project, list])
   const hors = React.useMemo(() => (cur ? horsDe(cur) : []), [cur, horsDe])
@@ -104,9 +104,11 @@ export function ProfilsPage() {
     depOf(project).essais.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === test && d < dmin) { dmin = d; best = e.id } })
     return best
   }
-  const ouvrir = (ev: React.MouseEvent, eid: string | null) => { if (!eid) return; ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, eid }) }
+  const ouvrir = (ev: React.MouseEvent, eid: string | null, o: NonNullable<typeof cur>) => { if (!eid) return; ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, eid, pid: o.param.id, pl: o.param.l }) }
   const horsV = hors.filter((h) => on(h.sd))
-  const HCOL = { ecarte: '#6b7280', revoir: '#ea580c' } as Record<string, string> // gris : écarté, orange : à revoir
+  const HCOL = { ecarte: '#6b7280', revoir: '#ea580c', param: '#7c3aed' } as Record<string, string> // gris : essai écarté, orange : à revoir, violet : ce paramètre seul écarté
+  const HFOND = { ecarte: '#e5e7eb', revoir: '#fff7ed', param: '#f5f3ff' } as Record<string, string>
+  const HTXT = { ecarte: 'essai écarté', revoir: 'à revoir', param: 'paramètre écarté' } as Record<string, string>
   const fg = useFigs(project.layers.map((l) => l.id), 1.8)
   if (!list.length || !cur) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<ChartSpline />} title="Pas de profil à tracer" description="Il faut un paramètre avec au moins 3 mesures dans les sondages affichés." /></div>
 
@@ -226,16 +228,16 @@ export function ProfilsPage() {
                     {j === 0 && vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={cx0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
                     {xs.map((x) => <g key={x.s.id}>
                       {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
-                      {echant(x).map((p, k) => { const eid = essaiAt(d.o.test, x.s.id, p.z); return <g key={k} style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid) : undefined}><Mark k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />{eid && <circle cx={Xp(p.v)} cy={Yp(p.z)} r={6} fill="transparent" />}</g> })}
+                      {echant(x).map((p, k) => { const eid = essaiAt(d.o.test, x.s.id, p.z); return <g key={k} style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid, d.o) : undefined}><Mark k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />{eid && <circle cx={Xp(p.v)} cy={Yp(p.z)} r={6} fill="transparent" />}</g> })}
                     </g>)}
                     {d.hv.filter((h) => ids.has(h.sd) && (!d.lg || h.v > 0)).map((h) => { const cx = Math.max(cx0, Math.min(cx1, Xp(h.v))), cy = Yp(h.z); return (
-                      <g key={h.eid} style={{ cursor: 'pointer' }} onClick={(ev) => ouvrir(ev, h.eid)}>
-                        <circle cx={cx} cy={cy} r={4} fill={h.st === 'ecarte' ? '#e5e7eb' : '#fff7ed'} stroke={HCOL[h.st]} strokeWidth={1.8} />
-                        {lab !== 'none' && <text x={cx + 6} y={cy + 3.5} fontSize={9.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st === 'ecarte' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
-                        <title>{`${h.st === 'ecarte' ? 'Écarté' : 'À revoir'} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
+                      <g key={h.eid} style={{ cursor: 'pointer' }} onClick={(ev) => ouvrir(ev, h.eid, d.o)}>
+                        <circle cx={cx} cy={cy} r={4} fill={HFOND[h.st]} stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'param' ? '2.5 1.5' : undefined} />
+                        {lab !== 'none' && <text x={cx + 6} y={cy + 3.5} fontSize={9.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st !== 'revoir' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
+                        <title>{`${HTXT[h.st]} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
                       </g>) })}
                     {!xs.some((x) => x.pts.length) && <text x={(cx0 + cx1) / 2} y={(y0 + y1) / 2} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">aucune mesure</text>}
-                    {labs.map((q, k) => { const eid = essaiAt(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid) : undefined}>{q.t}</text> })}
+                    {labs.map((q, k) => { const eid = essaiAt(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid, d.o) : undefined}>{q.t}</text> })}
                   </g>
                 )
               })}
@@ -323,14 +325,14 @@ export function ProfilsPage() {
             {lab !== 'none' && (act || !env) && placer(
               (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x), sd: x.s.id, z: p.z }))),
               shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5,
-            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" {...(editing || CAT[cur.test]?.profile ? { pointerEvents: 'none' } : { style: { cursor: 'pointer' }, onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(), onClick: (ev: React.MouseEvent) => ouvrir(ev, essaiAt(cur.test, q.sd, q.z)) })}>{q.t}</text>)}
+            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" {...(editing || CAT[cur.test]?.profile ? { pointerEvents: 'none' } : { style: { cursor: 'pointer' }, onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(), onClick: (ev: React.MouseEvent) => ouvrir(ev, essaiAt(cur.test, q.sd, q.z), cur) })}>{q.t}</text>)}
             {/* points cliquables : statut de l'essai */}
-            {!editing && !CAT[cur.test]?.profile && shown.flatMap((x) => echant(x).map((p, k) => <circle key={'h' + x.s.id + k} cx={X(p.v)} cy={Y(p.z)} r={6} fill="transparent" style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, essaiAt(cur.test, x.s.id, p.z))}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtV(p.v)} : cliquer pour retenir, mettre à revoir ou écarter l’essai`}</title></circle>))}
+            {!editing && !CAT[cur.test]?.profile && shown.flatMap((x) => echant(x).map((p, k) => <circle key={'h' + x.s.id + k} cx={X(p.v)} cy={Y(p.z)} r={6} fill="transparent" style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, essaiAt(cur.test, x.s.id, p.z), cur)}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtV(p.v)} : cliquer pour retenir, mettre à revoir ou écarter l’essai`}</title></circle>))}
             {!editing && horsV.filter((h) => !useLog || h.v > 0).map((h) => { const cx = Math.max(L, Math.min(W - R, X(h.v))), cy = Y(h.z); return (
-              <g key={h.eid} style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, h.eid)}>
-                <circle cx={cx} cy={cy} r={4.2} fill={h.st === 'ecarte' ? '#e5e7eb' : '#fff7ed'} stroke={HCOL[h.st]} strokeWidth={1.8} />
-                {lab !== 'none' && <text x={cx + 7} y={cy + 3.5} fontSize={10.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st === 'ecarte' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
-                <title>{`${list.find((s2) => s2.id === h.sd)?.name ?? ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} · ${h.st === 'ecarte' ? 'écarté' : 'à revoir'} : cliquer pour changer le statut`}</title>
+              <g key={h.eid} style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, h.eid, cur)}>
+                <circle cx={cx} cy={cy} r={4.2} fill={HFOND[h.st]} stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'param' ? '2.5 1.5' : undefined} />
+                {lab !== 'none' && <text x={cx + 7} y={cy + 3.5} fontSize={10.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st !== 'revoir' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
+                <title>{`${list.find((s2) => s2.id === h.sd)?.name ?? ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} · ${HTXT[h.st]} : cliquer pour changer le statut`}</title>
               </g>) })}
             {sels.map((q) => <g key={q.id} pointerEvents="none"><rect x={X(q.v0)} y={Y(q.z0)} width={X(q.v1) - X(q.v0)} height={Y(q.z1) - Y(q.z0)} fill={q.col} fillOpacity={0.1} stroke={q.col} strokeWidth={1.5} strokeDasharray="5 3" /><text x={X(q.v0) + 4} y={Y(q.z0) + 13} fontSize={11} fontWeight={600} fill={q.col}>{q.name}</text></g>)}
             {sels.flatMap((q) => ptsIn(q).map((p, k) => <circle key={q.id + k} cx={X(p.v)} cy={Y(p.z)} r={4.2} fill="none" stroke={q.col} strokeWidth={1.6} pointerEvents="none" />))}
@@ -358,18 +360,22 @@ export function ProfilsPage() {
         {!extraOpts.length && <span className="text-xs text-muted-foreground">Les sélections tracées s’appliquent aux autres paramètres sur la même tranche de profondeur.</span>}
       </div>
       {(() => {
-        // essais non retenus des paramètres affichés : exclus de la synthèse, rappelés ici (un clic rouvre le menu de statut)
-        const m = new Map<string, { eid: string; sd: string; z: number; st: string }>()
-        ;[cur, ...extraOpts].forEach((o) => (o === cur ? hors : horsDe(o)).forEach((h) => { if (on(h.sd)) m.set(h.eid, h) }))
-        const xs = [...m.values()].sort((a, b) => (list.findIndex((q) => q.id === a.sd) - list.findIndex((q) => q.id === b.sd)) || a.z - b.z)
-        if (!xs.length) return null
-        const nE = xs.filter((h) => h.st === 'ecarte').length, nR = xs.length - nE
+        // exclus de la synthèse, comptés par paramètre (essai écarté, à revoir, ou ce paramètre seul écarté) ; un clic rouvre le menu de statut
+        const grp = [cur, ...extraOpts].map((o) => ({ o, xs: (o === cur ? hors : horsDe(o)).filter((h) => on(h.sd)).sort((a, b) => (list.findIndex((q) => q.id === a.sd) - list.findIndex((q) => q.id === b.sd)) || a.z - b.z) })).filter((g) => g.xs.length)
+        if (!grp.length) return null
         return (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed bg-card px-3 py-2 text-xs" role="note">
-            <span className="mr-1 text-muted-foreground">Exclus de la synthèse : {[nE && `${nE} essai(s) écarté(s)`, nR && `${nR} à revoir`].filter(Boolean).join(', ')} · cliquez pour changer le statut</span>
-            {xs.map((h) => <button key={h.eid} type="button" onClick={(ev) => ouvrir(ev, h.eid)} className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-accent', h.st === 'ecarte' ? 'border-zinc-300 text-zinc-500 line-through' : 'border-orange-300 text-orange-700')}>
-              <span className="h-2 w-2 rounded-full border-[1.5px]" style={{ borderColor: HCOL[h.st] }} />{list.find((q) => q.id === h.sd)?.name} · {fmtNum(h.z)} m
-            </button>)}
+          <div className="space-y-1.5 rounded-xl border border-dashed bg-card px-3 py-2 text-xs" role="note" aria-label="Exclus de la synthèse">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground"><span className="font-medium text-foreground">Exclus de la synthèse</span>
+              {(['ecarte', 'revoir', 'param'] as const).map((st) => <span key={st} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full border-[1.5px]" style={{ borderColor: HCOL[st], background: HFOND[st] }} />{HTXT[st]}</span>)}
+              <span>· cliquez une pastille pour changer le statut</span></div>
+            {grp.map(({ o, xs }) => (
+              <div key={o.id} className="flex flex-wrap items-center gap-1.5">
+                <span className="w-24 shrink-0 font-semibold">{o.param.l} <span className="font-normal text-muted-foreground">({xs.length})</span></span>
+                {xs.map((h) => <button key={h.eid} type="button" onClick={(ev) => ouvrir(ev, h.eid, o)} title={HTXT[h.st]} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-accent" style={{ borderColor: HCOL[h.st], color: HCOL[h.st], background: HFOND[h.st] }}>
+                  <span className={h.st !== 'revoir' ? 'line-through' : undefined}>{list.find((q) => q.id === h.sd)?.name} · {fmtNum(h.z)} m</span>
+                </button>)}
+              </div>
+            ))}
           </div>
         )
       })()}
@@ -487,7 +493,7 @@ function Mark({ k, x, y, col }: { k: number; x: number; y: number; col: string }
 }
 
 /** Menu de statut d'un essai, ouvert au clic sur un point ou sa valeur (annulable par Ctrl+Z) */
-function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string }; close: () => void }) {
+function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string; pid: string; pl: string }; close: () => void }) {
   const project = useProject((st) => st.project)
   const ref = React.useRef<HTMLDivElement>(null)
   const fermer = React.useRef(close); fermer.current = close
@@ -507,6 +513,12 @@ function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string
     toast.success(`${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m : ${{ retenu: 'retenu', revoir: 'à revoir', ecarte: 'écarté' }[st]}`, { description: st === 'retenu' ? 'L’essai compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).' : 'L’essai ne compte plus dans les profils ni les synthèses ; il reste affiché en creux (Ctrl+Z pour annuler).' })
     close()
   }
+  const exP: string[] = Array.isArray(e.exclP) ? e.exclP : [], pOff = exP.includes(menu.pid)
+  const basculeP = () => {
+    rawActions.patch(e.id, (d) => { const L: string[] = Array.isArray(d.exclP) ? d.exclP : []; d.exclP = pOff ? L.filter((q) => q !== menu.pid) : [...L, menu.pid]; if (!d.exclP.length) delete d.exclP; d.maj = new Date().toISOString() })
+    toast.success(`${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m : ${menu.pl} ${pOff ? 'rétabli' : 'écarté'}`, { description: pOff ? `${menu.pl} compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).` : `Seul ${menu.pl} est retiré ; l’essai et ses autres paramètres restent retenus (Ctrl+Z pour annuler).` })
+    close()
+  }
   return (
     <div ref={ref} role="menu" aria-label="Statut de l’essai" className="fixed z-50 w-56 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg" style={{ left: Math.min(menu.x + 8, window.innerWidth - 232), top: Math.min(menu.y + 8, window.innerHeight - 180) }}>
       <div className="px-2 pb-1.5 pt-1 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{sd?.name}</span> · {CAT[e.key]?.short ?? CAT[e.key]?.label ?? e.key} à {fmtNum(e.z)} m</div>
@@ -515,6 +527,13 @@ function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: col }} />{l === 'Retenir' && e.statut === 'retenu' ? 'Retenu' : l === 'Écarter' && e.statut === 'ecarte' ? 'Écarté' : l}{e.statut === st && <Check className="ml-auto h-4 w-4" />}
         </button>
       ))}
+      {e.statut === 'retenu' && <>
+        <div className="my-1 border-t" />
+        <button type="button" role="menuitemcheckbox" aria-checked={pOff} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" onClick={basculeP}>
+          <span className="h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: '#7c3aed' }} />{pOff ? `Rétablir ${menu.pl}` : `Écarter ${menu.pl} seulement`}
+        </button>
+        {exP.length > 0 && <p className="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">Paramètres écartés de cet essai : {exP.map((id) => paramsOf(e.key)?.find((q) => q.id === id)?.l ?? id).join(', ')}</p>}
+      </>}
     </div>
   )
 }

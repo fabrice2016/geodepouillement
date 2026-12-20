@@ -1,5 +1,5 @@
 import type { Draft } from 'immer'
-import { DATA_KEYS } from '@/core/catalog'
+import { DATA_KEYS, paramsOf } from '@/core/catalog'
 import { FOREUSE_CAL, FOREUSE_CST, depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai, type Foreuse } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
 import { uid } from '@/core/geocore'
@@ -27,6 +27,9 @@ export function syncMeasures(merge: string) {
     if (e.statut !== 'retenu') continue
     const dest = e.key === 'pdg' && e.par?.app === 'PANDA' ? 'panda' : e.key
     const rows = rowsFor(p, e).map((r) => ({ ...r })) as Row[]
+    // paramètres écartés de cet essai seulement (l'essai reste retenu) : valeur retirée et marque x_<param> lue par pv()
+    const ex: string[] = Array.isArray(e.exclP) ? e.exclP : []
+    if (ex.length) { const cols = new Set((paramsOf(dest) ?? []).filter((q) => !q.derived).map((q) => q.id)); rows.forEach((r) => ex.forEach((id) => { if (cols.has(id)) r[id] = null; r['x_' + id] = 1 })) }
     const k = e.sd + '|' + dest
     out.set(k, [...(out.get(k) ?? []), ...rows])
   }
