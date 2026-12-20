@@ -69,6 +69,12 @@ function Layers() {
   const [applyOpen, setApplyOpen] = React.useState(false)
   const [formOpen, setFormOpen] = React.useState(false)
   const ro = useReorder(actions.moveLayer)
+  // origine de chaque couche : sondages et profondeurs de ses strates (pour savoir d'où vient une lithologie importée)
+  const origine = React.useMemo(() => {
+    const m = new Map<string, string[]>(), z = (v: number) => v.toFixed(2).replace('.', ',')
+    for (const sd of project.sondages) for (const t of [...sd.strata].sort((a, b) => a.top - b.top)) { const a = m.get(t.layerId) ?? []; a.push(`${sd.name} ${z(t.top)}–${z(t.base)} m`); m.set(t.layerId, a) }
+    return m
+  }, [project.sondages])
   const used = (id: string) => project.sondages.reduce((n, s) => n + s.strata.filter((t) => t.layerId === id).length, 0)
   const edit = useProject.getState().edit
   const mes = React.useMemo(() => Object.fromEntries(layers.map((l) => [l.id, cisMesure(project, l.id)])), [project, layers])
@@ -98,7 +104,8 @@ function Layers() {
                 <TableCell className="px-1">{ro.handle(l.id, i, layers.length, l.name)}</TableCell>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
                 <TableCell><TextInput value={l.form ?? ''} placeholder={l.name} list="couches-formations" onCommit={(v) => actions.updateLayer(l.id, { form: v.trim() || undefined })} ariaLabel={`Formation de ${l.name}`} /></TableCell>
-                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
+                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" />
+                  {(() => { const o = origine.get(l.id) ?? []; return o.length > 0 && <div className="px-2 text-[11px] leading-tight text-muted-foreground" title={o.join('\n')}>{o.slice(0, 3).join(' · ')}{o.length > 3 ? ` · +${o.length - 3}` : ''}</div> })()}</TableCell>
                 <TableCell><TextInput value={l.litho ?? ''} placeholder="ex. Sable graveleux brun" onCommit={(v) => actions.updateLayer(l.id, { litho: v.trim() || undefined })} ariaLabel={`Lithologie de ${l.name}`} /></TableCell>
                 <TableCell><NumInput value={l.top} decimals={2} min={0} placeholder="—" onCommit={(v) => actions.updateLayer(l.id, { top: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.base} decimals={2} min={0.01} placeholder={l === layers[layers.length - 1] ? 'fond' : '—'} onCommit={(v) => actions.updateLayer(l.id, { base: v ?? undefined })} /></TableCell>
