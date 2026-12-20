@@ -224,6 +224,9 @@ const sortedStrata = (sd: Sondage) => [...sd.strata].sort((a, b) => a.top - b.to
 const elevOf = (project: Project, sd: Sondage, z: number, axis: 'depth' | 'ngf') => (axis === 'ngf' && ok(sd.zt) ? sd.zt - z : z)
 
 /* ---------------------------------------------------------------- un sondage */
+/** pistes dont chaque paramètre a sa propre colonne */
+const SPLIT = new Set(['forage'])
+
 export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setSelId, avail }: { avail?: number; project: Project; sd: Sondage; svgRef: React.RefObject<SVGSVGElement>; hoverZ: number | null; setHoverZ: (z: number | null) => void; selId: string | null; setSelId: (id: string | null) => void }) {
   const nomL = useNom()
   const ui = useUI()
@@ -232,14 +235,22 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const auto = ui.coupeTracks.length === 0
   const tracks = TRACKS.filter((t) => curves.some((c) => c.c.track === t.key) && (auto || ui.coupeTracks.includes(t.key)))
   const zmax = Math.max(2, Math.ceil(depthMax(sd) + 0.5))
-  const maxLegend = Math.max(1, ...tracks.map((t) => curves.filter((c) => c.c.track === t.key).length))
+  // colonnes : une par piste ; la piste Forage (paramètres enregistrés) en a une par paramètre, superposées elles sont illisibles
+  const cols = tracks.flatMap((t) => {
+    const cs = curves.filter((c) => c.c.track === t.key)
+    return SPLIT.has(t.key) && cs.length > 1 ? cs.map((c, i) => ({ key: `${t.key}-${c.c.id}`, tr: t, cs: [c], title: i === 0 ? t.title : '', sub: true })) : [{ key: t.key, tr: t, cs, title: t.title, sub: false }]
+  })
+  const maxLegend = Math.max(1, ...cols.map((c) => c.cs.length))
   const yTop = 52 + maxLegend * 13
   const H = yTop + zmax * pxm + 36
   const eqW = hasEquip(sd.equip) ? 84 : 0
-  // les pistes se partagent la largeur disponible (176 px au minimum)
+  // les colonnes se partagent la largeur disponible (176 px au minimum, 112 px pour une colonne d'un seul paramètre de forage)
   const fixedW = AXW + LW + NW + 24 + eqW + 20
-  const TW = Math.max(176, avail && tracks.length ? Math.floor((avail - fixedW) / tracks.length - GAP) : 176)
-  const W = fixedW + tracks.length * (TW + GAP)
+  const poids = (c: (typeof cols)[number]) => (c.sub ? 0.55 : 1), mini = (c: (typeof cols)[number]) => (c.sub ? 112 : 176)
+  const unite = avail && cols.length ? (avail - fixedW - cols.length * GAP) / cols.reduce((a, c) => a + poids(c), 0) : 0
+  const CW = cols.map((c) => Math.max(mini(c), Math.floor(poids(c) * unite)))
+  const XC = CW.map((_, i) => AXW + LW + NW + 24 + eqW + CW.slice(0, i).reduce((a, w) => a + w + GAP, 0))
+  const W = fixedW + CW.reduce((a, w) => a + w + GAP, 0)
   const y = (z: number) => yTop + z * pxm
   const strata = sortedStrata(sd)
   const lay = (id: string) => project.layers.find((l) => l.id === id)
@@ -257,7 +268,6 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const lab = (z: number) => fmtNum(elevOf(project, sd, z, ui.coupeAxis), Number.isInteger(step) ? 0 : 1)
 
   const onMove = (e: React.PointerEvent) => { const z = yToZ(e.clientY); setHoverZ(z >= 0 && z <= zmax ? z : null) }
-  const xTrack = (i: number) => AXW + LW + NW + 24 + eqW + i * (TW + GAP)
   const tipV = ok(hoverZ) ? hoverZ : null
   const fg = useFigs(project.layers.map((l) => l.id))
 
@@ -314,12 +324,11 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
       )}
 
       {/* pistes */}
-      {tracks.map((tr, ti) => {
-        const x0 = xTrack(ti)
-        const cs = curves.filter((c) => c.c.track === tr.key)
+      {cols.map((col, ti) => {
+        const x0 = XC[ti], TW = CW[ti], cs = col.cs
         return (
-          <g key={tr.key}>
-            <text x={x0} y={36} fontSize={12} fontWeight={600} fill={tr.col}>{tr.title}</text>
+          <g key={col.key}>
+            {col.title && <text x={x0} y={36} fontSize={12} fontWeight={600} fill={col.tr.col}>{col.title}</text>}
             {cs.map((c, ci) => (
               <g key={c.c.id}>
                 <Shape kind={c.shape} x={x0 + 5} y={yTop - 8 - (maxLegend - 1 - ci) * 13 - (maxLegend - cs.length) * 0 - 0} color={c.c.color} r={3} />
