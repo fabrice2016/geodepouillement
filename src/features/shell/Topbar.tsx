@@ -1,13 +1,14 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, Command as CmdIcon, Download, FileDown, FilePlus2, FileSpreadsheet, FileUp, FlaskConical, History, Folder, Moon, Redo2, Sun, SunMoon, Undo2, CircleHelp } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleHelp, Command as CmdIcon, Download, FileDown, FilePlus2, FileSpreadsheet, FileUp, FlaskConical, Folder, History, Moon, Redo2, Save, Sun, SunMoon, Undo2, Unlink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tip } from '@/components/ui/tooltip'
 import { groupsOf } from '@/core/calc'
 import { exportSynthCsv, exportXlsx } from '@/lib/io'
-import { loadDemo, newProject, openProjectFile, saveProject } from '@/lib/actions'
+import { exportCopy, loadDemo, newProject, openProject, openProjectFile, saveProject } from '@/lib/actions'
+import { delier, enregistrerSous, fichierSupporte, useFichier } from '@/lib/fichierLie'
 import { useVisible } from '@/lib/useVisible'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
@@ -31,9 +32,10 @@ export function Topbar() {
   const redo = useProject((s) => s.redo)
   const [hist, setHist] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
+  const fic = useFichier()
   const imp = useImportAll()
   React.useEffect(() => {
-    const t = setInterval(() => { const q = useProject.getState(); if (q.rev > q.exportedRev + 20) toast.warning('Modifications non exportées', { description: 'Pensez à enregistrer le projet (.json) : le navigateur ne garde qu’une copie locale.', id: 'export-reminder', action: { label: 'Exporter', onClick: () => void saveProject() } }) }, 15 * 60 * 1000)
+    const t = setInterval(() => { const q = useProject.getState(); if (q.rev > q.exportedRev + 20 && useFichier.getState().etat !== 'actif') toast.warning('Modifications non exportées', { description: 'Pensez à enregistrer le projet (.json) : le navigateur ne garde qu’une copie locale.', id: 'export-reminder', action: { label: 'Exporter', onClick: () => void saveProject() } }) }, 15 * 60 * 1000)
     return () => clearInterval(t)
   }, [])
   const groups = groupsOf(project)
@@ -84,15 +86,20 @@ export function Topbar() {
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel>Projet</DropdownMenuLabel>
             <DropdownMenuItem onClick={newProject}><FilePlus2 /> Nouveau projet vierge</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => fileRef.current?.click()}><FileUp /> Ouvrir un projet… <span className="ml-auto text-xs text-muted-foreground">Ctrl O</span></DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void openProject()}><FileUp /> Ouvrir un projet… <span className="ml-auto text-xs text-muted-foreground">Ctrl O</span></DropdownMenuItem>
             <DropdownMenuItem onClick={loadDemo}><FlaskConical /> Charger la démonstration</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Enregistrer{fic.nom ? <span className="ml-1 font-normal text-muted-foreground">· {fic.nom}</span> : null}</DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => void saveProject()}><Save /> {fichierSupporte ? (fic.nom ? 'Enregistrer' : 'Enregistrer sous…') : 'Enregistrer (téléchargement .json)'} <span className="ml-auto text-xs text-muted-foreground">Ctrl S</span></DropdownMenuItem>
+            {fichierSupporte && fic.nom && <DropdownMenuItem onClick={() => void enregistrerSous()}><Save /> Enregistrer sous un autre fichier…</DropdownMenuItem>}
+            {fichierSupporte && fic.nom && <DropdownMenuItem onClick={() => { delier(); toast.message('Fichier délié : le projet reste dans ce navigateur') }}><Unlink /> Ne plus enregistrer dans {fic.nom}</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => setHist(true)}><History /> Historique des versions…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Importer</DropdownMenuLabel>
             <DropdownMenuItem onClick={imp.open}><FileUp /> {IMPORT_LABEL}… <span className="ml-auto pl-3 text-xs text-muted-foreground">{IMPORT_FORMATS}</span></DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Exporter</DropdownMenuLabel>
-            <DropdownMenuItem onClick={saveProject}><Download /> Projet complet (.json) <span className="ml-auto text-xs text-muted-foreground">Ctrl S</span></DropdownMenuItem>
+            <DropdownMenuItem onClick={exportCopy}><Download /> Copie du projet (.json)</DropdownMenuItem>
             <DropdownMenuItem onClick={() => { exportXlsx(project); toast.success('Classeur Excel exporté') }}><FileSpreadsheet /> Synthèse + mesures <span className="ml-auto text-xs text-muted-foreground">.xlsx</span></DropdownMenuItem>
             <DropdownMenuItem onClick={() => { const n = exportSynthCsv(project); toast.success(`Synthèse exportée (${n} lignes)`) }}><FileDown /> Synthèse <span className="ml-auto text-xs text-muted-foreground">.csv</span></DropdownMenuItem>
           </DropdownMenuContent>

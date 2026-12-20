@@ -5,6 +5,7 @@ import { exportJson, readText } from '@/lib/io'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { countRows } from '@/core/calc'
+import { enregistrer, fichierSupporte, ouvrirEtLier, useFichier } from './fichierLie'
 
 const hasWork = () => {
   const p = useProject.getState().project
@@ -53,23 +54,38 @@ export async function loadDemoCavites() {
   }
 }
 
-export async function openProjectFile(file: File) {
+export async function openProjectFile(file: File): Promise<boolean> {
   try {
     const p = normalizeProject(JSON.parse(await readText(file)))
     if (!p) throw new Error('structure invalide : liste de sondages absente')
-    if (hasWork() && !(await confirm(`Ouvrir « ${file.name} » ?`, 'Le projet courant sera remplacé.', { action: 'Ouvrir', danger: true }))) return
+    if (hasWork() && !(await confirm(`Ouvrir « ${file.name} » ?`, 'Le projet courant sera remplacé.', { action: 'Ouvrir', danger: true }))) return false
     useProject.getState().load(p)
     toast.success(`Projet ouvert : ${p.sondages.length} sondage(s)`)
     useUI.getState().setPage('apercu')
+    return true
   } catch (e) {
     toast.error('Fichier illisible', { description: String((e as Error).message || e) })
+    return false
   }
 }
 
-export function saveProject() {
+/** Ctrl+S : enregistre dans le fichier lié (« Enregistrer sous… » la première fois) ; sans prise en charge du navigateur, téléchargement */
+export async function saveProject() {
+  if (fichierSupporte) { await enregistrer(); return }
+  exportCopy()
+}
+
+/** Téléchargement d'une copie .json du projet (sans toucher au fichier lié) */
+export function exportCopy() {
   exportJson(useProject.getState().project)
-  useProject.getState().markExported()
-  toast.success('Projet exporté (.json)')
+  if (!fichierSupporte || useFichier.getState().etat !== 'actif') useProject.getState().markExported()
+  toast.success('Copie du projet téléchargée (.json)')
+}
+
+/** Ctrl+O : ouvre un projet ; par le sélecteur du navigateur quand il le permet, pour le lier au fichier ouvert */
+export async function openProject() {
+  const r = await ouvrirEtLier(openProjectFile)
+  if (r === null) document.getElementById('open-project-input')?.click()
 }
 
 /** Import de fichiers (relevés d'appareil, exports Jean Lutz, coupes, PV et analyses de laboratoire) : voir l'import unique (`importAll`) */

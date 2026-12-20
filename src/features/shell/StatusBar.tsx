@@ -4,6 +4,7 @@ import { activeSondage, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { useQc } from '@/lib/useQc'
 import { saveProject } from '@/lib/actions'
+import { fichierSupporte, useFichier } from '@/lib/fichierLie'
 import { countRows } from '@/core/calc'
 import { cn } from '@/lib/utils'
 import { Tip } from '@/components/ui/tooltip'
@@ -12,6 +13,7 @@ import { Tip } from '@/components/ui/tooltip'
 export function StatusBar() {
   const project = useProject((s) => s.project)
   const save = useProject((s) => s.save)
+  const fic = useFichier()
   const rev = useProject((s) => s.rev)
   const exportedRev = useProject((s) => s.exportedRev)
   const last = useProject((s) => s.lastExport)
@@ -25,10 +27,14 @@ export function StatusBar() {
   const item = 'flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground'
   return (
     <footer className="hidden h-7 shrink-0 items-center gap-1 border-t bg-sidebar px-2 text-[11px] text-muted-foreground md:flex" aria-label="Barre d’état">
-      {save === 'error' ? (
-        <Tip label="Le stockage du navigateur est plein ou indisponible : exportez le projet."><button className={cn(item, 'text-destructive')} onClick={saveProject}><CircleAlert className="h-3 w-3" /> Non enregistré</button></Tip>
+      {fic.nom && fic.etat === 'actif' ? (
+        <Tip label={`Chaque modification est enregistrée automatiquement dans ${fic.nom}`}><button className={item} onClick={() => void saveProject()}>{dirty ? <CircleDot className="h-3 w-3 text-warning" /> : <Check className="h-3 w-3 text-success" />} {dirty ? 'Enregistrement…' : `Enregistré dans ${fic.nom}${fic.heure ? ` à ${fic.heure}` : ''}`}</button></Tip>
+      ) : fic.nom ? (
+        <Tip label={fic.etat === 'erreur' ? `Écriture impossible dans ${fic.nom} : cliquez pour réessayer` : `Le navigateur demande l’autorisation de modifier ${fic.nom} : cliquez pour reprendre l’enregistrement automatique`}><button className={cn(item, 'text-warning')} onClick={() => void saveProject()}><CircleAlert className="h-3 w-3" /> {fic.etat === 'erreur' ? `Échec de l’enregistrement dans ${fic.nom}` : `Reprendre l’enregistrement dans ${fic.nom}`}</button></Tip>
+      ) : save === 'error' ? (
+        <Tip label="Le stockage du navigateur est plein ou indisponible : exportez le projet."><button className={cn(item, 'text-destructive')} onClick={() => void saveProject()}><CircleAlert className="h-3 w-3" /> Non enregistré</button></Tip>
       ) : dirty ? (
-        <Tip label="Conservé dans ce navigateur. Ctrl+S exporte le projet en .json."><button className={item} onClick={saveProject}><CircleDot className="h-3 w-3 text-warning" /> Modifications non exportées</button></Tip>
+        <Tip label={fichierSupporte ? 'Conservé seulement dans ce navigateur. Cliquez (ou Ctrl+S) pour choisir un fichier .json où le projet sera enregistré automatiquement.' : 'Conservé dans ce navigateur. Ctrl+S télécharge le projet en .json.'}><button className={cn(item, 'text-warning')} onClick={() => void saveProject()}><CircleDot className="h-3 w-3" /> {fichierSupporte ? 'Non enregistré dans un fichier' : 'Modifications non exportées'}</button></Tip>
       ) : (
         <Tip label="Projet conservé dans ce navigateur"><span className={cn(item, 'hover:bg-transparent')}><Check className="h-3 w-3 text-success" /> {last ? `Exporté à ${last}` : 'Enregistré'}</span></Tip>
       )}

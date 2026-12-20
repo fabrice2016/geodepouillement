@@ -23,6 +23,8 @@ interface ProjectStore {
   save: SaveState
   lastExport: string
   rev: number
+  /** change à chaque remplacement du projet (nouveau, ouverture, démo) : coupe le lien avec le fichier enregistré */
+  gen: number
   /** révision au dernier export / ouverture de fichier (modifications non exportées si rev > exportedRev) */
   exportedRev: number
   /** Modifie le projet (historique annuler/rétablir inclus) */
@@ -78,6 +80,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
   save: 'idle',
   lastExport: '',
   rev: 0,
+  gen: 0,
   exportedRev: 0,
   edit: (fn, opts) => {
     const cur = get().project
@@ -99,7 +102,7 @@ export const useProject = create<ProjectStore>((set, get) => ({
   load: (p, opts) => {
     if (!opts?.keepHistory) void addSnap(get().project, 'Avant remplacement')
     const rev = get().rev + 1
-    set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev, exportedRev: opts?.keepHistory ? get().exportedRev : rev })
+    set({ project: p, past: opts?.keepHistory ? get().past : [], future: [], rev, exportedRev: opts?.keepHistory ? get().exportedRev : rev, gen: opts?.keepHistory ? get().gen : get().gen + 1 })
     clearTimeout(timer)
     persist(get, set)
   },

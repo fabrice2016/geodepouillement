@@ -8,7 +8,7 @@ import { Sidebar, MobileNav } from '@/features/shell/Sidebar'
 import { Topbar } from '@/features/shell/Topbar'
 import { StatusBar } from '@/features/shell/StatusBar'
 import { FLOW, PAGE_TITLE } from '@/features/shell/nav'
-import { saveProject } from '@/lib/actions'
+import { openProject, saveProject } from '@/lib/actions'
 import { visibleSondages } from '@/lib/useVisible'
 import { CommandPalette } from '@/features/shell/CommandPalette'
 import { useProject } from '@/store/project'
@@ -17,6 +17,7 @@ import { Overview } from '@/features/pages/Overview'
 import { useImportPreview } from '@/lib/importFiles'
 const ImportHost = React.lazy(() => import('@/features/raw/ImportHost'))
 import { PageBoundary } from '@/components/PageBoundary'
+import { useFichier } from '@/lib/fichierLie'
 
 /** Pages chargées à la demande : le bundle d'entrée ne contient que la coquille et l'aperçu */
 const SondagesPage = React.lazy(() => import('@/features/pages/Sondages').then((m) => ({ default: m.SondagesPage })))
@@ -42,6 +43,11 @@ export default function App() {
   React.useEffect(() => applyDensity(density), [density])
   // ouvert dans AppGeo : la synthèse géotechnique alimente son dossier de calcul (module chargé à part, après l'affichage)
   React.useEffect(() => { if (window.parent === window) return; const t = setTimeout(() => { void import('@/features/appgeo/publier').then((m) => m.demarrer()) }, 1500); return () => clearTimeout(t) }, [])
+  // fermeture de l'onglet avec des modifications qui ne sont dans aucun fichier : le navigateur demande confirmation
+  React.useEffect(() => {
+    const f = (e: BeforeUnloadEvent) => { const q = useProject.getState(); if (q.rev > q.exportedRev && useFichier.getState().etat !== 'actif' && q.project.sondages.length) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f)
+  }, [])
   React.useEffect(() => { document.title = `${PAGE_TITLE[page]} — ${projectName} — GéoDépouillement` }, [page, projectName])
   React.useEffect(() => {
     applyTheme(theme)
@@ -59,8 +65,8 @@ export default function App() {
       else if (e.key === '?' && !typing) { setHelpOpen(true) }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? useProject.getState().redo() : useProject.getState().undo() }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); useProject.getState().redo() }
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject() }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('open-project-input')?.click() }
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); void saveProject() }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); void openProject() }
       else if (e.altKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) { const p = FLOW[+e.code.slice(5) - 1]; if (p) { e.preventDefault(); useUI.getState().setPage(p) } }
       else if (e.altKey && (e.key === 'PageDown' || e.key === 'PageUp')) { e.preventDefault(); const i = FLOW.indexOf(useUI.getState().page); useUI.getState().setPage(FLOW[(i + (e.key === 'PageDown' ? 1 : -1) + FLOW.length) % FLOW.length]) }
       else if (e.altKey && !typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
