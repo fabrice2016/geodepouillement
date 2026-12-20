@@ -183,7 +183,9 @@ export const StratiView = React.memo(React.forwardRef<SVGSVGElement, ViewProps>(
   }), [raw, cfg.pts, fT, xs.join(','), pxm, vtop, h.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const col = (id: string) => project.layers.find((l) => l.id === id)
   const pts = (k: number, pl: Pl) => pl.pts.map(([u, e]) => `${(xs[k] + hw + u * (xs[k + 1] - xs[k] - 2 * hw)).toFixed(1)},${Y(e).toFixed(1)}`).join(' ')
-  const used = [...new Set(list.flatMap((s) => s.strata.map((t) => t.layerId)))].map((id) => col(id)).filter(Boolean)
+  // une entrée de légende par nom affiché (en mode Formation, une seule par formation)
+  const vus = new Set<string>()
+  const used = [...new Set(list.flatMap((s) => s.strata.map((t) => t.layerId)))].map((id) => col(id)).filter(Boolean).filter((l) => { const k = l!.name.trim().toLowerCase(); if (vus.has(k)) return false; vus.add(k); return true })
   const wl = list.map((s, k) => (ok(s.nappe) ? [xs[k], Y(h[k] - s.nappe)] as [number, number] : null))
   const wv = wl.filter(Boolean) as [number, number][]
   const hasVals = raw.some((r) => r.length)

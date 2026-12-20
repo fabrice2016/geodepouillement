@@ -186,7 +186,9 @@ export function TerrassCoupe({ project: projetBrut, lignes, hMax, hSem = 1, absc
   const tnPath = [`M${gL(0)},${Y(L[0].tn as number)}`, ...L.map((l, k) => `L${xc(k)},${Y(l.tn as number)}`), `L${gR(n - 1)},${Y(L[n - 1].tn as number)}`].join(' ')
   const ticks: number[] = []; const pas = zTop - zBot > 12 ? 2 : 1
   for (let z = zBot; z <= zTop; z += pas) ticks.push(z)
-  const used = [...new Set(L.flatMap((l) => l.sd.strata.map((s) => s.layerId)))].map((id) => project.layers.find((q) => q.id === id)).filter(Boolean)
+  // légende : une entrée par nom affiché (en mode Formation, les faciès d'une même formation n'en font qu'une), dans l'ordre du référentiel
+  const usedIds = new Set(L.flatMap((l) => l.sd.strata.map((s) => s.layerId))), vus = new Set<string>()
+  const used = project.layers.filter((q) => usedIds.has(q.id)).filter((q) => { const k = q.name.trim().toLowerCase(); if (vus.has(k)) return false; vus.add(k); return true })
   // une étiquette par suite de sondages sur la même plateforme
   // fondations : assise affichée (en cours de glissement, sinon calculée ou forcée)
   const zA = (l: LigneTerrass) => (drag?.id === l.sd.id && drag.bouge ? drag.z : l.zAssise)
@@ -527,7 +529,7 @@ export function TerrassCoupe({ project: projetBrut, lignes, hMax, hSem = 1, absc
         </svg>
       </div>
       <div data-tlegende className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
-        {used.map((l) => <span key={l!.id} className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm border" style={{ background: l!.color }} />{l!.name}</span>)}
+        {used.map((l) => <span key={l.id} className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm border" style={{ background: l.color }} />{l.name}</span>)}
         <span className="ml-auto">{useReel ? `Distances réelles (${absProfil ? 'le long du profil tracé' : 'cumulées entre sondages'}) · échelles horizontale et verticale différentes${XS.some((x, k) => Math.abs(x - XV[k]) > 1) ? ' · sondages trop proches écartés, position vraie marquée sur l’axe' : ''}` : 'Espacement régulier, sondages dans l’ordre de la coupe'} · TN et faciès interpolés entre sondages, à contrôler avec le levé topographique</span>
       </div>
     </Card>
