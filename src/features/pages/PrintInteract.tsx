@@ -191,7 +191,7 @@ function EssaiPop({ id, close }: { id: string; close: () => void }) {
       <div className="grid gap-3">
         <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Profondeur (m)<NumInput className="h-8 w-24 border-input text-left text-sm text-foreground" value={e.z} decimals={2} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.z = v })} /></label>
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Statut
-          <ToggleGroup type="single" value={e.statut} onValueChange={(v) => v && rawActions.patch(e.id, (d) => { d.statut = v as Statut })}>
+          <ToggleGroup type="single" value={e.statut} onValueChange={(v) => v && rawActions.patch(e.id, (d) => { d.statut = v as Statut; if (v === 'retenu') delete d.motif })}>
             {(Object.keys(STATUTS) as Statut[]).map((s) => <ToggleGroupItem key={s} value={s} className={cn('h-7 text-xs', s === 'retenu' && 'data-[state=on]:text-success', s === 'revoir' && 'data-[state=on]:text-warning')}>{STATUTS[s]}</ToggleGroupItem>)}
           </ToggleGroup></div>
         <p className="text-[11px] text-muted-foreground">Un essai écarté disparaît de la coupe, des mesures et de la synthèse.</p>

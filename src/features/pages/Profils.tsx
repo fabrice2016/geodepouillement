@@ -13,7 +13,7 @@ import { EmptyState, Field, PageHeader } from '@/components/common'
 import { depthMax, groupColor, groupsOf, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { gdLire } from '@/features/guide/guide'
-import { CAT, computeEssai, depOf, rowsFor, type Statut } from '@/core/raw/api'
+import { CAT, computeEssai, depOf, motifDe, motifsPour, rowsFor, type Statut } from '@/core/raw/api'
 import { CATALOG, paramsOf, pv } from '@/core/catalog'
 import { useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
@@ -79,7 +79,7 @@ export function ProfilsPage() {
     // même chemin que les mesures retenues : lignes de l'essai, puis valeur du paramètre (pv), pour tous les paramètres (EM, Pl*, Pf…)
     return depOf(project).essais.filter((e) => ids.has(e.sd) && e.key === o.test && (e.statut !== 'retenu' || (Array.isArray(e.exclP) && e.exclP.includes(o.param.id)))).flatMap((e) => {
       const sd = list.find((q) => q.id === e.sd)!
-      return rowsFor(project, e).flatMap((r) => { const v = pv(o.test, o.param, r, { proj: project, sd }); return typeof v === 'number' && Number.isFinite(v) ? [{ eid: e.id, sd: e.sd, z: typeof r.z === 'number' ? r.z : e.z, v, st: e.statut === 'retenu' ? 'param' : e.statut }] : [] }).slice(0, 1)
+      return rowsFor(project, e).flatMap((r) => { const v = pv(o.test, o.param, r, { proj: project, sd }); return typeof v === 'number' && Number.isFinite(v) ? [{ eid: e.id, sd: e.sd, z: typeof r.z === 'number' ? r.z : e.z, v, st: e.statut === 'retenu' ? 'param' : e.statut, mo: motifDe(e, e.statut === 'retenu' ? o.param.id : undefined) }] : [] }).slice(0, 1)
     })
   }, [project, list])
   const hors = React.useMemo(() => (cur ? horsDe(cur) : []), [cur, horsDe])
@@ -200,6 +200,17 @@ export function ProfilsPage() {
     if (labo.length && F.filter((f) => f.label.endsWith('(laboratoire)')).length > 1) F.push({ id: 'f:lab', label: 'Tous les essais de laboratoire', ids: labo })
     return F
   }, [opts])
+  // note « exclus de la synthèse » reprise dans les exports (copie Word/Excel, CSV) : sondage, profondeur, nature de l'exclusion, motif
+  const noteExclus = (os: NonNullable<typeof cur>[]) => {
+    const L = os.flatMap((o) => (o === cur ? hors : horsDe(o)).filter((h) => on(h.sd)).map((h) => ({ o, h })))
+    if (!L.length) return [] as string[]
+    const nat = (o: NonNullable<typeof cur>, st: string) => (st === 'param' ? `${o.param.l} écarté seul` : st === 'revoir' ? 'essai à revoir' : 'essai écarté')
+    const vus = new Set<string>()
+    const items = L.filter(({ o, h }) => { const k = h.eid + (h.st === 'param' ? o.id : ''); if (vus.has(k)) return false; vus.add(k); return true })
+      .sort((a, b) => (list.findIndex((q) => q.id === a.h.sd) - list.findIndex((q) => q.id === b.h.sd)) || a.h.z - b.h.z)
+      .map(({ o, h }) => `${list.find((q) => q.id === h.sd)?.name ?? ''} à ${fmtNum(h.z)} m : ${nat(o, h.st)}${h.mo ? ` (${h.mo})` : ' (motif non renseigné)'}`)
+    return [`Exclus de la synthèse (${items.length}) : ${items.join(' ; ')}.`]
+  }
   const choisirFamille = (fid: string) => { const f = familles.find((q) => q.id === fid); if (!f) return; setSel(f.ids[0]); setExtra(f.ids.slice(1)) }
   const extraOpts = extra.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== cur.id)
   const xt = sc.xt, fmtT = sc.fmt
@@ -261,7 +272,7 @@ export function ProfilsPage() {
                       <g key={h.eid} style={{ cursor: 'pointer' }} onClick={(ev) => ouvrir(ev, h.eid, d.o)}>
                         <circle cx={cx} cy={cy} r={4} fill={HFOND[h.st]} stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'param' ? '2.5 1.5' : undefined} />
                         {lab !== 'none' && <text x={cx + 6} y={cy + 3.5} fontSize={9.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st !== 'revoir' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
-                        <title>{`${HTXT[h.st]} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
+                        <title>{`${HTXT[h.st]}${h.mo ? ` (${h.mo})` : ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
                       </g>) })}
                     {!xs.some((x) => x.pts.length) && <text x={(cx0 + cx1) / 2} y={(y0 + y1) / 2} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">aucune mesure</text>}
                     {labs.map((q, k) => { const eid = cliquable(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrirPt(ev, d.o.test, q.sd, q.z, d.o) : undefined}>{q.t}</text> })}
@@ -367,7 +378,7 @@ export function ProfilsPage() {
               <g key={h.eid} style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, h.eid, cur)}>
                 <circle cx={cx} cy={cy} r={4.2} fill={HFOND[h.st]} stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'param' ? '2.5 1.5' : undefined} />
                 {lab !== 'none' && <text x={cx + 7} y={cy + 3.5} fontSize={10.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st !== 'revoir' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
-                <title>{`${list.find((s2) => s2.id === h.sd)?.name ?? ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} · ${HTXT[h.st]} : cliquer pour changer le statut`}</title>
+                <title>{`${list.find((s2) => s2.id === h.sd)?.name ?? ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} · ${HTXT[h.st]}${h.mo ? ` (${h.mo})` : ''} : cliquer pour changer le statut`}</title>
               </g>) })}
             {sels.map((q) => <g key={q.id} pointerEvents="none"><rect x={X(q.v0)} y={Y(q.z0)} width={X(q.v1) - X(q.v0)} height={Y(q.z1) - Y(q.z0)} fill={q.col} fillOpacity={0.1} stroke={q.col} strokeWidth={1.5} strokeDasharray="5 3" /><text x={X(q.v0) + 4} y={Y(q.z0) + 13} fontSize={11} fontWeight={600} fill={q.col}>{q.name}</text></g>)}
             {sels.flatMap((q) => ptsIn(q).map((p, k) => <circle key={q.id + k} cx={X(p.v)} cy={Y(p.z)} r={4.2} fill="none" stroke={q.col} strokeWidth={1.6} pointerEvents="none" />))}
@@ -406,15 +417,16 @@ export function ProfilsPage() {
             {grp.map(({ o, xs }) => (
               <div key={o.id} className="flex flex-wrap items-center gap-1.5">
                 <span className="w-24 shrink-0 font-semibold">{o.param.l} <span className="font-normal text-muted-foreground">({xs.length})</span></span>
-                {xs.map((h) => <button key={h.eid} type="button" onClick={(ev) => ouvrir(ev, h.eid, o)} title={HTXT[h.st]} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-accent" style={{ borderColor: HCOL[h.st], color: HCOL[h.st], background: HFOND[h.st] }}>
+                {xs.map((h) => <button key={h.eid} type="button" onClick={(ev) => ouvrir(ev, h.eid, o)} title={`${HTXT[h.st]}${h.mo ? ` : ${h.mo}` : ' : motif non renseigné'}`} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-accent" style={{ borderColor: HCOL[h.st], color: HCOL[h.st], background: HFOND[h.st] }}>
                   <span className={h.st !== 'revoir' ? 'line-through' : undefined}>{list.find((q) => q.id === h.sd)?.name} · {fmtNum(h.z)} m</span>
+                  {h.mo ? <span className="max-w-[12rem] truncate opacity-80">· {h.mo}</span> : <span className="opacity-60">· sans motif</span>}
                 </button>)}
               </div>
             ))}
           </div>
         )
       })()}
-      {!(extraOpts.length > 0 && merged) && <SynthCard unit={cur.unit} label={cur.param.l} tp={[cur.test, cur.param.id]} rows={[
+      {!(extraOpts.length > 0 && merged) && <SynthCard notes={noteExclus([cur])} unit={cur.unit} label={cur.param.l} tp={[cur.test, cur.param.id]} rows={[
         ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: ptsIn(q), onRename: (v: string) => setSels((S) => S.map((x) => (x.id === q.id ? { ...x, name: v } : x))), onDel: () => setSels((S) => S.filter((x) => x.id !== q.id)) })),
         ...(byLayer ? layerRows() : []),
       ]} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_${slug(cur.param.l)}_${stamp()}`} />}
@@ -431,12 +443,12 @@ export function ProfilsPage() {
           const names = [...new Set(defs.flatMap((d) => d.lay.map((r) => r.name)))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
           names.forEach((nm) => defs.forEach((d) => { const r = d.lay.find((x) => x.name === nm); rows.push({ key: 'L:' + nm + d.key, name: nm, param: pl(d.o), tp: [d.o.test, d.o.param.id], col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: r?.pts ?? [], layer: true }) }))
         }
-        return <SynthCard key="merged" unit="" label={defs.map((d) => d.o.param.l).join(' · ')} rows={rows} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_superposee_${stamp()}`} />
+        return <SynthCard key="merged" notes={noteExclus([cur, ...extraOpts])} unit="" label={defs.map((d) => d.o.param.l).join(' · ')} rows={rows} byLayer={byLayer} setByLayer={setByLayer} clear={sels.length ? () => setSels([]) : undefined} file={`${slug(project.name)}_synthese_superposee_${stamp()}`} />
       })()}
       {!merged && extraOpts.map((o) => {
         const src = list.filter((s) => on(s.id)).map((s) => ({ s, pts: pointsOf(project, s, o, 0.25) as { z: number; v: number }[] })).filter((x) => x.pts.length)
         const inZ = (q: Selection) => src.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
-        return <SynthCard key={o.id} unit={o.unit} label={o.param.l} tp={[o.test, o.param.id]} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
+        return <SynthCard key={o.id} notes={noteExclus([o])} unit={o.unit} label={o.param.l} tp={[o.test, o.param.id]} onRemove={() => setExtra((E) => E.filter((q) => q !== o.id))} rows={[
           ...sels.map((q) => ({ key: q.id, name: q.name, col: q.col, pts: inZ(q) })),
           ...(byLayer ? layerRows(src) : []),
         ]} byLayer={byLayer} setByLayer={setByLayer} file={`${slug(project.name)}_synthese_${slug(o.param.l)}_${stamp()}`} />
@@ -450,7 +462,7 @@ interface Selection { id: string; name: string; z0: number; z1: number; v0: numb
 const SELCOL = ['#dc2626', '#7c3aed', '#0891b2', '#ca8a04', '#db2777', '#16a34a', '#ea580c']
 interface SynthRow { key: string; name: string; param?: string; tp?: [string, string]; col: string; pts: { sd: string; z: number; v: number; layer: string }[]; layer?: boolean; onRename?: (v: string) => void; onDel?: () => void }
 
-function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer, clear, file, onRemove }: { rows: SynthRow[]; tp?: [string, string]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
+function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer, clear, file, onRemove, notes = [] }: { notes?: string[]; rows: SynthRow[]; tp?: [string, string]; unit: string; label: string; byLayer: boolean; setByLayer: (v: boolean) => void; clear?: () => void; file: string; onRemove?: () => void }) {
   const ui = useUI()
   const hid = ui.pfHideCols
   const [rowOff, setRowOff] = React.useState<string[]>([])
@@ -476,12 +488,12 @@ function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer,
   const fullCells = (d: (typeof data)[number]) => [d.r.name, ...(withP ? [d.r.param ?? ''] : []), String(d.nsd), d.zr, String(d.s?.n ?? 0), f(d.s?.min), f(d.s?.max), f(d.s?.mean), f(d.s?.std), d.cv === null ? '—' : `${fmtNum(d.cv, 0)} %`, f(d.s?.harm), f(d.s?.geo), d.s && d.s.std !== null ? f(d.s.mean - d.s.std / 2) : '—', ...(hasGd ? [d.gd || '—'] : [])]
   const copy = async () => {
     const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, i: number) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${i < 3 + +withP ? 'left' : 'center'}">${t}</td>`
-    const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>`
-    const txt = [head, ...data.map(cells)].map((r) => r.join('\t')).join('\n')
+    const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${data.map((d, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${cells(d).map(td).join('')}</tr>`).join('')}</table>${notes.map((n) => `<p style="font-family:Arial;font-size:9pt;margin:4px 0 0">${n.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')}`
+    const txt = [head, ...data.map(cells)].map((r) => r.join('\t')).join('\n') + notes.map((n) => '\n\n' + n).join('')
     try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Tableau copié : collez-le dans Word ou Excel') }
     catch { try { await navigator.clipboard.writeText(txt); toast.success('Tableau copié (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
   }
-  const csv = () => { download('﻿' + [head, ...data.map(cells)].map((r) => r.join(';')).join('\r\n'), file + '.csv', 'text/csv;charset=utf-8'); toast.success('Synthèse exportée (.csv)') }
+  const csv = () => { download('﻿' + [head, ...data.map(cells), ...(notes.length ? [[''], ...notes.map((n) => [`"${n.replace(/"/g, '""')}"`])] : [])].map((r) => r.join(';')).join('\r\n'), file + '.csv', 'text/csv;charset=utf-8'); toast.success('Synthèse exportée (.csv)') }
   return (
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -511,6 +523,7 @@ function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer,
         </div>
       )}
       <p className="mt-2 text-xs text-muted-foreground">{hasGd && 'Guide ISO 22476 : classe de la valeur (10e–90e centile des points, ou min–max s’il y en a peu) d’après la grille du terrain, choisie selon la couche. '}Dispersion = σ / moyenne. Usage courant au pressiomètre : E<sub>M</sub> en moyenne harmonique, p<sub>LM</sub>* en moyenne géométrique, valeur caractéristique prudente ≈ moyenne − σ/2.</p>
+      {notes.map((n, k) => <p key={k} className="mt-1 text-xs text-muted-foreground" title="Reprise sous le tableau copié et dans le CSV">{n}</p>)}
     </Card>
   )
 }
@@ -532,6 +545,9 @@ function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string
   const project = useProject((st) => st.project)
   const ref = React.useRef<HTMLDivElement>(null)
   const fermer = React.useRef(close); fermer.current = close
+  // second écran : choix du motif avant d'écarter / mettre à revoir (essai entier, ou ce paramètre seulement)
+  const [choix, setChoix] = React.useState<null | { st: Statut | 'param' }>(null)
+  const [txt, setTxt] = React.useState('')
   React.useEffect(() => {
     const down = (ev: PointerEvent) => { if (!ref.current?.contains(ev.target as Node)) fermer.current() }
     const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') fermer.current() }
@@ -542,32 +558,65 @@ function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string
   const e = depOf(project).essais.find((q) => q.id === menu.eid)
   if (!e) return null
   const sd = project.sondages.find((s) => s.id === e.sd)
+  const nom = `${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m`
   const OPTS: [Statut, string, string][] = [['retenu', 'Retenir', '#16a34a'], ['revoir', 'À revoir', '#ea580c'], ['ecarte', 'Écarter', '#9ca3af']]
-  const set = (st: Statut, l: string) => {
-    rawActions.patch(e.id, (d) => { d.statut = st; d.maj = new Date().toISOString() })
-    toast.success(`${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m : ${{ retenu: 'retenu', revoir: 'à revoir', ecarte: 'écarté' }[st]}`, { description: st === 'retenu' ? 'L’essai compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).' : 'L’essai ne compte plus dans les profils ni les synthèses ; il reste affiché en creux (Ctrl+Z pour annuler).' })
-    close()
-  }
   const exP: string[] = Array.isArray(e.exclP) ? e.exclP : [], pOff = exP.includes(menu.pid)
-  const basculeP = () => {
-    rawActions.patch(e.id, (d) => { const L: string[] = Array.isArray(d.exclP) ? d.exclP : []; d.exclP = pOff ? L.filter((q) => q !== menu.pid) : [...L, menu.pid]; if (!d.exclP.length) delete d.exclP; d.maj = new Date().toISOString() })
-    toast.success(`${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m : ${menu.pl} ${pOff ? 'rétabli' : 'écarté'}`, { description: pOff ? `${menu.pl} compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).` : `Seul ${menu.pl} est retiré ; l’essai et ses autres paramètres restent retenus (Ctrl+Z pour annuler).` })
+  const maintenant = () => new Date().toISOString()
+  const retenir = () => {
+    rawActions.patch(e.id, (d) => { d.statut = 'retenu'; delete d.motif; d.maj = maintenant() })
+    toast.success(`${nom} : retenu`, { description: 'L’essai compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).' })
     close()
   }
+  const rétablirP = () => {
+    rawActions.patch(e.id, (d) => { d.exclP = (Array.isArray(d.exclP) ? d.exclP : []).filter((q: string) => q !== menu.pid); if (!d.exclP.length) delete d.exclP; if (d.motifP) { delete d.motifP[menu.pid]; if (!Object.keys(d.motifP).length) delete d.motifP } d.maj = maintenant() })
+    toast.success(`${nom} : ${menu.pl} rétabli`, { description: `${menu.pl} compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).` })
+    close()
+  }
+  const appliquer = (motif: string) => {
+    const m = motif.trim()
+    if (!choix) return
+    if (choix.st === 'param') {
+      rawActions.patch(e.id, (d) => { const L: string[] = Array.isArray(d.exclP) ? d.exclP : []; if (!L.includes(menu.pid)) d.exclP = [...L, menu.pid]; d.motifP = { ...(d.motifP ?? {}) }; if (m) d.motifP[menu.pid] = m; else delete d.motifP[menu.pid]; if (!Object.keys(d.motifP).length) delete d.motifP; d.maj = maintenant() })
+      toast.success(`${nom} : ${menu.pl} écarté${m ? ` (${m})` : ''}`, { description: `Seul ${menu.pl} est retiré ; l’essai et ses autres paramètres restent retenus (Ctrl+Z pour annuler).` })
+    } else {
+      const st = choix.st
+      rawActions.patch(e.id, (d) => { d.statut = st; if (m) d.motif = m; else delete d.motif; d.maj = maintenant() })
+      toast.success(`${nom} : ${st === 'revoir' ? 'à revoir' : 'écarté'}${m ? ` (${m})` : ''}`, { description: 'L’essai ne compte plus dans les profils ni les synthèses ; il reste affiché en creux (Ctrl+Z pour annuler).' })
+    }
+    close()
+  }
+  const ouvrirChoix = (st: Statut | 'param') => { setTxt(st === 'param' ? e.motifP?.[menu.pid] ?? '' : e.statut === st ? e.motif ?? '' : ''); setChoix({ st }) }
+  const item = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none'
   return (
-    <div ref={ref} role="menu" aria-label="Statut de l’essai" className="fixed z-50 w-56 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg" style={{ left: Math.min(menu.x + 8, window.innerWidth - 232), top: Math.min(menu.y + 8, window.innerHeight - 180) }}>
+    <div ref={ref} role="menu" aria-label="Statut de l’essai" className="fixed z-50 w-64 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg" style={{ left: Math.min(menu.x + 8, window.innerWidth - 264), top: Math.min(menu.y + 8, window.innerHeight - (choix ? 400 : 220)) }}>
       <div className="px-2 pb-1.5 pt-1 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{sd?.name}</span> · {CAT[e.key]?.short ?? CAT[e.key]?.label ?? e.key} à {fmtNum(e.z)} m</div>
-      {OPTS.map(([st, l, col]) => (
-        <button key={st} type="button" role="menuitemradio" aria-checked={e.statut === st} className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none', e.statut === st && 'font-semibold')} onClick={() => (e.statut === st ? close() : set(st, l))}>
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: col }} />{l === 'Retenir' && e.statut === 'retenu' ? 'Retenu' : l === 'Écarter' && e.statut === 'ecarte' ? 'Écarté' : l}{e.statut === st && <Check className="ml-auto h-4 w-4" />}
-        </button>
-      ))}
-      {e.statut === 'retenu' && <>
-        <div className="my-1 border-t" />
-        <button type="button" role="menuitemcheckbox" aria-checked={pOff} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" onClick={basculeP}>
-          <span className="h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: '#7c3aed' }} />{pOff ? `Rétablir ${menu.pl}` : `Écarter ${menu.pl} seulement`}
-        </button>
-        {exP.length > 0 && <p className="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">Paramètres écartés de cet essai : {exP.map((id) => paramsOf(e.key)?.find((q) => q.id === id)?.l ?? id).join(', ')}</p>}
+      {choix ? (
+        <div className="space-y-1.5 px-1 pb-1">
+          <div className="px-1 text-xs font-medium">{choix.st === 'param' ? `Motif de l’écart de ${menu.pl}` : choix.st === 'revoir' ? 'Pourquoi le mettre à revoir ?' : 'Motif de l’écart'}</div>
+          <div className="flex max-h-48 flex-col overflow-y-auto scroll-thin">
+            {motifsPour(e.key).map((m) => <button key={m} type="button" role="menuitem" className={cn(item, 'py-1 text-[13px]', txt === m && 'bg-accent font-medium')} onClick={() => appliquer(m)}>{m}</button>)}
+          </div>
+          <form className="flex gap-1" onSubmit={(ev) => { ev.preventDefault(); appliquer(txt) }}>
+            <input autoFocus value={txt} onChange={(ev) => setTxt(ev.target.value)} placeholder="Autre motif…" aria-label="Motif" className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[13px] focus:outline-none focus:ring-1 focus:ring-ring" />
+            <Button type="submit" size="sm" className="h-8">Valider</Button>
+          </form>
+          <div className="flex justify-between px-1 text-xs"><button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setChoix(null)}>← Retour</button><button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => appliquer('')}>Sans motif</button></div>
+        </div>
+      ) : <>
+        {OPTS.map(([st, l, col]) => (
+          <button key={st} type="button" role="menuitemradio" aria-checked={e.statut === st} className={cn(item, e.statut === st && 'font-semibold')} onClick={() => (st === 'retenu' ? (e.statut === 'retenu' ? close() : retenir()) : ouvrirChoix(st))}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: col }} />{l === 'Retenir' && e.statut === 'retenu' ? 'Retenu' : l === 'Écarter' && e.statut === 'ecarte' ? 'Écarté' : l}{e.statut === st && <Check className="ml-auto h-4 w-4" />}
+          </button>
+        ))}
+        {e.statut !== 'retenu' && <button type="button" className="mx-2 mb-1 block text-left text-[11px] leading-snug text-muted-foreground hover:text-foreground" onClick={() => ouvrirChoix(e.statut)}>Motif : <span className="font-medium text-foreground">{e.motif || 'non renseigné'}</span> · modifier</button>}
+        {e.statut === 'retenu' && <>
+          <div className="my-1 border-t" />
+          <button type="button" role="menuitemcheckbox" aria-checked={pOff} className={item} onClick={() => (pOff ? rétablirP() : ouvrirChoix('param'))}>
+            <span className="h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: '#7c3aed' }} />{pOff ? `Rétablir ${menu.pl}` : `Écarter ${menu.pl} seulement`}
+          </button>
+          {pOff && <button type="button" className="mx-2 mb-1 block text-left text-[11px] leading-snug text-muted-foreground hover:text-foreground" onClick={() => ouvrirChoix('param')}>Motif : <span className="font-medium text-foreground">{e.motifP?.[menu.pid] || 'non renseigné'}</span> · modifier</button>}
+          {exP.length > 0 && <p className="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">Paramètres écartés de cet essai : {exP.map((id) => { const l = paramsOf(e.key)?.find((q) => q.id === id)?.l ?? id; return e.motifP?.[id] ? `${l} (${e.motifP[id]})` : l }).join(', ')}</p>}
+        </>}
       </>}
     </div>
   )

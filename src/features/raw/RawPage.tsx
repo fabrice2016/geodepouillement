@@ -13,7 +13,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EmptyState, Field, NumInput, TextInput } from '@/components/common'
 import { confirm } from '@/components/confirm'
-import { CAT, STATUTS, computeEssai, depOf, headline, type Essai, type Statut } from '@/core/raw/api'
+import { CAT, STATUTS, computeEssai, depOf, headline, motifsPour, type Essai, type Statut } from '@/core/raw/api'
+import { paramsOf } from '@/core/catalog'
 import { parseNum, splitCells } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
 import { rawActions } from '@/store/raw'
@@ -194,7 +195,7 @@ function EssaiView({ id }: { id: string }) {
           <p className="text-xs text-muted-foreground">{C.norme}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup type="single" value={e.statut} onValueChange={(v) => v && rawActions.patch(e.id, (d) => { d.statut = v as Statut })} aria-label="Statut de l’essai">
+          <ToggleGroup type="single" value={e.statut} onValueChange={(v) => v && rawActions.patch(e.id, (d) => { d.statut = v as Statut; if (v === 'retenu') delete d.motif })} aria-label="Statut de l’essai">
             {(Object.keys(STATUTS) as Statut[]).map((s) => <ToggleGroupItem key={s} value={s} className={cn(s === 'retenu' && 'data-[state=on]:text-success', s === 'revoir' && 'data-[state=on]:text-warning')}><span className={cn('h-1.5 w-1.5 rounded-full', DOT[s])} />{STATUTS[s]}</ToggleGroupItem>)}
           </ToggleGroup>
           <Button size="sm" onClick={() => { rawActions.patch(e.id, (d) => { d.statut = 'retenu' }); const all = depOf(project).essais.filter((x) => x.sd === e.sd).sort((a, b) => a.key.localeCompare(b.key) || a.z - b.z); const nx = all.slice(all.findIndex((x) => x.id === e.id) + 1).find((x) => x.statut === 'revoir'); if (nx) useUI.getState().set({ rawSel: nx.id }); else toast.success('Plus d’essai à revoir dans ce sondage') }}><CheckCircle2 /> Retenir et suivant</Button>
@@ -212,6 +213,13 @@ function EssaiView({ id }: { id: string }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Sondage<Select value={e.sd} onValueChange={(v) => rawActions.patch(e.id, (d) => { d.sd = v })}><SelectTrigger className="h-8 w-28 text-sm text-foreground"><SelectValue /></SelectTrigger><SelectContent>{project.sondages.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></label>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Profondeur<NumInput className="h-8 w-20 border-input text-left text-sm text-foreground" value={e.z} decimals={3} onCommit={(v) => v !== null && rawActions.patch(e.id, (d) => { d.z = v })} />m</label>
+        {e.statut !== 'retenu' && <label className="flex min-w-56 items-center gap-1.5 text-xs text-muted-foreground" title="Pourquoi l’essai est écarté ou à revoir : repris dans les synthèses exportées">Motif
+          <input key={e.id + (e.motif ?? '')} list={`motifs-${e.key}`} defaultValue={e.motif ?? ''} placeholder="choisir ou saisir…" aria-label="Motif de l’écart"
+            className={cn('h-8 w-56 rounded-md border bg-transparent px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring', !e.motif ? 'border-warning' : 'border-input')}
+            onBlur={(ev) => { const m = ev.target.value.trim(); if (m !== (e.motif ?? '')) rawActions.patch(e.id, (d) => { if (m) d.motif = m; else delete d.motif }, false) }}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur() }} />
+          <datalist id={`motifs-${e.key}`}>{motifsPour(e.key).map((m) => <option key={m} value={m} />)}</datalist></label>}
+        {Array.isArray(e.exclP) && e.exclP.length > 0 && <span className="text-xs text-muted-foreground">Paramètres écartés seuls : {e.exclP.map((id: string) => `${paramsOf(e.key)?.find((q) => q.id === id)?.l ?? id}${e.motifP?.[id] ? ` (${e.motifP[id]})` : ''}`).join(', ')}</span>}
         <label className="flex min-w-48 flex-1 items-center gap-1.5 text-xs text-muted-foreground">Commentaire<TextInput className="h-8 border-input text-sm text-foreground" value={e.com} placeholder="Observation, justification du statut…" onCommit={(v) => rawActions.patch(e.id, (d) => { d.com = v }, false)} /></label>
       </div>
 

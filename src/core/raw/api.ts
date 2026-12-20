@@ -4,6 +4,20 @@ import type { Project } from '../types'
 
 export type Statut = 'retenu' | 'ecarte' | 'revoir'
 export const STATUTS: Record<Statut, string> = { retenu: 'Retenu', ecarte: 'Écarté', revoir: 'À revoir' }
+/**
+ * Motif d'écart ou de mise à revoir : texte libre, porté par l'essai (e.motif) ou, pour un paramètre écarté seul,
+ * par e.motifP[paramètre]. Propositions courantes par type d'essai, puis communes.
+ */
+const MOTIFS_COMMUNS = ['Valeur aberrante', 'Erreur de saisie', 'Essai incomplet ou interrompu', 'Terrain remanié', 'Doublon', 'Hors de la couche étudiée']
+const MOTIFS_ESSAI: Record<string, string[]> = {
+  pressio: ['Sonde éclatée', 'Forage remanié (paroi dégradée)', 'Courbe non exploitable (pf mal défini)', 'Pression limite non atteinte', 'Fluage anormal', 'Volume limite atteint trop tôt'],
+  spt: ['Refus', 'Remontée de sable dans le tubage', 'Caillou ou bloc'],
+  penetro: ['Refus', 'Frottement latéral parasite', 'Caillou ou bloc'],
+  forage: ['Arrêt ou reprise de forage', 'Changement d’outil', 'Capteur défaillant'],
+}
+export const motifsPour = (key: string): string[] => [...(MOTIFS_ESSAI[key] ?? []), ...MOTIFS_COMMUNS]
+/** motif d'un essai, ou d'un paramètre écarté seul */
+export const motifDe = (e: Essai, param?: string): string => (param && e.motifP?.[param]) || (e.statut !== 'retenu' ? e.motif ?? '' : '')
 export interface Essai {
   id: string; sd: string; key: string; z: number; statut: Statut; com: string
   par: Record<string, any>; calib: Record<string, any>; brut: Record<string, number | null>[]
