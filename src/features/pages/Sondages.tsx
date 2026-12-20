@@ -103,7 +103,7 @@ function Detail({ id }: { id: string }) {
   const [pick, setPick] = React.useState(false)
   const lev = ok(sd.zt)
   const sorted = [...sd.strata].sort((a, b) => a.top - b.top)
-  const stratOptions = [...new Set(project.sondages.flatMap((s) => s.strata.map((t) => t.strat ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const stratOptions = [...new Set([...project.sondages.flatMap((s) => s.strata.map((t) => t.strat ?? '')), ...project.layers.map((l) => l.form ?? '')].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'))
   const ro = useReorder((tId, to) => actions.moveStratum(sd.id, tId, to))
   const nappeShown = ok(sd.nappe) ? (project.ngf && lev ? sd.zt! - sd.nappe : sd.nappe) : null
   const total = sorted.length ? Math.max(...sorted.map((t) => t.base)) : 0

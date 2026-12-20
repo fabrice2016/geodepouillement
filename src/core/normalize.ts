@@ -31,6 +31,7 @@ export function normalizeProject(s: any): Project | null {
     id: l.id || uid('L'),
     name: String(l.name || 'Couche'),
     ...(typeof l.litho === 'string' && l.litho.trim() ? { litho: l.litho.trim() } : {}),
+    ...(typeof l.form === 'string' && l.form.trim() ? { form: l.form.trim().slice(0, 120) } : {}),
     color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : '#cccccc',
     prof: pf.some((q: any) => q.id === l.prof) ? l.prof : pf[0].id,
     ...(num(l.gam) !== null && +l.gam >= 5 && +l.gam <= 30 ? { gam: +l.gam } : {}),

@@ -24,7 +24,7 @@ export interface Param {
 }
 
 /** Couche du référentiel : `name` = unité stratigraphique / formation (nom de référence dans l'appli), `litho` = lithologie (ex. « Sable graveleux brun ») */
-export interface Layer { id: string; name: string; litho?: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number; /** cisaillement retenu pour la stabilité des talus : c' (kPa), φ' (°), cu (kPa) ; absent = moyenne des essais */ c?: number; phi?: number; cu?: number }
+export interface Layer { id: string; name: string; litho?: string; /** formation (stratigraphie) commune à plusieurs couches de lithologies différentes ; absente = le nom de la couche */ form?: string; color: string; gam?: number; k0?: number; prof: string; /** limites de la couche dans le profil (m/TN) ; base vide sur la dernière = fond du sondage */ top?: number; base?: number; /** modèle géotechnique : description du faciès, commentaires, α imposé */ desc?: string; com?: string; alpha?: number; /** cisaillement retenu pour la stabilité des talus : c' (kPa), φ' (°), cu (kPa) ; absent = moyenne des essais */ c?: number; phi?: number; cu?: number }
 /** `strat` : nom de formation saisi pour cette strate (relevé, import de coupes), en plus de la couche `layerId` */
 export interface Stratum { id: string; layerId: string; top: number; base: number; strat?: string }
 export interface Profile { id: string; name: string }
@@ -103,4 +103,4 @@ export interface Stats { n: number; mean: number; min: number; max: number; std:
 
 /** Nom d'une couche à afficher : stratigraphie (formation, `name`) ou lithologie (`litho`, à défaut le nom) */
 export type NomMode = 'strat' | 'litho'
-export const nomCouche = (l: Pick<Layer, 'name' | 'litho'> | undefined | null, mode: NomMode): string => !l ? '' : mode === 'litho' ? (l.litho?.trim() || l.name) : l.name
+export const nomCouche = (l: Pick<Layer, 'name' | 'litho' | 'form'> | undefined | null, mode: NomMode): string => !l ? '' : mode === 'litho' ? (l.litho?.trim() || l.name) : (l.form?.trim() || l.name)

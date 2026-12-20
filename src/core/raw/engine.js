@@ -2086,7 +2086,7 @@ function coupeSvg(sd, opt){
   /* nom écrit dans la coupe : stratigraphie (formation) ou lithologie, selon le réglage de la coupe (« auto » = celui de l'appli) */
   const nomMode = G.nomMode === 'strat' || G.nomMode === 'litho' ? G.nomMode : (opt.nomApp === 'litho' ? 'litho' : 'strat');
   const nomOf = lid => { const l = lay(lid), lc = (opt.lit && opt.lit[lid]) || {}, fl = lc.fig && lc.fig !== 'none' && CP_FIGS[lc.fig] ? CP_FIGS[lc.fig].l : '';
-    const strat = (lc.name && lc.name !== fl ? lc.name : '') || (l ? l.name : '?');   // un nom égal au libellé du figuré (anciens réglages) n'est pas une formation
+    const strat = (lc.name && lc.name !== fl ? lc.name : '') || (l ? ((l.form && l.form.trim()) || l.name) : '?');   // un nom égal au libellé du figuré (anciens réglages) n'est pas une formation
     return nomMode === 'litho' ? (lc.litho || (l && l.litho) || fl || strat) : strat; };
   let out = '';
   for (let k = 0; k < pages; k++) {

@@ -43,7 +43,7 @@ export function ReferentielPage() {
   )
 }
 
-/** Menu de l'en-tête « Couche (formation) » : transfert en une fois entre le nom de la formation et la lithologie, pour les couches du profil affiché */
+/** Menu de l'en-tête « Couche » : transfert en une fois entre le nom de la couche et la lithologie, pour les couches du profil affiché */
 function FormLithoMenu({ prof }: { prof: string }) {
   const run = (mode: 'toLitho' | 'toName' | 'swap', lab: string) => {
     const { n, vides } = actions.transferLayers(prof, mode)
@@ -51,11 +51,11 @@ function FormLithoMenu({ prof }: { prof: string }) {
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre formation et lithologie" title="Transférer entre formation et lithologie"><ArrowLeftRight /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre nom de couche et lithologie" title="Transférer entre nom de couche et lithologie"><ArrowLeftRight /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem onSelect={() => run('toLitho', 'Formation → lithologie')}>Recopier les formations dans la lithologie</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('toName', 'Lithologie → formation')}>Recopier la lithologie dans la formation</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('swap', 'Formation ↔ lithologie')}>Échanger formation et lithologie</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('toLitho', 'Couche → lithologie')}>Recopier les noms de couche dans la lithologie</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('toName', 'Lithologie → couche')}>Recopier la lithologie dans le nom de couche</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('swap', 'Couche ↔ lithologie')}>Échanger nom de couche et lithologie</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -76,7 +76,7 @@ function Layers() {
     <Card>
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Un profil de sol est un jeu de couches (formations), affectable à des groupes de sondages. La formation est le nom de référence de l’appli ; la lithologie décrit le sol et peut être affichée à sa place.</CardDescription></div>
+          <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Un profil de sol est un jeu de couches, affectable à des groupes de sondages. Le nom de la couche est sa référence dans l’appli ; la lithologie décrit le sol. Plusieurs couches de lithologies différentes peuvent appartenir à une même formation : donnez-leur le même nom dans la colonne Formation (vide = le nom de la couche).</CardDescription></div>
           <NomCoucheToggle className="flex items-center" />
         </div>
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2">
@@ -89,14 +89,16 @@ function Layers() {
         </div>
       </CardHeader>
       <CardContent>
+        <datalist id="couches-formations">{[...new Set(project.layers.map((l) => l.form?.trim()).filter(Boolean))].map((f) => <option key={f} value={f} />)}</datalist>
         <Table onKeyDown={(e) => gridKeyDown(e)}>
-          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52"><span className="flex items-center gap-1">Couche (formation)<FormLithoMenu prof={pid} /></span></TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-44" title="Formation géologique commune à plusieurs couches (stratigraphie) ; vide = le nom de la couche">Formation</TableHead><TableHead className="min-w-52"><span className="flex items-center gap-1">Couche<FormLithoMenu prof={pid} /></span></TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (
               <TableRow key={l.id} {...ro.row(l.id, i)}>
                 <TableCell className="px-1">{ro.handle(l.id, i, layers.length, l.name)}</TableCell>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
-                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la formation" className="font-medium" /></TableCell>
+                <TableCell><TextInput value={l.form ?? ''} placeholder={l.name} list="couches-formations" onCommit={(v) => actions.updateLayer(l.id, { form: v.trim() || undefined })} ariaLabel={`Formation de ${l.name}`} /></TableCell>
+                <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" /></TableCell>
                 <TableCell><TextInput value={l.litho ?? ''} placeholder="ex. Sable graveleux brun" onCommit={(v) => actions.updateLayer(l.id, { litho: v.trim() || undefined })} ariaLabel={`Lithologie de ${l.name}`} /></TableCell>
                 <TableCell><NumInput value={l.top} decimals={2} min={0} placeholder="—" onCommit={(v) => actions.updateLayer(l.id, { top: v ?? undefined })} /></TableCell>
                 <TableCell><NumInput value={l.base} decimals={2} min={0.01} placeholder={l === layers[layers.length - 1] ? 'fond' : '—'} onCommit={(v) => actions.updateLayer(l.id, { base: v ?? undefined })} /></TableCell>
@@ -107,7 +109,7 @@ function Layers() {
                 <TableCell><Button variant="ghost" size="icon-sm" aria-label="Supprimer" className="text-muted-foreground hover:text-destructive" onClick={async () => { const n = used(l.id); if (!n || await confirm(`Supprimer « ${l.name} » ?`, `${n} strate(s) utilisant cette couche seront supprimées.`, { action: 'Supprimer', danger: true })) actions.deleteLayer(l.id) }}><Trash2 /></Button></TableCell>
               </TableRow>
             ))}
-            {!layers.length && <TableRow><TableCell colSpan={13} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
+            {!layers.length && <TableRow><TableCell colSpan={14} className="py-8 text-center text-muted-foreground">Aucune couche dans ce profil.</TableCell></TableRow>}
           </TableBody>
         </Table>
         <Button size="sm" variant="outline" className="mt-3" onClick={() => actions.addLayer(pid)}><Plus /> Ajouter une couche</Button>

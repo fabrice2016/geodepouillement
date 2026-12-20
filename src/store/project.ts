@@ -429,7 +429,7 @@ export const actions = {
       const cols = ['#c9b48a', '#d8c9a3', '#9fb7a0', '#b9a58b', '#a3b5c9', '#cdbf7f', '#b8c4a3']
       const lk = (v: string) => v.trim().toLowerCase()
       for (const t of d.sondages.filter((x) => sdId === null || x.id === sdId).flatMap((x) => x.strata)) {
-        if (dir === 'toStrat') { const nm = d.layers.find((l) => l.id === t.layerId)?.name; if (nm && t.strat !== nm) { t.strat = nm; n++ } }
+        if (dir === 'toStrat') { const ly = d.layers.find((l) => l.id === t.layerId), nm = ly?.form?.trim() || ly?.name; if (nm && t.strat !== nm) { t.strat = nm; n++ } }
         else if (t.strat?.trim()) {
           let l = d.layers.find((x) => lk(x.name) === lk(t.strat!))
           if (!l) { l = { id: uid('L'), name: t.strat.trim(), color: cols[d.layers.length % cols.length], prof: d.profiles[0].id }; d.layers.push(l) }
@@ -466,7 +466,7 @@ export const actions = {
       const l = d.layers.find((x) => x.id === id)
       if (!l) return
       for (const [k, v] of Object.entries(patch)) {
-        if ((v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) && (k === 'gam' || k === 'k0' || k === 'top' || k === 'base')) delete (l as any)[k]
+        if ((v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) && (k === 'gam' || k === 'k0' || k === 'top' || k === 'base' || k === 'form' || k === 'litho')) delete (l as any)[k]
         else (l as any)[k] = v
       }
     }, { merge: `layer-${id}` })
