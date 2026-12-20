@@ -73,18 +73,20 @@ export function PhaseFlottante() {
   const cur = P[ph - 1]
   const sw = (l: string, c: boolean, f: (v: boolean) => void, t?: string, dis?: boolean) => <label className={cn('flex shrink-0 items-center gap-1.5', dis ? 'opacity-50' : 'cursor-pointer')} title={t}><Switch className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3" checked={c} disabled={dis} onCheckedChange={f} />{l}</label>
   return (
-    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex w-max max-w-[calc(100vw-6rem)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border bg-card/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur print:hidden" data-ui onPointerEnter={() => setTenue(true)} onPointerLeave={() => setTenue(false)} onFocus={() => setTenue(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTenue(false) }}>
-      <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">{sw('Phasage', on, st.setOn, 'Afficher les travaux phase par phase')}
-      <span className={cn('flex items-center gap-1', !on && 'pointer-events-none opacity-40')} aria-disabled={!on}><Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
-      <div style={{ width: Math.max(120, P.length * 12) }}><Slider min={1} max={P.length} step={1} value={[ph]} disabled={!on} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
-      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button>
-      <span className="w-60 truncate pl-1 font-semibold" title={cur?.d}>{on ? `Phase ${ph}/${P.length} · ${cur?.n ?? ''}` : 'Vue complète (toutes les phases)'}</span></span></span>
-      {st.coupe && <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t pt-1.5">
+    <div role="region" aria-label="Phasage des travaux" className="fixed bottom-12 left-1/2 z-40 flex w-max max-w-[calc(100vw-6rem)] -translate-x-1/2 items-center gap-x-2.5 overflow-x-auto whitespace-nowrap rounded-full border bg-card/95 px-3 py-1 text-xs shadow-lg backdrop-blur print:hidden" data-ui onPointerEnter={() => setTenue(true)} onPointerLeave={() => setTenue(false)} onFocus={() => setTenue(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTenue(false) }}>
+      {sw('Phasage', on, st.setOn, 'Afficher les travaux phase par phase')}
+      <span className={cn('flex shrink-0 items-center gap-1', !on && 'pointer-events-none opacity-40')} aria-disabled={!on}><Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph <= 1} onClick={() => setPh(ph - 1)} aria-label="Phase précédente"><ChevronLeft /></Button>
+      <div style={{ width: Math.max(96, P.length * 10) }}><Slider min={1} max={P.length} step={1} value={[ph]} disabled={!on} onValueChange={([x]) => setPh(x)} aria-label="Phase des travaux" /></div>
+      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" disabled={!on || ph >= P.length} onClick={() => setPh(ph + 1)} aria-label="Phase suivante"><ChevronRight /></Button></span>
+      <span className="max-w-40 shrink-0 truncate font-semibold" title={on ? `Phase ${ph}/${P.length} · ${cur?.n ?? ''} : ${cur?.d ?? ''}` : undefined}>{on ? `Phase ${ph}/${P.length} · ${cur?.n ?? ''}` : 'Vue complète'}</span>
+      {on && ph >= 2 && sw('Volumes déblayés', st.vides, st.setVides, 'Volumes des terres déblayées (et des fouilles ouvertes) : décochés, il ne reste que le vide')}
+      {st.coupe && <>
+        <span className="h-5 w-px shrink-0 bg-border" aria-hidden />
         {sw('Distances réelles', st.reel && st.reelOk, st.setReel, st.reelOk ? 'Distances entre sondages d’après leurs coordonnées' : 'Coordonnées X/Y manquantes pour au moins un sondage', !st.reelOk)}
         {sw('Couches corrélées', st.correl, st.setCorrel)}
         {sw('Vide sanitaire', st.vs, st.setVs)}
         {sw('Sondages entiers', st.entier, st.setEntier)}
-      </span>}
+      </>}
     </div>
   )
 }
