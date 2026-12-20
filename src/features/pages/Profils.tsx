@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useFigs } from '@/lib/figures'
 import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
-import { ChartSpline, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, Trash2, X } from 'lucide-react'
+import { ChartSpline, Check, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -13,7 +13,8 @@ import { EmptyState, Field, PageHeader } from '@/components/common'
 import { depthMax, groupColor, groupsOf, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { gdLire } from '@/features/guide/guide'
-import { CAT, computeEssai, depOf } from '@/core/raw/api'
+import { CAT, computeEssai, depOf, type Statut } from '@/core/raw/api'
+import { useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
@@ -67,6 +68,18 @@ export function ProfilsPage() {
   const [extra, setExtra] = React.useState<string[]>([])
   const [merged, setMerged] = React.useState(true) // paramètres superposés dans un tableau unique
   React.useEffect(() => { setSels([]) }, [cur?.id])
+  // clic sur un point ou sa valeur : statut de l'essai (retenu, à revoir, écarté)
+  const [menu, setMenu] = React.useState<{ x: number; y: number; eid: string } | null>(null)
+  // essais écartés ou à revoir du paramètre affiché : absents des mesures, montrés à part (en creux) pour pouvoir les retenir de nouveau ;
+  // pas pour les essais en continu (paramètres de forage…), dont le statut vaut pour tout l'enregistrement
+  const hors = React.useMemo(() => {
+    if (!cur || CAT[cur.test]?.profile) return []
+    const ids = new Set(list.map((s) => s.id))
+    return depOf(project).essais.filter((e) => ids.has(e.sd) && e.key === cur.test && e.statut !== 'retenu').flatMap((e) => {
+      const v = computeEssai(project, e).out[cur.param.id]
+      return typeof v === 'number' && Number.isFinite(v) ? [{ eid: e.id, sd: e.sd, z: e.z, v, st: e.statut }] : []
+    })
+  }, [project, list, cur])
 
   const C = cur ? CAT[cur.test] : null
   const canAdjust = !!cur && !!C && !C.profile && C.sorties.some((q) => q.k === cur.param.id)
@@ -81,6 +94,16 @@ export function ProfilsPage() {
   }, [project, list, cur, editing])
   const on = (id: string) => (pick ? pick.includes(id) : true)
   const shown = series.filter((x) => on(x.s.id))
+  /** essai ponctuel (même sondage, même type, à ±5 cm) qui a donné un point tracé ; aucun pour un essai en continu */
+  const essaiAt = (test: string, sdId: string, z: number) => {
+    if (CAT[test]?.profile) return null
+    let best: string | null = null, dmin = 0.051
+    depOf(project).essais.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === test && d < dmin) { dmin = d; best = e.id } })
+    return best
+  }
+  const ouvrir = (ev: React.MouseEvent, eid: string | null) => { if (!eid) return; ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, eid }) }
+  const horsV = hors.filter((h) => on(h.sd))
+  const HCOL = { ecarte: '#9ca3af', revoir: '#ea580c' } as Record<string, string>
   const fg = useFigs(project.layers.map((l) => l.id), 1.8)
   if (!list.length || !cur) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<ChartSpline />} title="Pas de profil à tracer" description="Il faut un paramètre avec au moins 3 mesures dans les sondages affichés." /></div>
 
@@ -188,7 +211,7 @@ export function ProfilsPage() {
                 const pv = parPanneau ? xs.flatMap((x) => x.pts.map((p) => p.v)) : []
                 const ps = parPanneau ? echelle(pv, d.lg && pv.every((v) => v > 0)) : scD[j], pxt = ps.xt
                 const Xp = (v: number) => cx0 + ps.frac(v) * (cx1 - cx0)
-                const labs = lab === 'none' ? [] : placer(xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x) }))), xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [cx0 + 1, y0 + 1, cx1 - 1, y1 - 1], 9.5)
+                const labs = lab === 'none' ? [] : placer(xs.flatMap((x) => echant(x).map((p) => ({ px: Xp(p.v), py: Yp(p.z), t: lab === 'sd' && vue === 'sd' ? fmtV(p.v) : texte(x, p), c: colOf(x), sd: x.s.id, z: p.z }))), xs.map((x) => x.pts.map((p) => [Xp(p.v), Yp(p.z)] as Pt)), [cx0 + 1, y0 + 1, cx1 - 1, y1 - 1], 9.5)
                 return (
                   <g key={d.o.id}>
                     {nd > 1 && <text x={cx0} y={y0 - 6} fontSize={9.5} fontWeight={600} fill="hsl(var(--muted-foreground))">{lbl(d.o)}<title>{lbl(d.o)}</title></text>}
@@ -200,10 +223,16 @@ export function ProfilsPage() {
                     {j === 0 && vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={cx0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
                     {xs.map((x) => <g key={x.s.id}>
                       {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
-                      {echant(x).map((p, k) => <Mark key={k} k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />)}
+                      {echant(x).map((p, k) => { const eid = essaiAt(d.o.test, x.s.id, p.z); return <g key={k} style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid) : undefined}><Mark k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />{eid && <circle cx={Xp(p.v)} cy={Yp(p.z)} r={6} fill="transparent" />}</g> })}
                     </g>)}
+                    {j === 0 && horsV.filter((h) => ids.has(h.sd) && (!d.lg || h.v > 0)).map((h) => { const cx = Math.max(cx0, Math.min(cx1, Xp(h.v))), cy = Yp(h.z); return (
+                      <g key={h.eid} style={{ cursor: 'pointer' }} onClick={(ev) => ouvrir(ev, h.eid)}>
+                        <circle cx={cx} cy={cy} r={4} fill="hsl(var(--card))" stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'ecarte' ? '2 1.5' : undefined} />
+                        {lab !== 'none' && <text x={cx + 6} y={cy + 3.5} fontSize={9.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st === 'ecarte' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
+                        <title>{`${h.st === 'ecarte' ? 'Écarté' : 'À revoir'} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
+                      </g>) })}
                     {!xs.some((x) => x.pts.length) && <text x={(cx0 + cx1) / 2} y={(y0 + y1) / 2} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">aucune mesure</text>}
-                    {labs.map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{q.t}</text>)}
+                    {labs.map((q, k) => { const eid = essaiAt(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid) : undefined}>{q.t}</text> })}
                   </g>
                 )
               })}
@@ -233,6 +262,7 @@ export function ProfilsPage() {
       <PageHeader title="Profils en profondeur" description="Un même paramètre pour plusieurs sondages, superposés sur un axe de profondeur commun : repérez les écarts et les tendances entre sondages."
         actions={<><OuvrageSelect project={project} /><ProfilBouton /><Button variant="outline" onClick={exportCsv}><FileDown /> CSV</Button><Button variant="outline" onClick={exportSvg}><Download /> SVG</Button></>} />
       <ProfilEncart project={project} list={visibles} className="fixed bottom-12 right-4" />
+      {menu && <StatutMenu menu={menu} close={() => setMenu(null)} />}
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Paramètre" className="w-80"><Select value={cur.id} onValueChange={setSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent></Select></Field>
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
@@ -274,10 +304,6 @@ export function ProfilsPage() {
                   onPointerUp={editing ? () => { const d = dragRef.current; dragRef.current = null; if (d?.on) toast.success('Essai ajusté', { description: 'Valeur ajustée à la main : rétablissez le calcul depuis la fiche de l’essai.' }) } : undefined}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtNum(p.v, 2)} ${cur.unit}${p.adj ? ' (ajustée)' : ''}`}</title></circle>)}
               </g>
             )})}
-            {lab !== 'none' && (act || !env) && placer(
-              (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x) }))),
-              shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5,
-            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{q.t}</text>)}
             {act && (() => { const x = shown.find((q) => q.s.id === act)!; return <text x={W - R - 6} y={T + 16} textAnchor="end" fontSize={13} fontWeight={700} fill={colOf(x)} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{x.s.name}{x.s.grp ? ` · ${x.s.grp}` : ''}{pin === act ? ' (épinglé)' : ''}</text> })()}
             {/* sélections */}
             {!editing && <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="transparent" style={{ cursor: 'crosshair' }}
@@ -291,11 +317,23 @@ export function ProfilsPage() {
                 const nb = new Map<string, number>(); pts.forEach((p) => nb.set(p.layer, (nb.get(p.layer) ?? 0) + 1))
                 const dom = [...nb.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
                 setSels((S) => { const used = new Set(S.map((q) => q.name)); let nm = dom || `Sélection ${S.length + 1}`; if (used.has(nm)) nm = `${nm} (${S.length + 1})`; return [...S, { id: Math.random().toString(36).slice(2, 8), name: nm, z0, z1, v0, v1, col: SELCOL[S.length % SELCOL.length] }] }) }} />}
+            {lab !== 'none' && (act || !env) && placer(
+              (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x), sd: x.s.id, z: p.z }))),
+              shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5,
+            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" {...(editing || CAT[cur.test]?.profile ? { pointerEvents: 'none' } : { style: { cursor: 'pointer' }, onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(), onClick: (ev: React.MouseEvent) => ouvrir(ev, essaiAt(cur.test, q.sd, q.z)) })}>{q.t}</text>)}
+            {/* points cliquables : statut de l'essai */}
+            {!editing && !CAT[cur.test]?.profile && shown.flatMap((x) => echant(x).map((p, k) => <circle key={'h' + x.s.id + k} cx={X(p.v)} cy={Y(p.z)} r={6} fill="transparent" style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, essaiAt(cur.test, x.s.id, p.z))}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtV(p.v)} : cliquer pour retenir, mettre à revoir ou écarter l’essai`}</title></circle>))}
+            {!editing && horsV.filter((h) => !useLog || h.v > 0).map((h) => { const cx = Math.max(L, Math.min(W - R, X(h.v))), cy = Y(h.z); return (
+              <g key={h.eid} style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, h.eid)}>
+                <circle cx={cx} cy={cy} r={4.2} fill="hsl(var(--card))" stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'ecarte' ? '2 1.5' : undefined} />
+                {lab !== 'none' && <text x={cx + 7} y={cy + 3.5} fontSize={10.5} fontWeight={600} fill={HCOL[h.st]} textDecoration={h.st === 'ecarte' ? 'line-through' : undefined} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke">{fmtV(h.v)}</text>}
+                <title>{`${list.find((s2) => s2.id === h.sd)?.name ?? ''} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} · ${h.st === 'ecarte' ? 'écarté' : 'à revoir'} : cliquer pour changer le statut`}</title>
+              </g>) })}
             {sels.map((q) => <g key={q.id} pointerEvents="none"><rect x={X(q.v0)} y={Y(q.z0)} width={X(q.v1) - X(q.v0)} height={Y(q.z1) - Y(q.z0)} fill={q.col} fillOpacity={0.1} stroke={q.col} strokeWidth={1.5} strokeDasharray="5 3" /><text x={X(q.v0) + 4} y={Y(q.z0) + 13} fontSize={11} fontWeight={600} fill={q.col}>{q.name}</text></g>)}
             {sels.flatMap((q) => ptsIn(q).map((p, k) => <circle key={q.id + k} cx={X(p.v)} cy={Y(p.z)} r={4.2} fill="none" stroke={q.col} strokeWidth={1.6} pointerEvents="none" />))}
             {draw && <rect x={Math.min(draw.a[0], draw.b[0])} y={Math.min(draw.a[1], draw.b[1])} width={Math.abs(draw.a[0] - draw.b[0])} height={Math.abs(draw.a[1] - draw.b[1])} fill="hsl(var(--primary))" fillOpacity={0.08} stroke="hsl(var(--primary))" strokeDasharray="4 3" pointerEvents="none" />}
           </svg>}
-          {!editing && vue === 'sup' && <p className="px-2 pb-1 text-xs text-muted-foreground">Survolez une courbe (ou un nom de la liste) pour la mettre en avant, cliquez pour l’épingler{pin ? ' (re-cliquez à côté pour libérer)' : ''}. Tracez un rectangle pour sélectionner des points : la synthèse s’affiche sous le graphique.</p>}
+          {!editing && vue === 'sup' && <p className="px-2 pb-1 text-xs text-muted-foreground">Cliquez sur un point ou sa valeur pour retenir, mettre à revoir ou écarter l’essai{horsV.length ? ` (${horsV.length} non retenu(s), en creux)` : ''}. Survolez une courbe (ou un nom de la liste) pour la mettre en avant, cliquez à côté d’un point pour l’épingler{pin ? ' (re-cliquez à côté pour libérer)' : ''}. Tracez un rectangle pour sélectionner des points : la synthèse s’affiche sous le graphique.</p>}
         </Card>
         {liste && <Card className="p-3">
           <div className="mb-2 flex items-center justify-between gap-1"><span className="text-xs font-medium text-muted-foreground">Sondages ({shown.length}/{series.length})</span>
@@ -427,4 +465,37 @@ function Mark({ k, x, y, col }: { k: number; x: number; y: number; col: string }
     case 4: return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}`} stroke={col} strokeWidth={2} />
     default: return <circle cx={x} cy={y} r={r} {...f} />
   }
+}
+
+/** Menu de statut d'un essai, ouvert au clic sur un point ou sa valeur (annulable par Ctrl+Z) */
+function StatutMenu({ menu, close }: { menu: { x: number; y: number; eid: string }; close: () => void }) {
+  const project = useProject((st) => st.project)
+  const ref = React.useRef<HTMLDivElement>(null)
+  const fermer = React.useRef(close); fermer.current = close
+  React.useEffect(() => {
+    const down = (ev: PointerEvent) => { if (!ref.current?.contains(ev.target as Node)) fermer.current() }
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') fermer.current() }
+    const id = setTimeout(() => window.addEventListener('pointerdown', down, true))
+    window.addEventListener('keydown', key)
+    return () => { clearTimeout(id); window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key) }
+  }, [])
+  const e = depOf(project).essais.find((q) => q.id === menu.eid)
+  if (!e) return null
+  const sd = project.sondages.find((s) => s.id === e.sd)
+  const OPTS: [Statut, string, string][] = [['retenu', 'Retenir', '#16a34a'], ['revoir', 'À revoir', '#ea580c'], ['ecarte', 'Écarter', '#9ca3af']]
+  const set = (st: Statut, l: string) => {
+    rawActions.patch(e.id, (d) => { d.statut = st; d.maj = new Date().toISOString() })
+    toast.success(`${sd?.name ?? 'Essai'} à ${fmtNum(e.z)} m : ${{ retenu: 'retenu', revoir: 'à revoir', ecarte: 'écarté' }[st]}`, { description: st === 'retenu' ? 'L’essai compte de nouveau dans les profils et les synthèses (Ctrl+Z pour annuler).' : 'L’essai ne compte plus dans les profils ni les synthèses ; il reste affiché en creux (Ctrl+Z pour annuler).' })
+    close()
+  }
+  return (
+    <div ref={ref} role="menu" aria-label="Statut de l’essai" className="fixed z-50 w-56 rounded-xl border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg" style={{ left: Math.min(menu.x + 8, window.innerWidth - 232), top: Math.min(menu.y + 8, window.innerHeight - 180) }}>
+      <div className="px-2 pb-1.5 pt-1 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{sd?.name}</span> · {CAT[e.key]?.short ?? CAT[e.key]?.label ?? e.key} à {fmtNum(e.z)} m</div>
+      {OPTS.map(([st, l, col]) => (
+        <button key={st} type="button" role="menuitemradio" aria-checked={e.statut === st} className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none', e.statut === st && 'font-semibold')} onClick={() => (e.statut === st ? close() : set(st, l))}>
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: col }} />{l === 'Retenir' && e.statut === 'retenu' ? 'Retenu' : l === 'Écarter' && e.statut === 'ecarte' ? 'Écarté' : l}{e.statut === st && <Check className="ml-auto h-4 w-4" />}
+        </button>
+      ))}
+    </div>
+  )
 }
