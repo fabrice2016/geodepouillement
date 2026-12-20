@@ -244,7 +244,12 @@ export function Vol3DSvg({ project, list, opt, cfg, api }: { project: Project; l
   }
   // légendes
   let leg = ''
-  if (!field) { let ly = H - 14; [...order].reverse().forEach((id) => { leg += `<rect x="10" y="${ly - 9}" width="12" height="12" fill="${hidden.has(id) ? 'none' : lc(id)}" stroke="#4a5a6d" stroke-width=".5"/><text x="28" y="${ly + 1}" font-size="11" fill="#1f2937">${lay(id)?.name ?? id}</text>`; ly -= 16 }) }
+  if (!field) {
+    // une entrée par nom affiché (en mode Formation, les faciès d'une même formation n'en font qu'une), dans l'ordre de la pile
+    const ent = new Map<string, { id: string; nom: string; vu: boolean }>()
+    for (const id of order) { const nom = lay(id)?.name ?? id, k = nom.trim().toLowerCase(), e = ent.get(k); if (e) e.vu ||= !hidden.has(id); else ent.set(k, { id, nom, vu: !hidden.has(id) }) }
+    let ly = H - 14; [...ent.values()].reverse().forEach((e) => { leg += `<rect x="10" y="${ly - 9}" width="12" height="12" fill="${e.vu ? lc(e.id) : 'none'}" stroke="#4a5a6d" stroke-width=".5"/><text x="28" y="${ly + 1}" font-size="11" fill="#1f2937">${e.nom}</text>`; ly -= 16 })
+  }
   else {
     const bx = W - 70, by = 40, bh = Math.min(240, H * 0.45), { lo, hi, lg } = field
     const vA = (u: number) => fmtNum(lg ? Math.exp(Math.log(lo) + (Math.log(hi) - Math.log(lo)) * u) : lo + (hi - lo) * u, 2)
