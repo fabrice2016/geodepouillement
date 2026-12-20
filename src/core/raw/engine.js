@@ -2087,6 +2087,11 @@ function coupeSvg(sd, opt){
   const figOf = lid => { const lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid); return cpAutoFig(lc.litho || (l && l.litho) || lc.name || (l && l.name) || '') || ''; };
   /* nom écrit dans la coupe : stratigraphie (formation) ou lithologie, selon le réglage de la coupe (« auto » = celui de l'appli) */
   const nomMode = G.nomMode === 'strat' || G.nomMode === 'litho' ? G.nomMode : (opt.nomApp === 'litho' ? 'litho' : 'strat');
+  /* couleur d'une couche : en mode Stratigraphie, couleur unique de sa formation (choisie page Couches, à défaut celle de sa première couche) */
+  const fkey = l => String((l && ((l.form && String(l.form).trim()) || l.name)) || '').trim().toLowerCase();
+  const colOf = lid => { const l = lay(lid), lc = (opt.lit && opt.lit[lid]) || {}; if (nomMode !== 'strat' || !l) return lc.col || (l && l.color) || '#ddd';
+    const k = fkey(l), fi = (P.formations || []).find(f => String(f.name || '').trim().toLowerCase() === k); if (fi && fi.color) return fi.color;
+    const l0 = (P.layers || []).find(q => fkey(q) === k); return (l0 && l0.color) || l.color || '#ddd'; };
   const nomOf = lid => { const l = lay(lid), lc = (opt.lit && opt.lit[lid]) || {}, fl = lc.fig && lc.fig !== 'none' && CP_FIGS[lc.fig] ? CP_FIGS[lc.fig].l : '';
     const strat = (lc.name && lc.name !== fl ? lc.name : '') || (l ? ((!foOn && l.form && l.form.trim()) || l.name) : '?');   // un nom égal au libellé du figuré (anciens réglages) n'est pas une formation
     return nomMode === 'litho' ? (lc.litho || (l && l.litho) || fl || strat) : strat; };
@@ -2140,7 +2145,7 @@ function coupeSvg(sd, opt){
     if (wLi && !st.length) b += `<g class="cpj" data-ns="1" style="cursor:pointer"><title>Double-clic : saisir les couches</title><rect x="${X.li}" y="${top}" width="${wLi}" height="14" fill="transparent"/><text x="${X.li + wLi / 2}" y="${top + 8}" font-size="2.4" text-anchor="middle" fill="#888">Aucune strate définie · double-clic pour saisir</text></g>`;
     const nmL = [];
     (wLi ? st : []).forEach(s => { if (s.base <= z0 || s.top >= z1) return; const l = lay(s.layerId), lc = (opt.lit && opt.lit[s.layerId]) || {}, ya = Y(Math.max(s.top, z0)), yb = Y(Math.min(s.base, z1)), hgt = yb - ya, fig = G.litFig && figOf(s.layerId) && CP_FIGS[figOf(s.layerId)] && CP_FIGS[figOf(s.layerId)].d ? figOf(s.layerId) : '', nm = nomOf(s.layerId);
-      b += `<g class="cpj" data-l="${e2(s.layerId)}"><title>Clic : choisir le figuré · glisser les limites</title><rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="${lc.col || (l && l.color) || '#ddd'}" fill-opacity="${G.litOp}"/>${fig ? `<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="url(#fg_${pre}${fig}_${k})"/>` : ''}<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="none" stroke="#000" stroke-width=".25"/>`;
+      b += `<g class="cpj" data-l="${e2(s.layerId)}"><title>Clic : choisir le figuré · glisser les limites</title><rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="${colOf(s.layerId)}" fill-opacity="${G.litOp}"/>${fig ? `<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="url(#fg_${pre}${fig}_${k})"/>` : ''}<rect x="${X.li}" y="${ya}" width="${wLi}" height="${hgt}" fill="none" stroke="#000" stroke-width=".25"/>`;
       if (wNm) nmL.push({ s, ya, yb, nm });
       else if (hgt >= 5 && G.litNames) b += `<text x="${X.li + wLi / 2}" y="${(ya + yb) / 2 + 1}" font-size="2.6" text-anchor="middle" stroke="#fff" stroke-width="${fig ? .7 : 0}" paint-order="stroke">${e2(nm)}</text>`;
       b += '</g>'; });

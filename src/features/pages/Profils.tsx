@@ -27,6 +27,7 @@ import { ProfilBouton, ProfilEncart } from '@/features/coupe/ProfilControls'
 import { useOrdreProfil } from '@/features/coupe/useOrdreProfil'
 import { cn, fmtNum } from '@/lib/utils'
 import { placer, type Pt } from '@/lib/etiquettes'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 /** 20 couleurs distinctes (une par sondage) */
 const PAL = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#65a30d', '#4f46e5', '#0d9488', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#a16207', '#15803d', '#c026d3', '#475569', '#ef4444']
@@ -35,7 +36,8 @@ const DASH = ['', '7 4', '2 3', '9 3 2 3', '4 4']
 const GRIS = '#a1a1aa'
 /** Profils en profondeur : un paramètre, plusieurs sondages superposés */
 export function ProfilsPage() {
-  const { project, list: visibles } = useVisible()
+  const { project: projetBrut, list: visibles } = useVisible()
+  const project = useProjetAffiche(projetBrut) // rendu : nom et couleur de la formation en mode Stratigraphie
   const { ordered: list } = useOrdreProfil(project, visibles) // ordre du profil tracé sur le plan (vue côte à côte, légende)
   const opts = React.useMemo(() => paramOptions(project, list), [project, list])
   const [sel, setSel] = React.useState('')

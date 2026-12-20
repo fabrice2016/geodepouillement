@@ -28,6 +28,7 @@ import { download, slug, stamp } from '@/lib/io'
 import { useUI, ISO_INIT, type IsoCfg } from '@/store/ui'
 import { Avance } from '@/components/Avance'
 import { cn, fmtNum } from '@/lib/utils'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 const Scene3D = React.lazy(() => import('@/features/iso/Scene3D'))
 const VolumeReal = React.lazy(() => import('@/features/iso/VolumeReal'))
@@ -48,7 +49,8 @@ const Sel = ({ v, on, opts }: { v: string; on: (v: string) => void; opts: [strin
 const SANS_PARAM = { id: '', test: '__aucun', param: { id: '', l: 'aucun paramètre', u: '' } as unknown as ParamOpt['param'], label: 'la stratigraphie', unit: '', n: 0 } satisfies ParamOpt
 
 export function IsoPage() {
-  const { project, list: tousVisibles } = useVisible()
+  const { project: projetBrut, list: tousVisibles } = useVisible()
+  const project = useProjetAffiche(projetBrut) // rendu : nom et couleur de la formation en mode Stratigraphie
   const uiIso = useUI((s) => s.iso)
   const cfg: IsoCfg = React.useMemo(() => ({ ...ISO_INIT, ...uiIso }), [uiIso]) // référence stable : les vues ne se redessinent que si un réglage change
   // ordre du profil tracé sur le plan (page Coupe) : la coupe iso de A à B et les rideaux 3D le suivent

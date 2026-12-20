@@ -22,9 +22,12 @@ import { useVisible } from '@/lib/useVisible'
 import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { nomCouche, type Layer } from '@/core/types'
+import { useProjetAffiche } from '@/lib/useAffiche'
 import { NomCoucheToggle } from '@/components/NomCoucheToggle'
 
 /** nom de couche à afficher selon la bascule globale stratigraphie / lithologie */
+/** Légende : une entrée par nom affiché (en mode Stratigraphie, une par formation, avec sa couleur unique) */
+const legende = (ls: Layer[]) => { const m = new Map<string, Layer>(); ls.forEach((l) => { const k = l.name.trim().toLowerCase(); if (!m.has(k)) m.set(k, l) }); return [...m.values()] }
 const useNom = () => { const m = useUI((s) => s.nomCouche ?? 'strat'); return (l?: Layer | null) => nomCouche(l, m) }
 import { cn, fmtNum } from '@/lib/utils'
 import type { Project, Sondage, Stratum } from '@/core/types'
@@ -118,6 +121,7 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
   const nomL = useNom()
   const ui = useUI()
   const { project } = useVisible()
+  const PA = useProjetAffiche(project)
   const multi = ui.coupeMode === 'multi'
   const present = React.useMemo(() => new Set(curvesFor(project, active).map((c) => c.c.track)), [project, active])
   const auto = ui.coupeTracks.length === 0
@@ -184,7 +188,7 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
       )}
       {multi && (
         <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Couches">
-          {project.layers.slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{nomL(l)}</li>)}
+          {legende(PA.layers).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}
         </ul>
       )}
       <Button variant="outline" size="sm" className="ml-auto h-8" onClick={exportSvg}><Download /> SVG</Button>
@@ -253,7 +257,8 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
   const W = fixedW + CW.reduce((a, w) => a + w + GAP, 0)
   const y = (z: number) => yTop + z * pxm
   const strata = sortedStrata(sd)
-  const lay = (id: string) => project.layers.find((l) => l.id === id)
+  const PA = useProjetAffiche(project) // rendu : nom et couleur de la formation en mode Stratigraphie
+  const lay = (id: string) => PA.layers.find((l) => l.id === id)
   const yToZ = (cy: number) => { const r = svgRef.current!.getBoundingClientRect(); return (cy - r.top - yTop) / pxm }
   const [dragId, setDragId] = React.useState<string | null>(null)
   const draggingRef = React.useRef(false)
@@ -419,7 +424,8 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
   const W = Math.max(AXW + list.length * (CW + SP) + 20, availW ?? 0)
   const y = (z: number) => yTop + z * pxm
   const xOf = (i: number) => AXW + 10 + i * (CW + SP)
-  const lay = (id: string) => project.layers.find((l) => l.id === id)
+  const PA = useProjetAffiche(project) // rendu : nom et couleur de la formation en mode Stratigraphie
+  const lay = (id: string) => PA.layers.find((l) => l.id === id)
   const yToZ = (cy: number) => { const r = svgRef.current!.getBoundingClientRect(); return (cy - r.top - yTop) / pxm }
   const [dragKey, setDragKey] = React.useState<string | null>(null)
   const lab = (z: number) => fmtNum(ngf ? zRef - z : z, 0)
@@ -447,18 +453,24 @@ function MultiView({ availW, availH, project, list, locked = false, svgRef, hove
   for (let t = 0; t <= zmax; t += step) ticks.push(t)
 
   // zones de corrélation entre colonnes voisines (même couche, même rang d'apparition)
+  // zones de corrélation entre colonnes voisines : suites de strates consécutives de même nom affiché (une formation = un bloc
+  // en mode Stratigraphie), reliées par nom et rang d'apparition
+  const runs = (sd: Sondage) => sortedStrata(sd).reduce<{ id: string; lid: string; name: string; top: number; base: number }[]>((r, t) => {
+    const name = (lay(t.layerId)?.name ?? '').trim().toLowerCase(), p = r[r.length - 1]
+    if (p && p.name === name && Math.abs(p.base - t.top) < 0.011) p.base = t.base; else r.push({ id: t.id, lid: t.layerId, name, top: t.top, base: t.base })
+    return r
+  }, [])
   const links = list.slice(0, -1).flatMap((a, i) => {
     const b = list[i + 1]
-    const sa = sortedStrata(a), sb = sortedStrata(b)
+    const sa = runs(a), sb = runs(b)
     const out: { key: string; lid: string; pts: string; color: string }[] = []
     const seen: Record<string, number> = {}
     sa.forEach((t) => {
-      const name = (lay(t.layerId)?.name ?? '').trim().toLowerCase()
-      const rk = (seen[name] = (seen[name] ?? -1) + 1)
-      const m = sb.filter((u) => (lay(u.layerId)?.name ?? '').trim().toLowerCase() === name)[rk]
+      const rk = (seen[t.name] = (seen[t.name] ?? -1) + 1)
+      const m = sb.filter((u) => u.name === t.name)[rk]
       if (!m) return
       const x1 = xOf(i) + CW, x2 = xOf(i + 1)
-      out.push({ key: `${a.id}-${t.id}`, lid: t.layerId, color: lay(t.layerId)?.color ?? '#ccc', pts: `${x1},${y(top(a) + t.top)} ${x2},${y(top(b) + m.top)} ${x2},${y(top(b) + m.base)} ${x1},${y(top(a) + t.base)}` })
+      out.push({ key: `${a.id}-${t.id}`, lid: t.lid, color: lay(t.lid)?.color ?? '#ccc', pts: `${x1},${y(top(a) + t.top)} ${x2},${y(top(b) + m.top)} ${x2},${y(top(b) + m.base)} ${x1},${y(top(a) + t.base)}` })
     })
     return out
   })
@@ -539,6 +551,7 @@ function BoundaryHandle({ x, w, yy, active, label, onStart, onEnd, onMove, onMer
 /* ---------------------------------------------------------------- inspecteur */
 function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { floating?: boolean; project: Project; sd: Sondage; hoverZ: number | null; selId: string | null; setSelId: (id: string | null) => void; multi: boolean }) {
   const nomL = useNom()
+  const PA = useProjetAffiche(project)
   const curves = React.useMemo(() => curvesFor(project, sd), [project, sd])
   const sel = project.sondages.flatMap((s) => s.strata.map((t) => ({ s, t }))).find((x) => x.t.id === selId)
   const L = hoverZ !== null && !multi ? layerAt(project, sd, hoverZ) : null
@@ -553,7 +566,7 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
           <div className="flex items-center justify-between"><span className="text-sm font-semibold">Strate · {sel.s.name}</span><Button variant="ghost" size="xs" onClick={() => setSelId(null)}>Fermer</Button></div>
           <Select value={sel.t.layerId} onValueChange={(v) => actions.updateStratum(sel.s.id, sel.t.id, { layerId: v })}>
             <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-            <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{nomL(l)}</span></SelectItem>)}</SelectContent>
+            <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}{l.form?.trim() && <span className="text-muted-foreground">· {l.form.trim()}</span>}</span></SelectItem>)}</SelectContent>
           </Select>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-muted-foreground">Toit (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.top} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { top: v })} /></label>
@@ -581,7 +594,7 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
       {!floating && <Card><CardContent className="p-3">
         <div className="mb-2 text-xs font-medium text-muted-foreground">Couches</div>
         <NomCoucheToggle className="mb-2 flex flex-wrap items-center gap-y-1" />
-        <ul className="space-y-1">{project.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{nomL(l)}</li>)}</ul>
+        <ul className="space-y-1">{legende(PA.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id)))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}</ul>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"><Droplets className="mt-0.5 h-3 w-3 shrink-0" />Glisser une limite · double-clic dans une strate : la scinder · double-clic sur une limite : fusionner · Maj : pas de 1 cm.</p>
       </CardContent></Card>}
     </aside>

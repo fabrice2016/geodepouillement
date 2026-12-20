@@ -28,6 +28,7 @@ import { toast } from 'sonner'
 import { MapPicker } from '@/features/plan/MapPicker'
 import { isGeoref, toLonLat } from '@/lib/geo'
 import type { Sondage } from '@/core/types'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 export function SondagesPage() {
   const project = useProject((s) => s.project)
@@ -84,7 +85,7 @@ export function SondagesPage() {
 }
 
 function MiniStrip({ sdId }: { sdId: string }) {
-  const project = useProject((s) => s.project)
+  const project = useProjetAffiche(useProject((s) => s.project)) // couleur de la formation en mode Stratigraphie
   const sd = project.sondages.find((s) => s.id === sdId)!
   const dm = Math.max(1, depthMax(sd))
   return (
@@ -196,7 +197,7 @@ function Detail({ id }: { id: string }) {
                               <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent>
                             </Select>
                           </TableCell>
-                          <TableCell><StratCell value={t.strat ?? ''} options={stratOptions} onChange={(v) => actions.updateStratum(sd.id, t.id, { strat: v })} /></TableCell>
+                          <TableCell><StratCell value={t.strat ?? ''} options={stratOptions} auto={project.layers.find((l) => l.id === t.layerId)?.form?.trim()} onChange={(v) => actions.updateStratum(sd.id, t.id, { strat: v })} /></TableCell>
                           <TableCell><NumInput value={t.top} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { top: v })} /></TableCell>
                           <TableCell><NumInput value={t.base} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { base: v })} /></TableCell>
                           <TableCell className="num text-right text-muted-foreground">{fmtNum(t.base - t.top)}</TableCell>
@@ -363,15 +364,16 @@ function GroupsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 
 const STRAT_NONE = '__none__', STRAT_NEW = '__new__'
 /** Unité stratigraphique d'une strate : choix parmi celles du projet, ou saisie d'une nouvelle */
-function StratCell({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+/** `auto` : formation de la couche de la strate, retenue (et affichée en grisé) tant qu'aucune unité n'est saisie pour la strate */
+function StratCell({ value, options, onChange, auto }: { value: string; options: string[]; onChange: (v: string) => void; auto?: string }) {
   const [typing, setTyping] = React.useState(false)
   const list = value && !options.includes(value) ? [value, ...options] : options
-  if (typing || !list.length) return <TextInput value={value} placeholder="ex. Alluvions anciennes" ariaLabel="Unité stratigraphique" onCommit={(v) => { onChange(v); setTyping(false) }} />
+  if (typing || !list.length) return <TextInput value={value} placeholder={auto || 'ex. Alluvions anciennes'} ariaLabel="Unité stratigraphique" onCommit={(v) => { onChange(v); setTyping(false) }} />
   return (
     <Select value={value || STRAT_NONE} onValueChange={(v) => (v === STRAT_NEW ? setTyping(true) : onChange(v === STRAT_NONE ? '' : v))}>
       <SelectTrigger aria-label="Unité stratigraphique" className="h-8 border-transparent bg-transparent shadow-none hover:border-input"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value={STRAT_NONE}><span className="text-muted-foreground">— aucune —</span></SelectItem>
+        <SelectItem value={STRAT_NONE}><span className="text-muted-foreground">{auto ? `${auto} (formation de la couche)` : '— aucune —'}</span></SelectItem>
         {list.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
         <SelectItem value={STRAT_NEW}>＋ Nouvelle unité…</SelectItem>
       </SelectContent>

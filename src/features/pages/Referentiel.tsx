@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SeuilsPanel } from './SeuilsPanel'
 import { Field, NumInput, PageHeader, TextInput } from '@/components/common'
 import { NomCoucheToggle } from '@/components/NomCoucheToggle'
+import { cleFormation, couleurFormation } from '@/core/affichage'
 import { confirm } from '@/components/confirm'
 import { PARD } from '@/core/geocore'
 import { cisMesure } from '@/core/talus'
@@ -82,7 +83,7 @@ function Layers() {
     <Card>
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Un profil de sol est un jeu de couches, affectable à des groupes de sondages. Le nom de la couche est sa référence dans l’appli ; la lithologie décrit le sol. Plusieurs couches de lithologies différentes peuvent appartenir à une même formation : donnez-leur le même nom dans la colonne Formation (vide = le nom de la couche).</CardDescription></div>
+          <div><CardTitle className="text-base">Stratigraphie</CardTitle><CardDescription>Un profil de sol est un jeu de couches, affectable à des groupes de sondages. Le nom de la couche est sa référence dans l’appli ; la lithologie décrit le sol. Plusieurs couches de lithologies différentes peuvent appartenir à une même formation : donnez-leur le même nom dans la colonne Formation (vide = le nom de la couche). En mode Stratigraphie, les coupes affichent la formation avec une seule couleur, réglable à côté de son nom.</CardDescription></div>
           <NomCoucheToggle className="flex items-center" />
         </div>
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2">
@@ -103,7 +104,8 @@ function Layers() {
               <TableRow key={l.id} {...ro.row(l.id, i)}>
                 <TableCell className="px-1">{ro.handle(l.id, i, layers.length, l.name)}</TableCell>
                 <TableCell><input type="color" value={l.color} onChange={(e) => actions.updateLayer(l.id, { color: e.target.value })} aria-label={`Couleur de ${l.name}`} className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5" /></TableCell>
-                <TableCell><TextInput value={l.form ?? ''} placeholder={l.name} list="couches-formations" onCommit={(v) => actions.updateLayer(l.id, { form: v.trim() || undefined })} ariaLabel={`Formation de ${l.name}`} /></TableCell>
+                <TableCell><div className="flex items-center gap-1">{l.form?.trim() && <input type="color" value={couleurFormation(project, cleFormation(l)) ?? l.color} onChange={(e) => actions.updateFormation(l.form!.trim(), { color: e.target.value })} aria-label={`Couleur de la formation ${l.form}`} title={`Couleur de la formation « ${l.form.trim()} » (mode Stratigraphie, toutes ses couches)`} className="h-6 w-7 shrink-0 cursor-pointer rounded border bg-transparent p-0.5" />}
+                  <TextInput value={l.form ?? ''} placeholder={l.name} list="couches-formations" onCommit={(v) => actions.updateLayer(l.id, { form: v.trim() || undefined })} ariaLabel={`Formation de ${l.name}`} /></div></TableCell>
                 <TableCell><TextInput value={l.name} onCommit={(v) => v.trim() && actions.updateLayer(l.id, { name: v.trim() })} ariaLabel="Nom de la couche" className="font-medium" />
                   {(() => { const o = origine.get(l.id) ?? []; return o.length > 0 && <div className="px-2 text-[11px] leading-tight text-muted-foreground" title={o.join('\n')}>{o.slice(0, 3).join(' · ')}{o.length > 3 ? ` · +${o.length - 3}` : ''}</div> })()}</TableCell>
                 <TableCell><TextInput value={l.litho ?? ''} placeholder="ex. Sable graveleux brun" onCommit={(v) => actions.updateLayer(l.id, { litho: v.trim() || undefined })} ariaLabel={`Lithologie de ${l.name}`} /></TableCell>

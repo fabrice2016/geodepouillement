@@ -124,7 +124,7 @@ export function normalizeProject(s: any): Project | null {
   }
   if (Array.isArray(s.formations)) {
     const fo = s.formations.filter((f: any) => f && typeof f.name === 'string' && f.name.trim()).map((f: any) => ({ name: f.name.trim().slice(0, 120),
-      ...(typeof f.desc === 'string' && f.desc ? { desc: f.desc } : {}), ...(typeof f.com === 'string' && f.com ? { com: f.com } : {}), ...(num(f.alpha) !== null && +f.alpha > 0 && +f.alpha <= 2 ? { alpha: +f.alpha } : {}) }))
+      ...(typeof f.desc === 'string' && f.desc ? { desc: f.desc } : {}), ...(typeof f.com === 'string' && f.com ? { com: f.com } : {}), ...(num(f.alpha) !== null && +f.alpha > 0 && +f.alpha <= 2 ? { alpha: +f.alpha } : {}), ...(/^#[0-9a-f]{6}$/i.test(f.color) ? { color: f.color } : {}) }))
     if (fo.length) proj.formations = fo
   }
   const eau = normEau(s.eau, new Set(sondages.map((x) => x.id))); if (eau.length) proj.eau = eau

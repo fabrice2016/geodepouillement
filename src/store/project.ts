@@ -453,8 +453,8 @@ export const actions = {
     })
     return { n, vides }
   },
-  /** Modèle géotechnique d'une formation (synthèse par formation) : description, commentaires, α imposé (vide = efface) */
-  updateFormation(name: string, patch: { desc?: string; com?: string; alpha?: number }) {
+  /** Informations d'une formation : couleur unique, description, commentaires, α imposé (vide = efface) */
+  updateFormation(name: string, patch: { desc?: string; com?: string; alpha?: number; color?: string }) {
     useProject.getState().edit((d) => {
       const k = name.trim().toLowerCase(), fs = (d.formations ??= [])
       let f = fs.find((x) => x.name.trim().toLowerCase() === k)
