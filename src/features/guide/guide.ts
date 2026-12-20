@@ -3,6 +3,7 @@ import { computeEssai, depOf, engine, useEngineFor, type Essai } from '@/core/ra
 import { layerAt, mean, ok } from '@/core/geocore'
 import type { Project, Sondage } from '@/core/types'
 import { paramsOf, pv } from '@/core/catalog'
+import { fusionLignes } from './fusion'
 
 const G = engine.GEO
 export const GD_FAM: Record<string, string> = G.GD_FAM
@@ -198,17 +199,23 @@ export function gdLire(test: string, pid: string, vals: number[], layerName: str
   return { essai: d.essai, n: v.length, rng: fmt(lo) + (hi !== lo ? ' à ' + fmt(hi) : '') + ' ' + GD_GRID[d.grid].u, txt: (d.grid === 'dp' ? '' : (fam ? GD_FAM[fam] : '') + ' : ') + (a === b ? a : a + ' à ' + b) }
 }
 
-/** Interprétation du guide par couche (nom en minuscules) sur une liste de sondages : valeurs regroupées entre sondages */
-export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<string, string[]> {
+/**
+ * Interprétation du guide par couche (nom en minuscules) ou par formation (`by: 'formation'`, formation à défaut le nom)
+ * sur une liste de sondages : valeurs regroupées entre sondages ; le rapport EM / pLM est calculé sondage par sondage
+ * et donné en plage (min à max) avec la classe de chaque sondage.
+ */
+export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile', opt?: { by?: 'couche' | 'formation' }): Map<string, string[]> {
   useEngineFor(p)
-  const vals = new Map<string, Record<string, number[]>>()
+  const vals = new Map<string, Record<string, number[]>>(), parSd = new Map<string, Map<string, Record<string, number[]>>>()
   const lname = new Map<string, string>()
   for (const sd of list) {
     const st = [...sd.strata].sort((a, b) => a.top - b.top)
     st.forEach((t, i) => {
-      const nm = p.layers.find((l) => l.id === t.layerId)?.name ?? ''
+      const L = p.layers.find((l) => l.id === t.layerId), nm = (opt?.by === 'formation' ? L?.form?.trim() || L?.name : L?.name) ?? ''
       const key = nm.trim().toLowerCase(); lname.set(key, nm)
       const rec = vals.get(key) ?? {}
+      const sm = parSd.get(key) ?? new Map<string, Record<string, number[]>>(); parSd.set(key, sm)
+      const rs = sm.get(sd.id) ?? {}; sm.set(sd.id, rs)
       for (const id of Object.keys(GD_PARAM).concat('pressio.EM', 'pressio.Pls')) {
         const [test, pid] = id.split('.')
         const P = paramsOf(test).find((q) => q.id === pid)
@@ -216,7 +223,7 @@ export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<st
         for (const r of sd.data[test] ?? []) {
           if (r.z < t.top - 1e-9 || (r.z >= t.base && i < st.length - 1) || r.z > t.base + 1e-9) continue
           const v = pv(test, P, r, { proj: p, sd })
-          if (ok(v) && v > 0) (rec[id] ??= []).push(v as number)
+          if (ok(v) && v > 0) { (rec[id] ??= []).push(v as number); (rs[id] ??= []).push(v as number) }
         }
       }
       vals.set(key, rec)
@@ -230,16 +237,16 @@ export function gdSynthese(p: Project, list: Sondage[], dflt = 'argile'): Map<st
       const g = gdLire(test, pid, rec[id] ?? [], nm, dflt)
       if (g) lines.push(`Guide ISO 22476, ${g.essai} = ${g.rng} (n = ${g.n}) : ${g.txt}`)
     }
-    const plb = rec['pressio.Pl'], emb = rec['pressio.EM']
-    if (plb?.length && emb?.length) {
-      const hm = emb.length / emb.reduce((s, x) => s + 1 / x, 0), r = hm / (plb.reduce((s, x) => s + x, 0) / plb.length)
-      lines.push(`Guide ISO 22476, EM / pLM ≈ ${r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} : ${gdEmPlBrut(r)}`)
-    }
-    const pl = rec['pressio.Pls'], em = rec['pressio.EM']
-    if (pl?.length && em?.length) {
-      const hm = em.length / em.reduce((s, x) => s + 1 / x, 0), r = hm / (pl.reduce((s, x) => s + x, 0) / pl.length)
-      lines.push(`Guide ISO 22476, EM / p*LM ≈ ${r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} : ${gdEmPl(r)}`)
-    }
+    // EM / pLM : un rapport par sondage (moyenne harmonique de EM / moyenne de pLM), puis plage et classes sur les sondages
+    const rap = (em?: number[], pl?: number[]) => (em?.length && pl?.length ? em.length / em.reduce((s, x) => s + 1 / x, 0) / (pl.reduce((s, x) => s + x, 0) / pl.length) : null)
+    const fr = (r: number) => r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+    const brut: string[] = [], net: string[] = []
+    parSd.get(key)?.forEach((rs) => {
+      const rb = rap(rs['pressio.EM'], rs['pressio.Pl']), rn = rap(rs['pressio.EM'], rs['pressio.Pls'])
+      if (rb != null) brut.push(`Guide ISO 22476, EM / pLM ≈ ${fr(rb)} : ${gdEmPlBrut(rb)}`)
+      if (rn != null) net.push(`Guide ISO 22476, EM / p*LM ≈ ${fr(rn)} : ${gdEmPl(rn)}`)
+    })
+    lines.push(...fusionLignes(brut, 'sondages'), ...fusionLignes(net, 'sondages'))
     if (lines.length) out.set(key, lines)
   })
   return out

@@ -16,7 +16,7 @@ import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { RefBadge } from '@/components/common'
 import { agressByLayer, agressPhrase } from './Agress'
-import { fusionLignes, modelRows, resumeFacies, type ModelRow as Row } from './modeleRows'
+import { modelRows, resumeFacies, type ModelRow as Row } from './modeleRows'
 
 export { alphaOf, modelRows } from './modeleRows'
 
@@ -43,8 +43,8 @@ export function ModeleGeoCard({ project, list, by = 'couche' }: { project: Proje
   const agrEau = React.useMemo(() => { const m = agressByLayer(project, list, 'eau', agOff); return m.size ? Math.max(...[...m.values()].map((q) => q.cls)) : null }, [project, list, agOff])
   const gtrC = React.useMemo(() => gtrParCouche(project, list), [project, list])
   const interp = React.useMemo(() => new Map(globalSummary(project, list, { by }).map((g) => [g.name.trim().toLowerCase(), labInterp(g.groups.filter((t) => !off.includes(t.key)), g.clsPvs, gtrC.get(g.name.trim().toLowerCase()) ?? g.couches.map((c) => gtrC.get(c.trim().toLowerCase())).find(Boolean))])), [project, list, off, gtrC, by])
-  const guide = React.useMemo(() => gdSynthese(project, list), [project, list])
-  const autoOf = (r: Row) => [...(interp.get(r.name.trim().toLowerCase()) ?? []), ...fusionLignes(r.couches.flatMap((c) => guide.get(c.trim().toLowerCase()) ?? [])), agrOf(r), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean)
+  const guide = React.useMemo(() => gdSynthese(project, list, undefined, { by }), [project, list, by]) // par formation : lectures EM / pLM de tous les sondages de la formation
+  const autoOf = (r: Row) => [...(interp.get(r.name.trim().toLowerCase()) ?? []), ...(guide.get(r.name.trim().toLowerCase()) ?? []), agrOf(r), r.baseOpen && r.zb.length ? 'Base de la couche non atteinte dans au moins un sondage' : ''].filter(Boolean)
   /** Formation : liste de ses faciès (couches regroupées), rangée dans la colonne Description */
   const facies = (r: Row) => (by === 'formation' && (r.couches.length > 1 || r.couches[0] !== r.name) ? resumeFacies(r.couches) : '')
   const upd = (r: Row, v: { desc?: string; com?: string; alpha?: number }) => (r.form ? actions.updateFormation(r.name, v) : actions.updateLayer(r.id, v))

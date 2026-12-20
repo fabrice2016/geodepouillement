@@ -58,7 +58,7 @@ export function SynthesePage() {
   const byF = scope === 'all' && synthBy === 'formation'
   const projG = React.useMemo(() => (byF ? formationView(project) : project), [project, byF]) // graphiques : couches de même formation sous un seul nom et une seule couleur
   const scopeList = React.useMemo(() => scope.startsWith('sd:') ? visible.filter((s) => 'sd:' + s.id === scope) : visible, [visible, scope])
-  const guide = React.useMemo(() => gdSynthese(project, scopeList), [project, scopeList])
+  const guide = React.useMemo(() => gdSynthese(project, scopeList, undefined, { by: synthBy }), [project, scopeList, synthBy])
   const ql = q.trim().toLowerCase()
   const allTests = React.useMemo(() => { const m = new Map<string, string>(); blocks.forEach((b) => b.groups.forEach((g) => m.set(g.key, g.label))); return [...m.entries()] as [string, string][] }, [blocks])
   const shown = blocks.map((b) => ({ ...b, groups: b.groups.filter((g) => !off.includes(g.key)).map((g) => ({ ...g, params: g.params.filter((p) => !ql || (g.label + ' ' + p.P.l).toLowerCase().includes(ql)) })).filter((g) => g.params.length) })).filter((b) => b.groups.length)
@@ -97,7 +97,7 @@ export function SynthesePage() {
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />
       ) : (
-        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} hid={hid} b={b} guide={[...new Set((b.couches ?? [b.title]).flatMap((c) => guide.get(c.trim().toLowerCase()) ?? []))]} defaultOpen={i < 2 || shown.length === 1} />)}</div>
+        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} hid={hid} b={b} guide={guide.get(b.title.trim().toLowerCase()) ?? []} defaultOpen={i < 2 || shown.length === 1} />)}</div>
       )}
     </div>
   )
