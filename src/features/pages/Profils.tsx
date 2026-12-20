@@ -16,7 +16,7 @@ import { gdLire } from '@/features/guide/guide'
 import { CAT, computeEssai, depOf, motifDe, motifsPour, rowsFor, type Statut } from '@/core/raw/api'
 import { CATALOG, paramsOf, pv } from '@/core/catalog'
 import { useProject } from '@/store/project'
-import { rawActions } from '@/store/raw'
+import { CONVERTIBLES, essaisSous, rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { useVisible } from '@/lib/useVisible'
@@ -105,20 +105,17 @@ export function ProfilsPage() {
     return best
   }
   // mesures pressiométriques saisies directement dans le sondage (sans essai brut) : cliquables, converties en essais au premier clic
-  const sansEssai = (test: string, sdId: string) => test === 'pressio' && !depOf(project).essais.some((e) => e.sd === sdId && e.key === 'pressio') && !!list.find((q) => q.id === sdId)?.data.pressio?.length
+  const sansEssai = (test: string, sdId: string) => CONVERTIBLES.has(test) && !essaisSous(project, sdId, test).length && !!list.find((q) => q.id === sdId)?.data[test]?.length
   const cliquable = (test: string, sdId: string, z: number) => !!essaiAt(test, sdId, z) || sansEssai(test, sdId)
   const ouvrirPt = (ev: React.MouseEvent, test: string, sdId: string, z: number, o: NonNullable<typeof cur>) => {
     let eid: string | null = essaiAt(test, sdId, z)
     if (!eid && sansEssai(test, sdId)) {
       ev.stopPropagation()
-      const p = useProject.getState().project, sd = p.sondages.find((q) => q.id === sdId)!
-      const P = paramsOf('pressio') ?? [], pls = P.find((q) => q.id === 'Pls'), pfs = P.find((q) => q.id === 'Pfs')
-      const items = (sd.data.pressio ?? []).map((r) => ({ sondage: sd.name, row: { z: r.z, EM: r.EM ?? null, Pl: r.Pl ?? null, Pf: r.Pf ?? null, Pls: pls ? pv('pressio', pls, r, { proj: p, sd }) : null, Pfs: pfs ? pv('pressio', pfs, r, { proj: p, sd }) : null } }))
-      rawActions.importBilan(items, { replace: false, create: false }, `(mesures de ${sd.name})`)
-      const es = depOf(useProject.getState().project).essais
+      const nom = list.find((q) => q.id === sdId)?.name ?? ''
+      const n = rawActions.convertirMesures(sdId, test)
       let dmin = 0.051
-      es.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === 'pressio' && d < dmin) { dmin = d; eid = e.id } })
-      toast.info(`${sd.name} : ${items.length} mesures converties en essais`, { description: 'Mesures saisies sans essai brut : elles deviennent des essais retenus, valeurs inchangées, pour pouvoir changer leur statut (Ctrl+Z pour annuler).' })
+      depOf(useProject.getState().project).essais.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === test && d < dmin) { dmin = d; eid = e.id } })
+      if (n) toast.info(`${nom} : ${n} mesures converties en essais`, { description: 'Mesures saisies sans essai brut : elles deviennent des essais retenus, valeurs inchangées, pour pouvoir changer leur statut (Ctrl+Z pour annuler).' })
     }
     ouvrir(ev, eid, o)
   }

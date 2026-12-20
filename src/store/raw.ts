@@ -1,5 +1,5 @@
 import type { Draft } from 'immer'
-import { DATA_KEYS, paramsOf } from '@/core/catalog'
+import { DATA_KEYS, paramsOf, pv } from '@/core/catalog'
 import { FOREUSE_CAL, FOREUSE_CST, depOf, newEssaiFor, newSonde, resultOf, rowsFor, useEngineFor, type Essai, type Foreuse } from '@/core/raw/api'
 import type { Project, Row } from '@/core/types'
 import { uid } from '@/core/geocore'
@@ -156,7 +156,27 @@ const p0OfNet = (r: Record<string, number | null>) => {
   return a !== null && a > 0 ? a : b !== null && b > 0 ? b : 0
 }
 
+/** type de mesures alimenté par un essai brut (PANDA : 'panda') */
+export const destOf = (e: Essai) => (e.key === 'pdg' && e.par?.app === 'PANDA' ? 'panda' : e.key)
+/** essais bruts qui alimentent les mesures `testKey` d'un sondage : s'il y en a, ces mesures sont recalculées depuis eux */
+export const essaisSous = (p: Project, sdId: string, testKey: string) => depOf(p).essais.filter((e) => e.sd === sdId && (destOf(e) === testKey || (testKey === 'pdg' && e.key === 'pdg')))
+/** types de mesures que l'on sait convertir en essais bruts (valeurs gardées telles quelles) */
+export const CONVERTIBLES = new Set(['pressio'])
+
 export const rawActions = {
+  /**
+   * Mesures saisies directement dans le sondage (sans essai brut) converties en essais retenus, valeurs inchangées :
+   * elles peuvent ensuite être écartées (avec motif) et ne risquent plus d'être écrasées. Renvoie le nombre d'essais créés.
+   */
+  convertirMesures(sdId: string, testKey: string): number {
+    const p = useProject.getState().project, sd = p.sondages.find((q) => q.id === sdId)
+    if (!sd || !CONVERTIBLES.has(testKey) || essaisSous(p, sdId, testKey).length) return 0
+    const rows = sd.data[testKey] ?? []
+    if (!rows.length) return 0
+    const P = paramsOf('pressio') ?? [], pls = P.find((q) => q.id === 'Pls'), pfs = P.find((q) => q.id === 'Pfs')
+    const items = rows.map((r) => ({ sondage: sd.name, row: { z: r.z, EM: r.EM ?? null, Pl: r.Pl ?? null, Pf: r.Pf ?? null, Pls: pls ? pv('pressio', pls, r, { proj: p, sd }) : null, Pfs: pfs ? pv('pressio', pfs, r, { proj: p, sd }) : null } }))
+    return rawActions.importBilan(items, { replace: false, create: false }, `(mesures de ${sd.name})`).created
+  },
   /**
    * Bilan du pressiomètre déjà dépouillé ailleurs : un essai retenu par ligne, valeurs conservées telles quelles
    * (EM, Pl, Pf imposées ; Pl* et Pf* du fichier ; p0 saisi), modifiables ensuite dans Essais bruts. Un essai de même sondage et même profondeur est mis à jour.

@@ -13,7 +13,7 @@ import { decodeText } from '@/lib/coupes'
 import { nameKey } from '@/lib/niveau'
 import { emNfColumn, guess, isPressioBilan, rowKeeper, sondageColumnByContent, type Map1 } from '@/lib/mesuresMap'
 import { actions, activeSondage, useProject } from '@/store/project'
-import { rawActions } from '@/store/raw'
+import { essaisSous, rawActions } from '@/store/raw'
 import { cn } from '@/lib/utils'
 
 export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolean; onOpenChange: (o: boolean) => void; defaultTest: string }) {
@@ -82,8 +82,16 @@ export function ImportDialog({ open, onOpenChange, defaultTest }: { open: boolea
       toast.success(`${b.created} essai(s) pressiométrique(s) créé(s)${b.updated ? ` · ${b.updated} mis à jour` : ''}${b.removed ? ` · ${b.removed} remplacé(s)` : ''} dans Essais bruts`)
       setText(''); setFileName(''); onOpenChange(false); return
     }
-    const r = actions.importRows(items, { replace, create })
-    toast.success(`${r.added} mesure(s) importée(s)${r.created ? ` · ${r.created} sondage(s) créé(s)` : ''}`)
+    // mesures d'un sondage déjà alimentées par des essais bruts : écrites là, elles seraient écrasées au prochain recalcul.
+    // Le pressiomètre passe alors par les essais bruts (comme un bilan) ; les autres types sont laissés de côté, avec un avertissement.
+    const sdOf = (n: string) => project.sondages.find((s) => nameKey(s.name) === nameKey(n))
+    const sous = (i: (typeof items)[number]) => { const sd = sdOf(i.sondage); return !!sd && essaisSous(project, sd.id, i.test).length > 0 }
+    const viaBruts = items.filter((i) => i.test === 'pressio' && sous(i)), bloques = items.filter((i) => i.test !== 'pressio' && sous(i))
+    const directs = items.filter((i) => !viaBruts.includes(i) && !bloques.includes(i))
+    if (viaBruts.length) { const b = rawActions.importBilan(viaBruts.map((i) => ({ sondage: i.sondage, row: i.row })), { replace, create }, fileName); toast.info(`Pressiomètre : ${b.created} essai(s) créé(s)${b.updated ? `, ${b.updated} mis à jour` : ''} dans Essais bruts`, { description: 'Ces sondages ont déjà des essais bruts pressiométriques : les valeurs y sont importées.' }) }
+    const r = directs.length ? actions.importRows(directs, { replace, create }) : { added: 0, created: 0 }
+    if (bloques.length) { const sds = [...new Set(bloques.map((i) => `${i.sondage} (${TEST[i.test]?.label ?? i.test})`))]; toast.warning(`${bloques.length} mesure(s) non importée(s)`, { description: `Déjà calculées depuis des essais bruts : ${sds.slice(0, 6).join(', ')}${sds.length > 6 ? '…' : ''}. Importez-les dans Essais bruts.`, duration: 10000 }) }
+    if (directs.length || !viaBruts.length) toast.success(`${r.added} mesure(s) importée(s)${r.created ? ` · ${r.created} sondage(s) créé(s)` : ''}`)
     setText('')
     onOpenChange(false)
   }

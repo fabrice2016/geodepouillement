@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
-import { ArrowDownUp, FileUp, Info, Plus, Ruler, Search, Table2, Trash2 } from 'lucide-react'
+import { ArrowDownUp, FileUp, FlaskConical, Info, Lock, Plus, Ruler, Search, Table2, Trash2, Wand2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -14,6 +14,9 @@ import { CATALOG, TEST, fmtP, paramsOf, pv } from '@/core/catalog'
 import { layerAt, ok } from '@/core/geocore'
 import { useVisible } from '@/lib/useVisible'
 import { actions } from '@/store/project'
+import { CONVERTIBLES, essaisSous, rawActions } from '@/store/raw'
+import { CAT } from '@/core/raw/api'
+import { toast } from 'sonner'
 import { useUI } from '@/store/ui'
 import { GRID_HINT, gridKeyDown } from '@/lib/gridKeys'
 import { cn } from '@/lib/utils'
@@ -92,6 +95,11 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
   const v = useVirtual(rows.length, ROW_H)
   const tableRef = v.ref
   const nCols = test.cols.length
+  // mesures recalculées depuis des essais bruts : lecture seule ici (une saisie serait écrasée au prochain recalcul)
+  const lies = essaisSous(project, sd.id, testKey)
+  const ro = lies.length > 0
+  const ouvrirBruts = () => { useUI.getState().set({ rawSel: lies[0]?.id ?? 'sd:' + sd.id }); useUI.getState().setPage('bruts') }
+  const convertir = () => { const n = rawActions.convertirMesures(sd.id, testKey); if (n) toast.success(`${sd.name} : ${n} mesures converties en essais bruts`, { description: 'Valeurs inchangées ; elles se modifient et s’écartent désormais dans Essais bruts (Ctrl+Z pour annuler).' }) }
 
   // séries du graphique : paramètres tracés d'abord, sinon colonnes numériques
   const series: Series[] = React.useMemo(() => {
@@ -102,7 +110,7 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
   }, [rows, project]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // clavier façon tableur (Entrée, flèches, Tab, Échap, Ctrl+Entrée / Ctrl+Suppr / Ctrl+D)
-  const move = (e: React.KeyboardEvent<HTMLDivElement>) => gridKeyDown(e, {
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => gridKeyDown(e, ro ? { rowH: ROW_H } : {
     rowH: ROW_H,
     addRow: () => actions.addRow(sd.id, testKey),
     insertRow: (r) => { const a = rows[r]?.z, b = rows[r + 1]?.z; if (typeof a !== 'number') return; actions.addRow(sd.id, testKey, { z: typeof b === 'number' ? Math.round(((a + b) / 2) * 1000) / 1000 : a + 1 }) },
@@ -119,15 +127,27 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
           <p className="text-xs text-muted-foreground">{sd.name} · {rows.length} mesure(s){sd.grp ? ` · ${sd.grp}` : ''}</p>
         </div>
         {derived.length > 0 && <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={showDerived} onCheckedChange={setShowDerived} />Valeurs calculées</label>}
-        <Button variant="outline" size="sm" onClick={onImport}><FileUp /> Importer</Button>
-        <Button variant="outline" size="sm" onClick={() => actions.sortRows(sd.id, testKey)} disabled={rows.length < 2}><ArrowDownUp /> Trier</Button>
-        {sel.size > 0 && <Button variant="outline" size="sm" className="text-destructive" onClick={() => { actions.deleteRows(sd.id, testKey, [...sel]); setSel(new Set()) }}><Trash2 /> Supprimer ({sel.size})</Button>}
-        <Button size="sm" onClick={() => actions.addRow(sd.id, testKey)}><Plus /> Ligne</Button>
+        <Button variant="outline" size="sm" onClick={onImport} disabled={ro} title={ro ? 'Mesures issues d’essais bruts : importez dans Essais bruts' : undefined}><FileUp /> Importer</Button>
+        <Button variant="outline" size="sm" onClick={() => actions.sortRows(sd.id, testKey)} disabled={ro || rows.length < 2}><ArrowDownUp /> Trier</Button>
+        {!ro && sel.size > 0 && <Button variant="outline" size="sm" className="text-destructive" onClick={() => { actions.deleteRows(sd.id, testKey, [...sel]); setSel(new Set()) }}><Trash2 /> Supprimer ({sel.size})</Button>}
+        {ro ? <Button size="sm" variant="outline" onClick={ouvrirBruts}><FlaskConical /> Modifier dans Essais bruts</Button> : <Button size="sm" onClick={() => actions.addRow(sd.id, testKey)}><Plus /> Ligne</Button>}
       </div>
+      {ro ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">Mesures calculées depuis {lies.length} essai{lies.length > 1 ? 's' : ''} brut{lies.length > 1 ? 's' : ''} : lecture seule ici. Corrigez, écartez ou ajoutez dans Essais bruts ; une saisie ici serait écrasée au prochain recalcul.</span></div>
+      ) : rows.length > 0 && CONVERTIBLES.has(testKey) ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-warning/10 px-4 py-2 text-xs"><Info className="h-3.5 w-3.5 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1">Mesures saisies directement, sans essai brut : on ne peut pas les écarter avec un motif. Convertissez-les en essais bruts (valeurs inchangées).</span>
+          <Button size="xs" variant="outline" onClick={convertir}><Wand2 /> Convertir en essais bruts</Button></div>
+      ) : rows.length > 0 && !CAT[testKey] ? (
+        <div className="border-b px-4 py-1.5 text-[11px] text-muted-foreground">Saisie directe : ce type d’essai n’a pas d’essai brut dans l’application.</div>
+      ) : null}
 
       <div className="flex min-h-0 flex-1 flex-col 2xl:grid 2xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col border-b 2xl:border-b-0 2xl:border-r">
-          {rows.length === 0 ? (
+          {rows.length === 0 && ro ? (
+            <div className="p-6"><EmptyState icon={<FlaskConical />} title="Aucune mesure retenue" description="Les essais bruts de ce sondage sont tous écartés ou à revoir : changez leur statut dans Essais bruts ou depuis les profils."><Button variant="outline" onClick={ouvrirBruts}><FlaskConical /> Ouvrir dans Essais bruts</Button></EmptyState></div>
+          ) : rows.length === 0 ? (
             <div className="p-6"><EmptyState icon={<Plus />} title="Aucune mesure" description={`Ajoutez des lignes à la main, collez un tableau depuis Excel, ou importez un fichier CSV. ${test.hint}`}>
               <Button onClick={() => actions.addRow(sd.id, testKey)}><Plus /> Ajouter une ligne</Button><Button variant="outline" onClick={onImport}><FileUp /> Importer</Button></EmptyState></div>
           ) : (
@@ -135,7 +155,7 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
               <table className="w-full min-w-max text-sm">
                 <thead className="sticky top-0 z-10 bg-card shadow-[0_1px_0_hsl(var(--border))]">
                   <tr className="h-9 text-xs text-muted-foreground">
-                    <th className="w-9 px-3"><Checkbox checked={allSel ? true : sel.size ? 'indeterminate' : false} onCheckedChange={(c) => setSel(c ? new Set(rows.map((_, i) => i)) : new Set())} aria-label="Tout sélectionner" /></th>
+                    <th className="w-9 px-3"><Checkbox disabled={ro} checked={allSel ? true : sel.size ? 'indeterminate' : false} onCheckedChange={(c) => setSel(c ? new Set(rows.map((_, i) => i)) : new Set())} aria-label="Tout sélectionner" /></th>
                     <th className="w-[88px] min-w-[88px] px-1 text-right font-medium whitespace-nowrap">z (m)</th>
                     <th className="w-32 min-w-[110px] px-2 text-left font-medium">Couche</th>
                     {test.cols.map((c) => <th key={c.k} className="min-w-[84px] px-1 text-right font-medium whitespace-nowrap" title={c.l}>{c.l}{c.u && <span className="ml-1 opacity-60">{c.u}</span>}</th>)}
@@ -149,10 +169,10 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
                     const l = layerAt(project, sd, r.z)
                     return (
                       <tr key={i} style={{ height: ROW_H }} className={cn('border-b transition-colors hover:bg-muted/40', sel.has(i) && 'bg-primary/5')}>
-                        <td className="px-3"><Checkbox checked={sel.has(i)} onCheckedChange={(c) => setSel((s) => { const n = new Set(s); c ? n.add(i) : n.delete(i); return n })} aria-label={`Sélectionner la ligne ${i + 1}`} /></td>
-                        <td className="px-1"><NumIn r={i} c="z" value={r.z} dec={3} onCommit={(val) => val !== null && actions.updateRow(sd.id, testKey, i, 'z', val)} /></td>
+                        <td className="px-3"><Checkbox disabled={ro} checked={sel.has(i)} onCheckedChange={(c) => setSel((s) => { const n = new Set(s); c ? n.add(i) : n.delete(i); return n })} aria-label={`Sélectionner la ligne ${i + 1}`} /></td>
+                        <td className="px-1"><NumIn ro={ro} r={i} c="z" value={r.z} dec={3} onCommit={(val) => val !== null && actions.updateRow(sd.id, testKey, i, 'z', val)} /></td>
                         <td className="px-2 text-xs">{l ? <span className="flex items-center gap-1.5 truncate"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: l.color }} /><span className="truncate">{l.name}</span></span> : <span className="text-muted-foreground/60">—</span>}</td>
-                        {test.cols.map((c) => <td key={c.k} className="px-1"><CellInput r={i} c={c.k} value={r[c.k]} dec={c.d} onCommit={(val) => actions.updateRow(sd.id, testKey, i, c.k, val)} /></td>)}
+                        {test.cols.map((c) => <td key={c.k} className="px-1"><CellInput ro={ro} r={i} c={c.k} value={r[c.k]} dec={c.d} onCommit={(val) => actions.updateRow(sd.id, testKey, i, c.k, val)} /></td>)}
                         {showDerived && derived.map((d, di) => { const p = params[params.length - derived.length + di]; const val = pv(testKey, p, r, { proj: project, sd }); return <td key={d.id} className="num whitespace-nowrap px-2 text-right text-muted-foreground">{fmtP(val, d)}</td> })}
                       </tr>
                     )
@@ -162,7 +182,7 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
               </table>
             </div>
           )}
-          <div className="border-t px-4 py-1.5 text-[11px] text-muted-foreground">{GRID_HINT}{nCols ? '' : ''}</div>
+          <div className="border-t px-4 py-1.5 text-[11px] text-muted-foreground">{ro ? 'Lecture seule : mesures issues d’essais bruts' : GRID_HINT}{nCols ? '' : ''}</div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto scroll-thin p-4">
           {rows.length > 0 && series.length > 0 ? (
@@ -175,12 +195,13 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
   )
 }
 
-function CellInput({ r, c, value, dec, onCommit }: { r: number; c: string; value: number | null | undefined; dec: number | 'sci'; onCommit: (v: number | null) => void }) {
+function CellInput({ ro, r, c, value, dec, onCommit }: { ro?: boolean; r: number; c: string; value: number | null | undefined; dec: number | 'sci'; onCommit: (v: number | null) => void }) {
   // les attributs data-* sont posés via un conteneur pour la navigation clavier
-  return <span className="block" data-wrap><NumIn r={r} c={c} value={value} dec={dec} onCommit={onCommit} /></span>
+  return <span className="block" data-wrap><NumIn ro={ro} r={r} c={c} value={value} dec={dec} onCommit={onCommit} /></span>
 }
-function NumIn({ r, c, value, dec, onCommit }: { r: number; c: string; value: number | null | undefined; dec: number | 'sci'; onCommit: (v: number | null) => void }) {
+function NumIn({ ro, r, c, value, dec, onCommit }: { ro?: boolean; r: number; c: string; value: number | null | undefined; dec: number | 'sci'; onCommit: (v: number | null) => void }) {
   const ref = React.useRef<HTMLInputElement>(null)
   React.useEffect(() => { if (ref.current) { ref.current.dataset.r = String(r); ref.current.dataset.c = c } })
+  if (ro) return <span className="block h-8 px-2 text-right text-[0.8125rem] leading-8 tabular-nums">{value === null || value === undefined || !Number.isFinite(value) ? '' : dec === 'sci' ? value.toExponential(2).replace('.', ',') : String(Math.round(value * 10 ** Math.max(dec, 3)) / 10 ** Math.max(dec, 3)).replace('.', ',')}</span>
   return <NumInput ref={ref} value={value} decimals={dec === 'sci' ? 'sci' : Math.max(dec, 3)} onCommit={onCommit} ariaLabel={c} />
 }
