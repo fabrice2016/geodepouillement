@@ -46,7 +46,7 @@ export function ordreProfil(pts: PtPlan[], az: number): string[] {
 }
 
 /** Positions les plus proches des vraies (moindres carrés) avec un écart minimal g entre voisines : régression isotone (PAVA) sur x[k] − k·g */
-export function ecarter(x: number[], g: number): number[] {
+export function ecarter(x: number[], g: number, min?: number): number[] {
   const blocs: { s: number; n: number }[] = []
   x.forEach((v, k) => {
     blocs.push({ s: v - k * g, n: 1 })
@@ -56,5 +56,7 @@ export function ecarter(x: number[], g: number): number[] {
   })
   const out: number[] = []
   blocs.forEach((b) => { for (let i = 0; i < b.n; i++) out.push(b.s / b.n + out.length * g) })
+  // limite gauche (ex. axe des cotes) : les premiers sondages repoussés vers la droite, l'écart minimal conservé
+  if (min !== undefined) out.forEach((v, k) => { out[k] = Math.max(v, k ? out[k - 1] + g : min) })
   return out
 }

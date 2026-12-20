@@ -78,7 +78,8 @@ export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil,
   const sc = useReel ? Math.max(3, ((dispo > 0 ? dispo : 1000) - X0 - MR - 2 * PAD) / D) : 0 // px par mètre horizontal
   // position vraie sur l'axe des distances ; les colonnes trop proches sont écartées au minimum (CW + 20 px, largeur du bloc de fondation) pour rester lisibles
   const XV = useReel ? a0.map((a) => X0 + PAD + (a - a0[0]) * sc) : []
-  const XS = useReel ? ecarter(XV, CW + 20) : L.map((_, k) => X0 + k * COL + COL / 2)
+  // limite gauche : l'écartement centre les groupes serrés et repousserait le premier sondage sur l'axe des cotes
+  const XS = useReel ? ecarter(XV, CW + 20, X0 + PAD) : L.map((_, k) => X0 + k * COL + COL / 2)
   const W = useReel ? Math.max(X0 + 2 * PAD + D * sc, XS[n - 1] + PAD) + MR : X0 + n * COL + MR
   const MB = useReel ? 48 : 30
   // en-têtes complets (nom, TN, déblai/remblai, purge, blindage) répartis sur 3 rangées au plus quand les sondages sont proches ; au-delà, nom seul
