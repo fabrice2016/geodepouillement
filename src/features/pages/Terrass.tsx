@@ -26,6 +26,7 @@ import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { TerrassCoupe } from './TerrassCoupe'
+import { AbaqueTaylorDialog } from '@/features/terrass/AbaqueTaylor'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { construireModele } from '@/features/terrass/modele'
 import { TerrassPlan } from '@/features/terrass/TerrassPlan'
@@ -162,6 +163,7 @@ export function TerrassPage() {
   const sansOuvrage = project.sondages.some((s) => !s.grp)
   const ouvrages: [string, string][] = [...groupes.map((g) => [g, g] as [string, string]), ...(sansOuvrage || !groupes.length ? [[SANS, groupes.length ? '(sans ouvrage)' : 'Tous les sondages'] as [string, string]] : [])]
   const lignes = React.useMemo(() => list.map((s) => ligneTerrass(project, s)), [project, list])
+  const [abaque, setAbaque] = React.useState(false)
   // tableau « Au droit des sondages » : colonnes masquées et sondages écartés (menu Colonnes & sondages), repris par la copie Word et l'impression
   const hideCols = useUI((st) => st.terrHideCols) ?? [], offSd = useUI((st) => st.terrOffSd) ?? []
   const v = (k: string) => !hideCols.includes(k)
@@ -395,6 +397,8 @@ export function TerrassPage() {
           <NumInput className="h-8 w-14 border-input" value={tH} decimals={2} min={0.05} ariaLabel="Talus : longueur horizontale" title="Longueur horizontale du talus pour la hauteur verticale saisie à côté : 3 H pour 2 V = talus à 3/2" onCommit={(z) => editT((x) => { if (z === null || z <= 0) { delete x.talus; return } x.talus = z / tV })} /><span>H pour</span>
           <NumInput className="h-8 w-14 border-input" value={tV} decimals={2} min={0.05} ariaLabel="Talus : hauteur verticale" title="Hauteur verticale de référence : la longueur horizontale est conservée, la pente change" onCommit={(z) => editT((x) => { if (z === null || z <= 0) return; x.talus = tH / z; if (z === 1) delete x.talusV; else x.talusV = z })} /><span>V</span>
           <span className="num rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground" title="Angle du talus sur l’horizontale et pente">β = {fmtNum(angleTalus(tal), 1)}° · {fmtNum(penteTalus(tal), 0)} %</span>
+          <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setAbaque(true)} title="Abaque de Taylor-Biarez : pente admissible, coefficient de sécurité et hauteur maximale d’un talus homogène"><Mountain /> Abaque Taylor-Biarez</Button>
+          <AbaqueTaylorDialog open={abaque} onOpenChange={setAbaque} beta={angleTalus(tal)} fs={fMin} hDefaut={Math.max(0, ...lignesV.map((l) => l.fouille ?? 0))} onApply={(h) => editT((x) => { x.talus = h })} />
           <span className="ml-3 text-muted-foreground" title="Coefficient de sécurité minimal des talus, vérifiés par la méthode de Taylor (court terme en cu, long terme en c′, φ′)">F mini des talus</span>
           <NumInput className="h-8 w-14 border-input" value={fMin} decimals={2} min={1} ariaLabel="Coefficient de sécurité minimal des talus" onCommit={(z) => editT((x) => { if (z === null || z === F_TALUS) delete x.fTalus; else x.fTalus = z })} />
           <span className="ml-3 text-muted-foreground">alerte blindage au-delà de</span>
