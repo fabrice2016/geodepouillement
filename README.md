@@ -7,6 +7,7 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # sortie statique dans dist/ (hébergeable n'importe où)
 npm test         # parité numérique avec l'application d'origine
+npm run test:ecran  # tests d'écran (Playwright) : parcours principaux rejoués dans un vrai navigateur
 ```
 
 ## Parcours (une seule logique, du brut à la synthèse)
@@ -39,3 +40,4 @@ src/core/raw    Moteur de dépouillement (engine.js) et import natif des relevé
 
 - Les projets `.json` de l'ancienne application s'ouvrent tels quels et l'export reste compatible.
 - `npm test` compare 177 statistiques par couche et 23 rapports croisés au calcul de l'application d'origine (écart < 1e‑9).
+- `npm run test:ecran` rejoue dans Chromium, sur le projet de démonstration et un profil de navigateur neuf, les parcours qu'un utilisateur ne doit pas casser : écarter un essai avec un motif (synthèse, CSV, annulation), motif libre puis « Retenir », mesures en lecture seule sous des essais bruts, conversion en essais bruts, import réparti entre Essais bruts et Mesures, saisie au clavier. Les tests sont dans `e2e/` ; le serveur de développement est réutilisé s'il tourne déjà. À lancer avant chaque envoi.
