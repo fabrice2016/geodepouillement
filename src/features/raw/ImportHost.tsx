@@ -1,3 +1,4 @@
+import { gridKeyDown } from '@/lib/gridKeys'
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -133,7 +134,7 @@ function DevSection({ M, F, set, plan, sum, ctx, crShared }: { M: DevModel; F: R
         </div>
         {M.warn.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{M.warn.map((w, i) => <div key={i}>{w}</div>)}</div>}
         <div className="max-h-[40vh] overflow-auto rounded-md border">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm" onKeyDown={(e) => gridKeyDown(e)}>
             <thead className="sticky top-0 bg-background"><tr><Th>Statut</Th><Th>Sondage</Th><Th>Prof. (m)</Th><Th>Date</Th><Th>Paliers</Th><Th>Sonde utilisée</Th><Th>Bornes</Th><Th>Contrôles</Th></tr></thead>
             <tbody>
               {M.G.map((g, gi) => {
@@ -221,7 +222,7 @@ function LabSection({ M, F, set, plan, sum }: { M: LabModel; F: Record<string, a
         {M.bad.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Non reconnu : {M.bad.join(', ')}</div>}
         {M.unk.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Pages non reconnues, ignorées : {M.unk.join(' · ')}</div>}
         <div className="max-h-[40vh] overflow-auto rounded-md border">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm" onKeyDown={(e) => gridKeyDown(e)}>
             <thead className="sticky top-0 bg-background"><tr><Th>Statut</Th><Th>Essai</Th><Th>Sondage</Th><Th>Prof. (m)</Th><Th>Lu dans le PV</Th><Th>Recalcul de l’application</Th><Th>Contrôles</Th></tr></thead>
             <tbody>
               {M.G.map((g, gi) => {

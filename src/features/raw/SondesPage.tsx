@@ -1,3 +1,4 @@
+import { gridKeyDown } from '@/lib/gridKeys'
 import * as React from 'react'
 import { AlertTriangle, Copy, Drill, Gauge, Plus, Trash2 } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -156,7 +157,7 @@ function Editor({ s, used, onDeleted }: { s: Sonde; used: number; onDeleted: () 
 function ProbeDims({ s, pelAuto, onPel }: { s: any; pelAuto: number | null; onPel: (v: number | null) => void }) {
   const cm = (v: number | null | undefined) => (ok(v) ? fmtNum((v as number) / 10, 2) : '—')
   return (
-    <table className="mt-3 w-full max-w-[560px] border-collapse text-sm">
+    <table className="mt-3 w-full max-w-[560px] border-collapse text-sm" onKeyDown={(e) => gridKeyDown(e)}>
       <tbody>
         <tr className="border"><th className="border bg-muted/40 px-3 py-1.5 text-left font-medium">Pel (MPa)</th><td className="num border px-3 py-1.5 text-center" colSpan={2}>
           <div className="flex items-center justify-center gap-2"><NumInput className="h-7 w-24 border-input text-center" value={ok(s.pel) ? s.pel : ok(pelAuto) ? Number(pelAuto.toFixed(3)) : null} decimals={3} placeholder="auto" ariaLabel="Pel (MPa)" onCommit={onPel} />
@@ -186,7 +187,7 @@ function ReleveTable({ rows, unit, onChange }: { rows: { p: number | null; v60: 
   return (
     <div className="space-y-2">
       <div className="max-h-64 overflow-auto rounded-lg border scroll-thin">
-        <Table>
+        <Table onKeyDown={(e) => gridKeyDown(e)}>
           <TableHeader className="sticky top-0 bg-card"><TableRow><TableHead className="w-8">#</TableHead><TableHead className="text-right">pression ({unit})</TableHead><TableHead className="text-right">V 60 s (cm³)</TableHead><TableHead className="w-9" /></TableRow></TableHeader>
           <TableBody>
             {rows.map((r, i) => (

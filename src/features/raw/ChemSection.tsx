@@ -1,3 +1,4 @@
+import { gridKeyDown } from '@/lib/gridKeys'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { NumInput } from '@/components/common'
@@ -16,7 +17,7 @@ export function ChemSection({ m, sondages, onRows }: { m: ChemModel; sondages: S
   return <>
     <div className="text-xs text-muted-foreground">{m.ref ? `Rapport ${m.ref} · ` : ''}{m.projet ? `${m.projet} · ` : ''}{m.file}. Vérifiez le sondage et les profondeurs de chaque échantillon.</div>
     {m.bad.length > 0 && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">Aucun échantillon reconnu : {m.bad.join(', ')}</div>}
-    <div className="max-h-[40vh] overflow-auto rounded-md border scroll-thin">
+    <div className="max-h-[40vh] overflow-auto rounded-md border scroll-thin" onKeyDown={(e) => gridKeyDown(e)}>
       <table className="w-full text-sm">
         <thead className="sticky top-0 bg-background text-xs"><tr>{['', 'Échantillon', 'Milieu', 'Sondage', 'Toit (m)', 'Base (m)', 'Valeurs lues', 'Classe calculée', 'Classe labo'].map((h) => <th key={h} className="whitespace-nowrap px-2 py-1.5 text-left font-medium text-muted-foreground">{h}</th>)}</tr></thead>
         <tbody>

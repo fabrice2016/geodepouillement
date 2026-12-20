@@ -15,6 +15,7 @@ import { layerAt, ok } from '@/core/geocore'
 import { useVisible } from '@/lib/useVisible'
 import { actions } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { GRID_HINT, gridKeyDown } from '@/lib/gridKeys'
 import { cn } from '@/lib/utils'
 import { ImportDialog } from './ImportDialog'
 import { InvestigDialog } from './InvestigTable'
@@ -100,14 +101,13 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
     return pick.map((p, i) => ({ id: p.id, param: p, testKey, color: p.color || COLORS[i % COLORS.length], continuous: !!test.cont }))
   }, [rows, project]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const t = e.target as HTMLInputElement
-    if (!t.dataset || t.dataset.r === undefined) return
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const r = +t.dataset.r + (e.key === 'ArrowDown' ? 1 : -1)
-    const el = (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>(`input[data-r="${r}"][data-c="${t.dataset.c}"]`)
-    if (el) { e.preventDefault(); el.focus() }
-  }
+  // clavier façon tableur (Entrée, flèches, Tab, Échap, Ctrl+Entrée / Ctrl+Suppr / Ctrl+D)
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => gridKeyDown(e, {
+    rowH: ROW_H,
+    addRow: () => actions.addRow(sd.id, testKey),
+    insertRow: (r) => { const a = rows[r]?.z, b = rows[r + 1]?.z; if (typeof a !== 'number') return; actions.addRow(sd.id, testKey, { z: typeof b === 'number' ? Math.round(((a + b) / 2) * 1000) / 1000 : a + 1 }) },
+    deleteRow: (r) => actions.deleteRows(sd.id, testKey, [r]),
+  })
   const allSel = rows.length > 0 && sel.size === rows.length
 
   return (
@@ -131,7 +131,7 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
             <div className="p-6"><EmptyState icon={<Plus />} title="Aucune mesure" description={`Ajoutez des lignes à la main, collez un tableau depuis Excel, ou importez un fichier CSV. ${test.hint}`}>
               <Button onClick={() => actions.addRow(sd.id, testKey)}><Plus /> Ajouter une ligne</Button><Button variant="outline" onClick={onImport}><FileUp /> Importer</Button></EmptyState></div>
           ) : (
-            <div ref={tableRef} onKeyDown={move} className="min-h-0 flex-1 overflow-auto scroll-thin" style={{ maxHeight: 'min(46vh, 30rem)' }}>
+            <div ref={tableRef} onKeyDown={move} data-rows={rows.length} className="min-h-0 flex-1 overflow-auto scroll-thin" style={{ maxHeight: 'min(46vh, 30rem)' }}>
               <table className="w-full min-w-max text-sm">
                 <thead className="sticky top-0 z-10 bg-card shadow-[0_1px_0_hsl(var(--border))]">
                   <tr className="h-9 text-xs text-muted-foreground">
@@ -162,7 +162,7 @@ function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string;
               </table>
             </div>
           )}
-          <div className="border-t px-4 py-1.5 text-[11px] text-muted-foreground">Flèches ↑ ↓ : changer de ligne · Entrée : valider · Échap : annuler la saisie{nCols ? '' : ''}</div>
+          <div className="border-t px-4 py-1.5 text-[11px] text-muted-foreground">{GRID_HINT}{nCols ? '' : ''}</div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto scroll-thin p-4">
           {rows.length > 0 && series.length > 0 ? (

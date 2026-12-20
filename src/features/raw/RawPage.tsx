@@ -1,3 +1,4 @@
+import { GRID_HINT, gridKeyDown } from '@/lib/gridKeys'
 import { useShallow } from 'zustand/react/shallow'
 import * as React from 'react'
 import { ChevronRight, MoreHorizontal, Layers, Copy, FlaskConical, Info, Plus, Search, Trash2, ClipboardPaste, CheckCircle2, CheckCheck } from 'lucide-react'
@@ -249,7 +250,11 @@ export function Releves({ e }: { e: Essai }) {
         </Popover>
         {e.brut.length > 0 && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => rawActions.patch(e.id, (d) => { d.brut = [] })}><Trash2 /> Tout effacer</Button>}
       </div>
-      <div className="max-h-[520px] overflow-auto rounded-lg border scroll-thin">
+      <div className="max-h-[520px] overflow-auto rounded-lg border scroll-thin" onKeyDown={(ev) => gridKeyDown(ev, {
+        addRow: () => rawActions.patch(e.id, (d) => { d.brut.push(Object.fromEntries(cols.map((c) => [c.k, null])) as any) }),
+        insertRow: (r) => rawActions.patch(e.id, (d) => { d.brut.splice(r + 1, 0, Object.fromEntries(cols.map((c) => [c.k, null])) as any) }),
+        deleteRow: (r) => rawActions.patch(e.id, (d) => { d.brut.splice(r, 1) }),
+      })}>
         <Table>
           <TableHeader className="sticky top-0 bg-card"><TableRow><TableHead className="w-10">#</TableHead>{cols.map((c) => <TableHead key={c.k} className="min-w-[84px] text-right">{c.l}{c.u && <span className="ml-1 opacity-60">{c.u === 'unité P' ? e.par.unitP : c.u}</span>}</TableHead>)}{e.key === 'boite' && <><TableHead className="text-center">Exclure du calcul</TableHead><TableHead>Motif (obligatoire)</TableHead></>}<TableHead className="w-10" /></TableRow></TableHeader>
           <TableBody>
@@ -263,6 +268,7 @@ export function Releves({ e }: { e: Essai }) {
           </TableBody>
         </Table>
       </div>
+      {e.brut.length > 0 && <p className="text-[11px] text-muted-foreground">{GRID_HINT}</p>}
     </div>
   )
 }

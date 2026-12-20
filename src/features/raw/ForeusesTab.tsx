@@ -1,3 +1,4 @@
+import { gridKeyDown } from '@/lib/gridKeys'
 import * as React from 'react'
 import { Copy, Drill, FileUp, LineChart, Plus, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -115,7 +116,7 @@ function ForagesTable({ mwd, foreuses }: { mwd: Essai[]; foreuses: Foreuse[] }) 
         </div>
       </div></CardHeader>
       {mwd.length > 0 && <CardContent className="overflow-x-auto scroll-thin">
-        <Table>
+        <Table onKeyDown={(e) => gridKeyDown(e)}>
           <TableHeader><TableRow><TableHead>Forage</TableHead><TableHead className="min-w-40">Foreuse</TableHead><TableHead className="min-w-52">Étalonnages importés</TableHead>
             {FOREUSE_CAL.map((c) => <TableHead key={c.p} colSpan={2} className="text-center">{c.p} <span className="font-normal">({c.u}) début / fin</span></TableHead>)}<TableHead /></TableRow></TableHeader>
           <TableBody>{rows.map((e) => { const fo = foreuses.find((x) => x.id === e.foreuse), et = etalOf(e); return (

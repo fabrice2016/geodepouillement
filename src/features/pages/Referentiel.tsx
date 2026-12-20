@@ -1,3 +1,4 @@
+import { gridKeyDown } from '@/lib/gridKeys'
 import * as React from 'react'
 import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair, Mountain } from 'lucide-react'
 import { FormationsDialog } from '@/features/geol/FormationsDialog'
@@ -69,7 +70,7 @@ function Layers() {
         </div>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table onKeyDown={(e) => gridKeyDown(e)}>
           <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Couche (formation)</TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (

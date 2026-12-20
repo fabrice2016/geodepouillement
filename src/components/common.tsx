@@ -59,6 +59,7 @@ export const NumInput = React.forwardRef<
   const fmt = (v: number | null | undefined) => (v === null || v === undefined || !isFinite(v) ? '' : decimals === 'sci' ? v.toExponential(2).replace('.', ',') : String(Math.round(v * 10 ** decimals) / 10 ** decimals).replace('.', ','))
   const [txt, setTxt] = React.useState(fmt(value))
   const [focus, setFocus] = React.useState(false)
+  const annule = React.useRef(false) // Échap : sortir sans enregistrer
   React.useEffect(() => { if (!focus) setTxt(fmt(value)) }, [value, focus]) // eslint-disable-line react-hooks/exhaustive-deps
   const commit = () => {
     let v = parseNum(txt)
@@ -69,9 +70,9 @@ export const NumInput = React.forwardRef<
   return (
     <input ref={ref} inputMode="decimal" value={txt} placeholder={placeholder} disabled={disabled} aria-label={ariaLabel} title={title}
       onFocus={(e) => { setFocus(true); e.currentTarget.select() }}
-      onBlur={() => { setFocus(false); commit() }}
+      onBlur={() => { setFocus(false); if (annule.current) { annule.current = false; setTxt(fmt(value)); return } commit() }}
       onChange={(e) => setTxt(e.target.value)}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(fmt(value)); (e.currentTarget as HTMLInputElement).blur() } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') { const el = e.currentTarget as HTMLInputElement; if (txt !== fmt(value)) { e.preventDefault(); e.stopPropagation(); setTxt(fmt(value)); requestAnimationFrame(() => el.select()) } else { annule.current = true; el.blur() } } }}
       className={cn('h-8 w-full rounded-md text-[0.8125rem] tabular-nums border border-transparent bg-transparent px-2 text-right transition-colors hover:border-input focus:border-input focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50', className)} />
   )
 })
