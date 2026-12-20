@@ -17,6 +17,7 @@ import { depthMax } from '@/core/calc'
 import { actions, useProject } from '@/store/project'
 import { cn } from '@/lib/utils'
 import type { Equip, Sondage } from '@/core/types'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 const round = (v: number) => Math.round(v * 20) / 20
 
@@ -48,7 +49,7 @@ function OutilCopy({ sd }: { sd: Sondage }) {
 
 /** Équipement de forage d'un sondage : tubage, remplissages, niveaux d'eau, capot, outil — avec aperçu */
 export function EquipCard({ sd }: { sd: Sondage }) {
-  const project = useProject((s) => s.project)
+  const project = useProjetAffiche(useProject((s) => s.project)) // couleurs : formation en mode Stratigraphie
   React.useSyncExternalStore(eqSubscribe, eqVersion)
   const setCol = (k: string, v: string) => { setEqColor(k, v); try { engine.coupeApi.setEqCol(k, v); engine.touchAll() } catch { /* ignoré */ } }
   const E: Equip = sd.equip ?? blankEquip()

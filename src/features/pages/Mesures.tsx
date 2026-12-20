@@ -22,6 +22,7 @@ import { GRID_HINT, gridKeyDown } from '@/lib/gridKeys'
 import { cn } from '@/lib/utils'
 import { ImportDialog } from './ImportDialog'
 import { InvestigDialog } from './InvestigTable'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 
 const ROW_H = 36
@@ -84,7 +85,8 @@ export function MesuresPage() {
 }
 
 function TestPanel({ sdId, testKey, onImport }: { sdId: string; testKey: string; onImport: () => void }) {
-  const { project } = useVisible()
+  const { project: projetBrut } = useVisible()
+  const project = useProjetAffiche(projetBrut) // nom et couleur de la formation en mode Stratigraphie
   const sd = project.sondages.find((s) => s.id === sdId)!
   const test = TEST[testKey]
   const rows = sd.data[testKey] ?? []

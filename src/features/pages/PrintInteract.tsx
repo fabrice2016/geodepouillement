@@ -16,6 +16,7 @@ import { rawActions } from '@/store/raw'
 import { CP_INIT, useUI } from '@/store/ui'
 import { LitEdit } from './PrintFigs'
 import { cn, fmtNum } from '@/lib/utils'
+import { cleFormation } from '@/core/affichage'
 
 /**
  * Interactions sur les pages des coupes imprimables (aperçu à l'écran uniquement) :
@@ -227,9 +228,13 @@ function LithPop({ pop, close, more }: { pop: Extract<Pop, { k: 'name' | 'fig' }
   const lit = useUI((s) => s.cp.lit) ?? {}
   const L = project.layers.find((l) => l.id === pop.lid)
   const sd = project.sondages.find((x) => x.id === pop.sd)
+  const nmCp = useUI((s) => (s.cp.g as { nomMode?: string } | undefined)?.nomMode), nmApp = useUI((s) => s.nomCouche ?? 'strat')
   if (!L || !sd) return <p className="text-sm">Couche introuvable.</p>
-  const lc = lit[L.id] ?? {}
-  const set = (patch: { col?: string; name?: string; litho?: string; fig?: string }) => { const u = useUI.getState(); u.set({ cp: { ...CP_INIT, ...u.cp, lit: { ...(u.cp.lit ?? {}), [L.id]: { ...((u.cp.lit ?? {})[L.id] ?? {}), ...patch } } } }) }
+  // figuré en mode Stratigraphie : réglé sur la première couche de la formation, il vaut pour toute la formation (comme dans la coupe)
+  const strat = nmCp === 'strat' || (nmCp !== 'litho' && nmApp === 'strat')
+  const T = pop.k === 'fig' && strat ? project.layers.find((l) => cleFormation(l) === cleFormation(L)) ?? L : L
+  const lc = lit[T.id] ?? {}
+  const set = (patch: { col?: string; name?: string; litho?: string; fig?: string }) => { const u = useUI.getState(); u.set({ cp: { ...CP_INIT, ...u.cp, lit: { ...(u.cp.lit ?? {}), [T.id]: { ...((u.cp.lit ?? {})[T.id] ?? {}), ...patch } } } }) }
   return (
     <>
       <DialogHeader><DialogTitle>{pop.k === 'name' ? 'Nom de la couche' : 'Figuré de la lithologie'} · {L.name}</DialogTitle><DialogDescription>Réglage de la coupe imprimée (le référentiel du projet n’est pas modifié). La coupe écrit la formation ou la lithologie selon « Nom des couches » ; sans lithologie saisie, le libellé du figuré en tient lieu.</DialogDescription></DialogHeader>

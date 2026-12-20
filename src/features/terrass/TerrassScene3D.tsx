@@ -14,7 +14,7 @@ import { bordDe, decoupe, distPoly, echantillon, echantillonCote, surfaces, type
 import { dansPolygone } from '@/core/emprise'
 import { etatElev, usePhase, usePhasage, usePhases } from './phasage'
 import { H_ACRO, hToit, libelleElev } from '@/core/elevation'
-import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
+import { figMask, useFigKey, type FigMask } from '@/lib/figures'
 import { fbm, vn } from '@/features/iso/texPaint'
 
 /** Texture de terre végétale vue de dessus (herbe et plages de terre nue), même dessin que la 3D réaliste des iso-valeurs ; calculée une fois */
@@ -36,6 +36,7 @@ function herbe(): THREE.CanvasTexture {
   return texHerbe
 }
 import { useUI } from '@/store/ui'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 /**
  * Matériau d'une couche avec son figuré géologique : texture répétée (couleur de la couche, encre plus sombre),
@@ -193,7 +194,8 @@ const EP_PAROI = 0.2
 const C = { deb: '#fb923c', rem: '#4ade80', sub: '#d6d3d1', cf: '#e7d8b5', dal: '#dcd8d0', sem: '#97938b', gb: '#d8cfbd', fou: '#fed7aa', nappe: '#3b82f6', sd: '#1e293b', sol: '#d6c7a1', mur: '#cbd5e1', paroi: '#b4b0a8', contre: '#a08261', beton: '#d4d0c8', poteau: '#bfbab0', poutre: '#aaa59b', plancher: '#94a3b8', toit: '#b45309' }
 
 /** Bloc 3D des terrassements : couches de sol, déblais retirés, purges, remblais, fouilles, fondations et dallage selon la phase */
-export default function TerrassScene3D({ project, m, hSem }: { project: Project; m: Modele; hSem: number }) {
+export default function TerrassScene3D({ project: projetBrut, m, hSem }: { project: Project; m: Modele; hSem: number }) {
+  const project = useProjetAffiche(projetBrut) // nom et couleur de la formation en mode Stratigraphie
   const phase = usePhase(), { vides, vs } = usePhasage(), ph = phase === 0 ? 8 : phase, phases = usePhases(), EL = etatElev(phase, phases) // EL : niveaux montés (phases d'élévation)
   const host = React.useRef<HTMLDivElement>(null), labHost = React.useRef<HTMLDivElement>(null)
   const [sans3d, setSans3d] = React.useState('')
@@ -209,7 +211,7 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   })
   const setVoir = (v: typeof voir) => { setVoirE(v); try { localStorage.setItem('gd.terrass.voir', JSON.stringify(v)) } catch { /* stockage indisponible */ } }
   // figurés géologiques des couches (ceux des coupes imprimables, sinon déduits du nom), chargés à part
-  const lit = useUI((s) => s.cp.lit)
+  const figKey = useFigKey() // figuré de la couche (une formation = un figuré en mode Stratigraphie)
   // cadrage mémorisé par ouvrage (choix « Maison T3 », « Maison T4 »… ou tous les ouvrages)
   const ouvrage = useUI((s) => s.groupFilter)
   const cleCam = React.useRef('')
@@ -218,10 +220,10 @@ export default function TerrassScene3D({ project, m, hSem }: { project: Project;
   const [figs, setFigs] = React.useState<Record<string, FigMask | null>>({})
   React.useEffect(() => {
     let live = true
-    void Promise.all(project.layers.map(async (l) => { const k = figKeyOf(lit, project.layers, l.id); return [l.id, k ? await figMask(k) : null] as const }))
+    void Promise.all(project.layers.map(async (l) => { const k = figKey(l.id); return [l.id, k ? await figMask(k) : null] as const }))
       .then((r) => { if (live) setFigs(Object.fromEntries(r)) })
     return () => { live = false }
-  }, [project.layers, lit])
+  }, [project.layers, figKey])
   const garde = (v: number) => { setVe(v); try { localStorage.setItem('gd.terrass.ve', String(v)) } catch { /* stockage indisponible */ } }
 
   // moteur : créé une fois

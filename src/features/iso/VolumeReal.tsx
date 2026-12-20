@@ -9,7 +9,7 @@ import { Legend } from './shared'
 import { kindOf, type Kind } from './lithologie'
 import { BLK, fbm, sm, vn, type FieldGrid, type TexOut } from './texPaint'
 import { paintBands, shutdownPool } from './texPool'
-import { figKeyOf, figMask, type FigMask } from '@/lib/figures'
+import { figMask, useFigKey, type FigMask } from '@/lib/figures'
 import { useUI } from '@/store/ui'
 import type { SceneApi } from './Scene3D'
 import type { IsoCfg } from '@/store/ui'
@@ -207,14 +207,14 @@ export default function VolumeReal({ project, list, opt, cfg, api }: { project: 
   }, [vol, opt, cfg.vcol, cfg.vfield, cfg.ngf, cfg.fdist, list, project, pos, log, range, bands, nl, cfg.pal, cfg.palRev])
   const hiddenKey = cfg.volHide.join('|')
   // figurés des couches (ceux des coupes), chargés avant de dessiner le bloc
-  const lit = useUI((s) => s.cp.lit)
+  const figKey = useFigKey() // figuré de la couche (une formation = un figuré en mode Stratigraphie)
   const [figs, setFigs] = React.useState<Record<string, FigMask | null> | null>(null)
   React.useEffect(() => {
     let live = true
-    void Promise.all(project.layers.map(async (l) => { const k = figKeyOf(lit, project.layers, l.id); return [l.id, k ? await figMask(k) : null] as const }))
+    void Promise.all(project.layers.map(async (l) => { const k = figKey(l.id); return [l.id, k ? await figMask(k) : null] as const }))
       .then((r) => { if (live) setFigs(Object.fromEntries(r)) })
     return () => { live = false }
-  }, [project.layers, lit])
+  }, [project.layers, figKey])
 
   // scène, caméra, lumières, sol : créés une fois
   React.useEffect(() => {

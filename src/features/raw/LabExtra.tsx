@@ -7,6 +7,7 @@ import type { Essai, RawResult } from '@/core/raw/api'
 import { useProject } from '@/store/project'
 import { download } from '@/lib/io'
 import { fmtNum } from '@/lib/utils'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 /* Fiches visuelles natives (SVG) : CBR / IPI, Proctor, scissomètre de chantier */
 
@@ -130,7 +131,7 @@ const ST_CLS = [{ to: 2, l: 'peu sensible', c: '#ecfeff' }, { to: 4, l: 'moy. se
 
 export function ScissoViz({ e, R }: { e: Essai; R: RawResult }) {
   const sd = useProject((s) => s.project.sondages.find((x) => x.id === e.sd))
-  const layers = useProject((s) => s.project.layers)
+  const layers = useProjetAffiche(useProject((s) => s.project)).layers // formation en mode Stratigraphie
   const rows = ((R.rows ?? []) as Record<string, number | null>[]).filter((r) => ok(r.z) && ok(r.cu)).sort((a, b) => (a.z as number) - (b.z as number))
   const [hov, setHov] = React.useState<number | null>(null)
   if (rows.length < 1) return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Aucune mesure : saisissez les couples Tmax et Tr dans l’onglet Relevés bruts.</p>

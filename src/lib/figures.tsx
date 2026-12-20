@@ -2,6 +2,7 @@ import * as React from 'react'
 import { engine } from '@/core/raw/api'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { cleFormation } from '@/core/affichage'
 
 interface Fig { l: string; w?: number; h?: number; d?: string }
 const api = () => engine.coupeApi as { CP_FIGS: Record<string, Fig>; cpAutoFig: (n: string) => string | null }
@@ -13,6 +14,21 @@ export function figKeyOf(lit: Record<string, { name?: string; fig?: string }> | 
   if (f === 'none') return ''
   if (!f) f = cpAutoFig(lc?.name || layers.find((l) => l.id === id)?.name || '') ?? ''
   return f && CP_FIGS[f]?.d ? f : ''
+}
+
+/** Couche dont le figuré s'applique : en mode Stratigraphie, la première couche de la formation (une formation = un figuré) */
+export function figRepId(layers: { id: string; name: string; form?: string }[], id: string, strat: boolean): string {
+  if (!strat) return id
+  const l = layers.find((x) => x.id === id); if (!l) return id
+  const k = cleFormation(l); return layers.find((x) => cleFormation(x) === k)?.id ?? id
+}
+
+/** Clé du figuré d'une couche telle qu'affichée (couches du projet, jamais les couches renommées pour l'affichage) */
+export function useFigKey(): (id: string) => string {
+  const lit = useUI((s) => s.cp.lit)
+  const layers = useProject((s) => s.project.layers)
+  const strat = useUI((s) => (s.nomCouche ?? 'strat') === 'strat')
+  return React.useCallback((id: string) => figKeyOf(lit, layers, figRepId(layers, id, strat)), [lit, layers, strat])
 }
 
 /** Motif d'un figuré en niveaux de gris pour la 3D : `a` = encre (0 à 255) sur w × h pixels, R pixels par millimètre de motif */
@@ -53,10 +69,12 @@ export function useFigs(layerIds: Iterable<string>, k = 2.4) {
   const uid = React.useId().replace(/[^\w-]/g, '')
   const lit = useUI((s) => s.cp.lit)
   const layers = useProject((s) => s.project.layers)
+  const strat = useUI((s) => (s.nomCouche ?? 'strat') === 'strat')
   const key = [...new Set(layerIds)].sort().join('|')
   return React.useMemo(() => {
     const { CP_FIGS } = api(), of: Record<string, string> = {}
-    for (const id of key ? key.split('|') : []) { const f = figKeyOf(lit, layers, id); if (f) of[id] = f }
+    // mode Stratigraphie : toutes les couches d'une formation prennent le figuré de sa première couche
+    for (const id of key ? key.split('|') : []) { const f = figKeyOf(lit, layers, figRepId(layers, id, strat)); if (f) of[id] = f }
     const pid = (id: string) => `fg${uid}-${id.replace(/[^\w-]/g, '_')}`
     const defs = (
       <defs>
@@ -65,5 +83,5 @@ export function useFigs(layerIds: Iterable<string>, k = 2.4) {
       </defs>
     )
     return { defs, fill: (id: string) => (of[id] ? `url(#${pid(id)})` : undefined), has: (id: string) => !!of[id] }
-  }, [key, lit, layers, k, uid])
+  }, [key, lit, layers, k, uid, strat])
 }

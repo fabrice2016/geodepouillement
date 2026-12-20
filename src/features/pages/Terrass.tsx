@@ -30,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { construireModele } from '@/features/terrass/modele'
 import { TerrassPlan } from '@/features/terrass/TerrassPlan'
 import { PhaseBar, PhaseFlottante } from '@/features/terrass/phasage'
+import { useProjetAffiche } from '@/lib/useAffiche'
 const TerrassScene3D = React.lazy(() => import('@/features/terrass/TerrassScene3D'))
 
 const f2 = (v: number | null | undefined, d = 2) => (ok(v) ? fmtNum(v as number, d) : '—')
@@ -182,6 +183,7 @@ export function TerrassPage() {
   const reu = reemploiIds(project)
   const couches = project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id)))
   const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
+  const PA = useProjetAffiche(project) // couleurs : formation en mode Stratigraphie
   const hMax = t.hMax ?? H_MAX
   // impression : la page est recopiée telle qu'affichée, on déplie donc les blocs le temps de l'impression
   // tableau des niveaux (élévation) ajouté à l'impression
@@ -440,7 +442,7 @@ export function TerrassPage() {
                         {l.manque ? <td colSpan={span('deb', 'blind')} className="px-3 py-1.5 text-xs text-muted-foreground">{l.manque}</td> : <>
                           {v('deb') && <td className={cn('num px-3 py-1.5', (l.deblai ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.deblai ?? 0) > 0 ? f2(l.deblai) : '—'}</td>}
                           {v('rem') && <td className={cn('num px-3 py-1.5', (l.remblai ?? 0) > 0 && 'font-semibold text-[#15803d] dark:text-green-400')}>{(l.remblai ?? 0) > 0 ? f2(l.remblai) : '—'}</td>}
-                          {v('couche') && <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={project.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>}
+                          {v('couche') && <td className="px-3 py-1.5 text-xs">{l.coucheId ? <span className="inline-flex items-center gap-1.5"><Swatch color={PA.layers.find((q) => q.id === l.coucheId)?.color ?? '#999'} />{l.couche}{(l.remblai ?? 0) > 0 && <span className="text-muted-foreground">(sous remblai)</span>}</span> : l.couche ?? '—'}</td>}
                           {v('purge') && <td className={cn('num px-3 py-1.5', (l.purge ?? 0) > 0 && 'font-semibold text-[#c2410c] dark:text-orange-400')}>{(l.purge ?? 0) > 0 ? f2(l.purge) : '—'}</td>}
                           {v('nappe') && <td className="num px-3 py-1.5">{f2(l.zNappe)}</td>}
                           {v('mnappe') && <td className={cn('num px-3 py-1.5', l.margeNappe !== null && l.margeNappe < 0.5 && 'font-semibold text-[#c2410c] dark:text-orange-400')} title={l.margeNappe !== null && l.margeNappe < 0.5 ? 'Fond de forme à moins de 0,50 m de la nappe, ou sous la nappe' : undefined}>{l.margeNappe !== null ? `${l.margeNappe >= 0 ? '+' : ''}${f2(l.margeNappe)}` : '—'}</td>}
@@ -501,7 +503,7 @@ export function TerrassPage() {
                   if (!b.n) return <tr key={pl.id} className="border-t"><td className="px-3 py-1.5 font-medium">{pl.nom}</td><td colSpan={7} className="px-3 py-1.5 text-xs text-muted-foreground">aucun sondage calculé sur cette plateforme</td></tr>
                   return (
                     <React.Fragment key={pl.id}>
-                      {b.couches.map((c, i) => { const L0 = project.layers.find((q) => q.id === c.layerId)
+                      {b.couches.map((c, i) => { const L0 = PA.layers.find((q) => q.id === c.layerId)
                         return <tr key={c.layerId} className={cn(i === 0 && 'border-t')}>
                           <td className="px-3 py-1.5 font-medium">{i === 0 ? <>{pl.nom}<span className="ml-1 text-xs font-normal text-muted-foreground">{b.n} sondage(s){ok(pl.surf) ? ` · ${f2(pl.surf, 0)} m²` : ''}</span></> : ''}</td>
                           <td className="px-3 py-1.5 text-xs"><span className="inline-flex items-center gap-1.5"><Swatch color={L0?.color ?? '#999'} />{L0?.name ?? '?'}</span></td>

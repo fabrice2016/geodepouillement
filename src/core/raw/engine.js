@@ -2084,9 +2084,11 @@ function coupeSvg(sd, opt){
   const xr = x, f1 = v => fx(v, v % 1 ? 1 : 0), e2 = esc, date = new Date().toLocaleDateString('fr-FR');
   const zs = ok(TZ.zStart) ? TZ.zStart : 0, ze = ok(TZ.zEnd) ? TZ.zEnd : (st.length ? Math.max(...st.map(s => s.base)) : zmax);
   const logo = coupeLogo();
-  const figOf = lid => { const lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid); return cpAutoFig(lc.litho || (l && l.litho) || lc.name || (l && l.name) || '') || ''; };
+  const figOf = lid0 => { const lid = figRep(lid0), lc = (opt.lit && opt.lit[lid]) || {}; if (lc.fig) return lc.fig === 'none' ? '' : lc.fig; const l = lay(lid); return cpAutoFig(lc.litho || (l && l.litho) || lc.name || (l && l.name) || '') || ''; };
   /* nom écrit dans la coupe : stratigraphie (formation) ou lithologie, selon le réglage de la coupe (« auto » = celui de l'appli) */
   const nomMode = G.nomMode === 'strat' || G.nomMode === 'litho' ? G.nomMode : (opt.nomApp === 'litho' ? 'litho' : 'strat');
+  /* figuré : en mode Stratigraphie, toutes les couches d'une formation prennent celui de sa première couche */
+  const figRep = lid => { if (nomMode !== 'strat') return lid; const l = lay(lid); if (!l) return lid; const k = fkey(l), l0 = (P.layers || []).find(q => fkey(q) === k); return l0 ? l0.id : lid; };
   /* couleur d'une couche : en mode Stratigraphie, couleur unique de sa formation (choisie page Couches, à défaut celle de sa première couche) */
   const fkey = l => String((l && ((l.form && String(l.form).trim()) || l.name)) || '').trim().toLowerCase();
   const colOf = lid => { const l = lay(lid), lc = (opt.lit && opt.lit[lid]) || {}; if (nomMode !== 'strat' || !l) return lc.col || (l && l.color) || '#ddd';

@@ -17,6 +17,7 @@ import { useImportAll } from '@/features/shell/ImportAllButton'
 import { TEST } from '@/core/catalog'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { fmtNum } from '@/lib/utils'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 const KEY: Record<Milieu, string> = { sol: 'agsol', eau: 'ageau' }
 const fx = (v: number | null | undefined, d = 0) => (ok(v) ? fmtNum(v as number, d) : '—')
@@ -50,7 +51,8 @@ export function agressByLayer(p: Project, list: Sondage[], m: Milieu, off: strin
 export const agressPhrase = (m: Milieu, cls: number) => cls === 0 ? (m === 'sol' ? 'Sols non agressifs (hors classe XA, NF EN 206)' : 'Eau non agressive (hors classe XA, NF EN 206)') : `${m === 'sol' ? 'Sols' : 'Eau'} ${XA_TXT[cls].replace('agressif', m === 'sol' ? 'agressifs' : 'agressive')} (classe d’exposition ${XA_LABEL[cls]})`
 
 export function AgressPage() {
-  const { project, list } = useVisible()
+  const { project: projetBrut, list } = useVisible()
+  const project = useProjetAffiche(projetBrut) // nom et couleur de la formation en mode Stratigraphie
   const imp = useImportAll() // PV et rapports d'analyses (PDF) : aperçu « Laboratoire » de l'import unique
   const nSol = list.reduce((n, s) => n + (s.data.agsol?.length ?? 0), 0), nEau = list.reduce((n, s) => n + (s.data.ageau?.length ?? 0), 0)
   // autres essais de laboratoire (identification, mécanique) : la page entière est vide quand il n'y a ni ces essais ni d'analyse d'agressivité

@@ -27,6 +27,7 @@ import { confirm } from '@/components/confirm'
 import { SEUIL_DEF, seuilCls, seuilGet } from './seuils'
 import { SeuilsDialog } from './SeuilsDialog'
 import { useInk } from '@/lib/ink'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 const M = () => engine.METHODES.pressio
 const fx = (v: number | null | undefined, d = 2) => (ok(v) ? (v as number).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—')
@@ -286,7 +287,7 @@ const bandFit = (t: string) => { const fs = Math.max(6.5, Math.min(10, 90 / (Mat
 
 /* ---------- profil pressiométrique du sondage ---------- */
 export function ProfilCard({ e, sdId, kind = 'pressio', bare }: { e: Essai; sdId: string; kind?: 'pressio' | 'spt' | 'hyd'; bare?: boolean }) {
-  const project = useProject((s) => s.project)
+  const project = useProjetAffiche(useProject((s) => s.project)) // couleurs : formation en mode Stratigraphie
   const setPage = useUI((s) => s.setPage)
   const { line: ln } = useInk()
   const sd = project.sondages.find((s) => s.id === sdId)

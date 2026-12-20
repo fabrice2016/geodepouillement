@@ -16,6 +16,7 @@ import { PhaseBar, etatElev, usePhase, usePhasage, usePhases } from '@/features/
 import { cn, fmtNum } from '@/lib/utils'
 import { useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 const DEB = '#ea580c', REM = '#16a34a', FIN = '#111827', FDN = '#334155', FORCE = '#1d4ed8'
 /** ligne d'assise des fondations : violet en pointillés ronds, pour ne pas la confondre avec le fond de forme (tireté noir) */
@@ -25,7 +26,8 @@ const BAT = '#e2e8f0', BATL = '#475569', TOIT = '#b45309' // bâtiment (élévat
 const f2 = (v: number) => fmtNum(v, 2)
 
 /** Coupe des terrassements : sondages côte à côte, terrain naturel, niveaux finis, fonds de forme, déblais et remblais hachurés */
-export function TerrassCoupe({ project, lignes, hMax, hSem = 1, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; hSem?: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
+export function TerrassCoupe({ project: projetBrut, lignes, hMax, hSem = 1, absc, absProfil, onAssise, onFini }: { project: Project; lignes: LigneTerrass[]; hMax: number; hSem?: number; absc: Record<string, number> | null; absProfil: boolean; onAssise: (sdId: string, z: number | null) => void; onFini: (platId: string, z: number) => void }) {
+  const project = useProjetAffiche(projetBrut) // nom et couleur de la formation en mode Stratigraphie
   const ref = React.useRef<SVGSVGElement>(null)
   // phasage des travaux : partagé avec la vue de dessus et la 3D ; réglages d'affichage partagés avec la pilule flottante
   // (entier : sondages entiers ; reel : distances réelles si coordonnées connues ; correl : couches reliées d'un sondage à l'autre)

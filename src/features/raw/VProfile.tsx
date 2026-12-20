@@ -22,6 +22,7 @@ import { RefBadge } from '@/components/common'
 import type { Sondage } from '@/core/types'
 import { useInk } from '@/lib/ink'
 import { crsLabel, isGeoref, toLonLat } from '@/lib/geo'
+import { useProjetAffiche } from '@/lib/useAffiche'
 
 type Row = Record<string, number | null | boolean>
 interface Col { l: string; u: string; f: (r: Row) => number | null; vl?: number[] }
@@ -90,7 +91,7 @@ function stripOf(kind: string, rows: Row[], prefs: SeuilPrefs, layerName: (z: nu
  * panel = 'etal' : graphique + calage MWD et étalonnage début / fin (pointage sur le tracé).
  */
 export function VProfile({ e, R, panel = 'none' }: { e: Essai; R: RawResult; panel?: 'none' | 'etal' }) {
-  const project = useProject((s) => s.project)
+  const project = useProjetAffiche(useProject((s) => s.project)) // couleurs : formation en mode Stratigraphie
   const { line: ln } = useInk()
   const sd = project.sondages.find((s) => s.id === e.sd)
   const seuils = useUI((s) => s.seuils)
