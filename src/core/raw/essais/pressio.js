@@ -4,8 +4,10 @@
    le test « calcul figé » (pressioSnap.test.ts) le garantit.
    `S` : état du moteur (projet, dépouillement) ; `D` : utilitaires du moteur dont le pressiomètre dépend. */
 
+import { lc, lt } from '../svg'
+
 export function createPressio(S, D) {
-const { CATALOGUE, P2_PFMI_TOL, PAL, clamp, clone, fx, interp, linreg, mean, ok, p0Calc, uid, lc, lt } = D;
+const { CATALOGUE, P2_PFMI_TOL, PAL, clamp, clone, fx, interp, linreg, mean, ok, p0Calc, uid } = D;
 /* ---------- 4. Méthodes de calcul (NF EN ISO 22476-4:2012, annexes B et D) ---------- */
 const vcOf = c => ok(c.Vcdir) && c.Vcdir > 0 ? c.Vcdir : (ok(c.lc) && ok(c.di) && ok(c.Vp) ? 0.25 * Math.PI * c.lc * c.di * c.di / 1000 - c.Vp : null);   // B.4.2.2 (mm³ → cm³)
 /* ---------- Sondes (étalonnage réutilisable) : valeurs de la sonde, calculées depuis les relevés de calibrage / d'étalonnage ou saisies ---------- */
