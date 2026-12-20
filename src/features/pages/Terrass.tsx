@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, NumInput, PageHeader, Swatch } from '@/components/common'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 import { globalSummary, groupsOf } from '@/core/calc'
 import { ok, uid } from '@/core/geocore'
-import { BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
+import { ANC_FORM, BLIND, FOISON, H_MAX, PL_MIN, TALUS, ZONE_PL, bilanPlateforme, reemploiIds, ligneTerrass, purgeIds, terrassOf, volumes, type LigneTerrass } from '@/core/terrass'
 import { F_TALUS, angleTalus, penteTalus } from '@/core/talus'
 import { H_ETAGE, H_SS, elevationDe, hToit, libelleElev, sousSols, zPlancherBas, type Elevation } from '@/core/elevation'
 import type { Terrass } from '@/core/types'
@@ -182,8 +182,22 @@ export function TerrassPage() {
   const gtrCls = React.useMemo(() => new Map(globalSummary(project, list).map((g) => [g.name.trim().toLowerCase(), g.clsPv])), [project, list])
   const reu = reemploiIds(project)
   const couches = project.layers.filter((l) => project.sondages.some((sd) => sd.strata.some((x) => x.layerId === l.id)))
-  const nomCouche = (id?: string) => project.layers.find((l) => l.id === id)?.name ?? ''
   const PA = useProjetAffiche(project) // couleurs : formation en mode Stratigraphie
+  // formations (colonne Formation, page Couches) : ancrage dans une formation entière ; en mode Stratigraphie, purge et
+  // réemploi se cochent par formation (toutes ses couches à la fois)
+  const strat = useUI((s) => (s.nomCouche ?? 'strat') === 'strat')
+  const formations = React.useMemo(() => {
+    const m = new Map<string, { key: string; nom: string; color: string; ids: string[] }>()
+    couches.forEach((l) => { const nom = l.form?.trim() || l.name, key = nom.trim().toLowerCase(), g = m.get(key) ?? { key, nom, color: PA.layers.find((q) => q.id === l.id)?.color ?? l.color, ids: [] }; g.ids.push(l.id); m.set(key, g) })
+    return [...m.values()]
+  }, [couches, PA])
+  const aFormations = couches.some((l) => l.form?.trim())
+  const nomCouche = (id?: string) => (id?.startsWith(ANC_FORM) ? formations.find((f) => f.key === id.slice(ANC_FORM.length))?.nom ?? id.slice(ANC_FORM.length) : project.layers.find((l) => l.id === id)?.name ?? '')
+  /** choix d'ancrage : formations (si saisies) puis couches */
+  const choixAncrage = <>{aFormations && <SelectGroup><SelectLabel className="text-xs">Formations</SelectLabel>{formations.map((f) => <SelectItem key={f.key} value={ANC_FORM + f.key}><span className="flex items-center gap-2"><Swatch color={f.color} />{f.nom}</span></SelectItem>)}</SelectGroup>}
+    <SelectGroup>{aFormations && <SelectLabel className="text-xs">Couches</SelectLabel>}{couches.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}</SelectGroup></>
+  /** cases à cocher par couche, ou par formation en mode Stratigraphie (cochée si toutes ses couches le sont) */
+  const casesCouches = strat && aFormations ? formations : couches.map((l) => ({ key: l.id, nom: l.name, color: l.color, ids: [l.id] }))
   const hMax = t.hMax ?? H_MAX
   // impression : la page est recopiée telle qu'affichée, on déplie donc les blocs le temps de l'impression
   // tableau des niveaux (élévation) ajouté à l'impression
@@ -341,7 +355,7 @@ export function TerrassPage() {
                           <SelectTrigger className={cn('h-8 w-48 text-xs', p.ancLayer && 'border-primary')} aria-label="Couche d’ancrage de la plateforme"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value={GLOB}>{t.anc ? `Globale (${nomCouche(t.anc.layerId)})` : 'Globale (non définie)'}</SelectItem>
-                            {couches.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                            {choixAncrage}
                           </SelectContent>
                         </Select>
                       </td>
@@ -362,7 +376,7 @@ export function TerrassPage() {
             <SelectTrigger className="h-8 w-56 text-xs" aria-label="Couche d’ancrage globale"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={AUCUNE}>Aucune couche d’ancrage</SelectItem>
-              {couches.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+              {choixAncrage}
             </SelectContent>
           </Select>
           <span className="text-muted-foreground">ancrage dans la couche</span>
@@ -390,12 +404,13 @@ export function TerrassPage() {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 text-xs">
           <span className="text-muted-foreground">Couches à purger sous le fond de forme :</span>
-          {couches.map((l) => (
-            <label key={l.id} className="flex cursor-pointer items-center gap-1.5">
-              <Checkbox checked={purge.has(l.id)} onCheckedChange={(b) => editT((x) => { const s = new Set(purgeIds(project)); if (b) s.add(l.id); else s.delete(l.id); x.purge = [...s] })} />
-              <Swatch color={l.color} />{l.name}
+          {casesCouches.map((g) => { const n = g.ids.filter((id) => purge.has(id)).length
+            return (
+            <label key={g.key} className="flex cursor-pointer items-center gap-1.5" title={g.ids.length > 1 ? g.ids.map((id) => project.layers.find((l) => l.id === id)?.name).join(', ') : undefined}>
+              <Checkbox checked={n === g.ids.length ? true : n ? 'indeterminate' : false} onCheckedChange={(b) => editT((x) => { const s = new Set(purgeIds(project)); g.ids.forEach((id) => (b ? s.add(id) : s.delete(id))); x.purge = [...s] })} />
+              <Swatch color={g.color} />{g.nom}
             </label>
-          ))}
+          ) })}
         </div>
         </>}
       </Card>
@@ -484,12 +499,13 @@ export function TerrassPage() {
           {!pVol.plie && <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs">
             <span className="text-muted-foreground">Réutilisables en remblai :</span>
-            {couches.map((l) => (
-              <label key={l.id} className="flex cursor-pointer items-center gap-1.5">
-                <Checkbox checked={reu.has(l.id)} onCheckedChange={(b) => editT((x) => { const s = reemploiIds(project); if (b) s.add(l.id); else s.delete(l.id); x.reemploi = [...s] })} />
-                <Swatch color={l.color} />{l.name}{gtrCls.get(l.name.trim().toLowerCase()) && <span className="text-muted-foreground">({gtrCls.get(l.name.trim().toLowerCase())})</span>}
+            {casesCouches.map((g) => { const n = g.ids.filter((id) => reu.has(id)).length, cls = [...new Set(g.ids.map((id) => gtrCls.get((project.layers.find((l) => l.id === id)?.name ?? '').trim().toLowerCase())).filter(Boolean))].join(', ')
+              return (
+              <label key={g.key} className="flex cursor-pointer items-center gap-1.5" title={g.ids.length > 1 ? g.ids.map((id) => project.layers.find((l) => l.id === id)?.name).join(', ') : undefined}>
+                <Checkbox checked={n === g.ids.length ? true : n ? 'indeterminate' : false} onCheckedChange={(b) => editT((x) => { const s = reemploiIds(project); g.ids.forEach((id) => (b ? s.add(id) : s.delete(id))); x.reemploi = [...s] })} />
+                <Swatch color={g.color} />{g.nom}{cls && <span className="text-muted-foreground">({cls})</span>}
               </label>
-            ))}
+            ) })}
             {t.reemploi && <Button variant="ghost" size="sm" className="h-7" onClick={() => editT((x) => { delete x.reemploi })}>Par défaut</Button>}
           </div>
           <div className="overflow-x-auto" data-tprint="Volumes par nature de sol et bilan">

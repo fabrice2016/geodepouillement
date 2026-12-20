@@ -141,4 +141,16 @@ describe('terrassements', () => {
     const b2 = bilanPlateforme(p, L, p.terrass!.plats[0])
     expect(b2.reutil).toBeCloseTo(100); expect(b2.transport).toBeCloseTo(110)
   })
+  it('ancrage dans une formation entière : ses couches consécutives forment une seule couche', () => {
+    const p = projet()
+    p.layers.push({ id: 'cr2', name: 'Craie blanche', form: 'Craie du Coniacien', color: '#abc', prof: '' })
+    p.layers[2].form = 'Craie du Coniacien'
+    p.sondages[0].strata = [...p.sondages[0].strata.slice(0, 2), { id: 'x1', layerId: 'cr2', top: 3, base: 3.2 }, { id: 'x2', layerId: 'cr', top: 3.2, base: 8 }]
+    p.terrass!.anc = { layerId: 'form:craie du coniacien', h: 0.5 }
+    const l = ligneTerrass(p, p.sondages[0])
+    expect(l.ancNom).toBe('Craie du Coniacien')
+    expect(l.toitAnc).toBeCloseTo(3)
+    expect(l.profAssise).toBeCloseTo(3.5) // ancrage à travers les deux strates de la formation, sans alerte
+    expect(l.noteAssise).toBeUndefined()
+  })
 })

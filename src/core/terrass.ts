@@ -88,6 +88,10 @@ function plDans(p: Project, sd: Sondage, d0: number, d1: number): number[] {
   return (sd.data.pressio ?? []).filter((r) => r.z >= d0 - 1e-9 && r.z <= d1 + 1e-9).map((r) => pv('pressio', P, r, { proj: p, sd })).filter((v): v is number => ok(v))
 }
 
+/** Ancrage dans une formation entière : `layerId` = « form:<formation en minuscules> » (toutes ses couches, enchaînées) */
+export const ANC_FORM = 'form:'
+const cleForm = (l?: { name: string; form?: string }) => (l ? (l.form?.trim() || l.name).trim().toLowerCase() : '')
+
 /** Couche et hauteur d'ancrage retenues pour une plateforme (valeurs propres, sinon globales) */
 export function ancrageDe(t: Terrass, pl: Plateforme | null): { layerId: string; h: number } | null {
   const layerId = pl?.ancLayer || t.anc?.layerId
@@ -127,16 +131,21 @@ export function ligneTerrass(p: Project, sd: Sondage): LigneTerrass {
   const anc = ancrageDe(t, pl)
   const fond: Partial<LigneTerrass> = {}
   if (anc) {
-    const L = p.layers.find((l) => l.id === anc.layerId)
-    fond.ancNom = L?.name ?? null; fond.ancH = anc.h
+    const fk = anc.layerId.startsWith(ANC_FORM) ? anc.layerId.slice(ANC_FORM.length) : null
+    const dans = (layerId: string) => (fk !== null ? cleForm(p.layers.find((l) => l.id === layerId)) === fk : layerId === anc.layerId)
+    const L = fk !== null ? p.layers.find((l) => cleForm(l) === fk) : p.layers.find((l) => l.id === anc.layerId)
+    fond.ancNom = (fk !== null ? L?.form?.trim() || L?.name : L?.name) ?? null; fond.ancH = anc.h
     const dFF = Math.max(0, dh)
-    const sa = st.find((x) => x.layerId === anc.layerId && x.base > dFF + 1e-6)
+    const i0 = st.findIndex((x) => dans(x.layerId) && x.base > dFF + 1e-6)
+    // formation : ses strates consécutives forment une seule couche d'ancrage
+    let sa = i0 >= 0 ? { top: st[i0].top, base: st[i0].base } : null
+    if (sa && fk !== null) for (let j = i0 + 1; j < st.length && dans(st[j].layerId) && Math.abs(st[j].top - sa.base) < 0.011; j++) sa.base = st[j].base
     let dAss: number | null = null
     if (sa) {
       const start = Math.max(sa.top, dFF)
       fond.toitAnc = r3(sa.top); dAss = r3(start + anc.h)
       if (dAss > sa.base + 1e-6) fond.noteAssise = sa.base >= Math.max(...st.map((x) => x.base)) - 1e-6 ? 'ancrage sous le fond du sondage' : 'ancrage au-delà de la couche'
-    } else fond.noteAssise = st.some((x) => x.layerId === anc.layerId) ? 'couche enlevée par le déblai' : 'couche non reconnue'
+    } else fond.noteAssise = st.some((x) => dans(x.layerId)) ? 'couche enlevée par le déblai' : 'couche non reconnue'
     if (dAss !== null) { fond.zAssise = r3(tn - dAss); fond.profAssise = dAss }
   }
   const forcee = t.assise?.[sd.id]
