@@ -439,6 +439,20 @@ export const actions = {
     })
     return n
   },
+  /** Couches d'un profil : recopie le nom de la formation dans la lithologie (`toLitho`), la lithologie dans le nom (`toName`, couches dont la lithologie est saisie) ou échange les deux (`swap`, idem). Retourne le nombre de couches modifiées et celles laissées telles quelles faute de lithologie. */
+  transferLayers(prof: string, mode: 'toLitho' | 'toName' | 'swap') {
+    let n = 0, vides = 0
+    useProject.getState().edit((d) => {
+      for (const l of d.layers.filter((x) => x.prof === prof)) {
+        const lit = l.litho?.trim()
+        if (mode === 'toLitho') { if (lit !== l.name) { l.litho = l.name; n++ } continue }
+        if (!lit) { vides++; continue } // le nom de la formation ne peut pas rester vide
+        if (mode === 'toName') { if (l.name !== lit) { l.name = lit; n++ } }
+        else if (l.name !== lit) { const nm = l.name; l.name = lit; l.litho = nm; n++ }
+      }
+    })
+    return { n, vides }
+  },
   addLayer(prof?: string) {
     const id = uid('L')
     useProject.getState().edit((d) => {

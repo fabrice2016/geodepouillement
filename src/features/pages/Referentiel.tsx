@@ -1,6 +1,7 @@
 import { gridKeyDown } from '@/lib/gridKeys'
 import * as React from 'react'
-import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair, Mountain } from 'lucide-react'
+import { Plus, Trash2, Copy, Info, Layers3, MapPin, Crosshair, Mountain, ArrowLeftRight } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { FormationsDialog } from '@/features/geol/FormationsDialog'
 import { useReorder } from '@/components/reorder'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -42,6 +43,24 @@ export function ReferentielPage() {
   )
 }
 
+/** Menu de l'en-tête « Couche (formation) » : transfert en une fois entre le nom de la formation et la lithologie, pour les couches du profil affiché */
+function FormLithoMenu({ prof }: { prof: string }) {
+  const run = (mode: 'toLitho' | 'toName' | 'swap', lab: string) => {
+    const { n, vides } = actions.transferLayers(prof, mode)
+    toast.success(`${lab} : ${n} couche(s) modifiée(s)`, { description: `Couches du profil affiché.${vides ? ` ${vides} couche(s) sans lithologie laissée(s) telle(s) quelle(s).` : ''} Ctrl+Z pour annuler.` })
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre formation et lithologie" title="Transférer entre formation et lithologie"><ArrowLeftRight /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onSelect={() => run('toLitho', 'Formation → lithologie')}>Recopier les formations dans la lithologie</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('toName', 'Lithologie → formation')}>Recopier la lithologie dans la formation</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('swap', 'Formation ↔ lithologie')}>Échanger formation et lithologie</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function Layers() {
   const project = useProject((s) => s.project)
   const [prof, setProf] = React.useState(project.profiles[0].id)
@@ -71,7 +90,7 @@ function Layers() {
       </CardHeader>
       <CardContent>
         <Table onKeyDown={(e) => gridKeyDown(e)}>
-          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52">Couche (formation)</TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead className="w-14">Couleur</TableHead><TableHead className="min-w-52"><span className="flex items-center gap-1">Couche (formation)<FormLithoMenu prof={pid} /></span></TableHead><TableHead className="min-w-52">Lithologie</TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-32 text-right">γ (kN/m³)</TableHead><TableHead className="w-28 text-right">K₀</TableHead><TableHead className="w-24 text-right" title="Cohésion effective, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">c′ (kPa)</TableHead><TableHead className="w-24 text-right" title="Angle de frottement effectif, pour la stabilité des talus (long terme). Grisé : moyenne des essais de la couche">φ′ (°)</TableHead><TableHead className="w-24 text-right" title="Cohésion non drainée, pour la stabilité des talus à court terme (sols fins). Grisé : moyenne des essais de la couche">cu (kPa)</TableHead><TableHead className="w-20 text-right">Strates</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
           <TableBody>
             {layers.map((l, i) => (
               <TableRow key={l.id} {...ro.row(l.id, i)}>
