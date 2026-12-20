@@ -28,6 +28,7 @@ export interface Layer { id: string; name: string; litho?: string; /** formation
 /** `strat` : nom de formation saisi pour cette strate (relevé, import de coupes), en plus de la couche `layerId` */
 export interface Stratum { id: string; layerId: string; top: number; base: number; strat?: string }
 export interface Profile { id: string; name: string }
+export interface FormationInfo { name: string; desc?: string; com?: string; alpha?: number }
 
 export interface EquipTube { t: 'plein' | 'crepine' | 'tete'; z0: number; z1: number; d?: string }
 export interface EquipFill { m: 'ciment' | 'bentonite' | 'sable' | 'deblais'; z0: number; z1: number }
@@ -74,6 +75,8 @@ export interface Project {
   adresseGeo?: { label: string; context: string; lon: number; lat: number; insee: string; commune: string }
   profiles: Profile[]
   layers: Layer[]
+  /** modèle géotechnique par formation (synthèse par formation) : description, commentaires, α imposé, par nom de formation */
+  formations?: FormationInfo[]
   sondages: Sondage[]
   activeId: string | null
   ngf: boolean

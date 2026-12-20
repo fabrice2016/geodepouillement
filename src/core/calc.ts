@@ -115,6 +115,14 @@ export function globalSummary(proj: Project, list: Sondage[], opt?: { by?: 'couc
   return res
 }
 
+/** Projet vu par formation, pour les graphiques : chaque couche prend le nom de sa formation (à défaut le sien) et la couleur
+ * de la première couche de cette formation ; poids volumiques et autres paramètres restent ceux de chaque couche */
+export function formationView(p: Project): Project {
+  const col = new Map<string, string>()
+  const layers = p.layers.map((l) => { const nm = l.form?.trim() || l.name, k = nm.toLowerCase(); if (!col.has(k)) col.set(k, l.color); return { ...l, name: nm, color: col.get(k)! } })
+  return { ...p, layers }
+}
+
 /** Groupes (ouvrages / zones) */
 export const groupsOf = (p: Project) =>
   [...new Set([...p.sondages.map((s) => s.grp), ...(p.emprises ?? []).map((e) => e.grp)].filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))

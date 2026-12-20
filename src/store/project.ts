@@ -453,6 +453,15 @@ export const actions = {
     })
     return { n, vides }
   },
+  /** Modèle géotechnique d'une formation (synthèse par formation) : description, commentaires, α imposé (vide = efface) */
+  updateFormation(name: string, patch: { desc?: string; com?: string; alpha?: number }) {
+    useProject.getState().edit((d) => {
+      const k = name.trim().toLowerCase(), fs = (d.formations ??= [])
+      let f = fs.find((x) => x.name.trim().toLowerCase() === k)
+      if (!f) { f = { name: name.trim() }; fs.push(f) }
+      for (const [key, v] of Object.entries(patch)) { if (v === undefined || v === '' || (typeof v === 'number' && !isFinite(v))) delete (f as any)[key]; else (f as any)[key] = v }
+    }, { merge: `form-${name}` })
+  },
   addLayer(prof?: string) {
     const id = uid('L')
     useProject.getState().edit((d) => {

@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState, PageHeader, Swatch } from '@/components/common'
 import { fmtP } from '@/core/catalog'
-import { globalSummary, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
+import { formationView, globalSummary, summarizeStratum, type CrossRes, type TestGroup } from '@/core/calc'
 import { gdSynthese } from '@/features/guide/guide'
 import { BookMarked } from 'lucide-react'
 import { RefBadge } from '@/components/common'
@@ -55,6 +55,8 @@ export function SynthesePage() {
       .map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m${synthBy === 'formation' && (g.couches.length > 1 || g.couches[0] !== g.name) ? ` · couches : ${g.couches.join(', ')}` : ''}`, color: g.color, groups: g.groups, cross: g.cross, couches: g.couches }))
   }, [project, scope, visible, synthBy])
 
+  const byF = scope === 'all' && synthBy === 'formation'
+  const projG = React.useMemo(() => (byF ? formationView(project) : project), [project, byF]) // graphiques : couches de même formation sous un seul nom et une seule couleur
   const scopeList = React.useMemo(() => scope.startsWith('sd:') ? visible.filter((s) => 'sd:' + s.id === scope) : visible, [visible, scope])
   const guide = React.useMemo(() => gdSynthese(project, scopeList), [project, scopeList])
   const ql = q.trim().toLowerCase()
@@ -88,9 +90,9 @@ export function SynthesePage() {
         <ColsTestsMenu cols={SY_COLS} hiddenCols={hid} onCols={(v) => set({ syHideCols: v })} tests={allTests} offTests={off} onTests={(v) => set({ syOffTests: v })} />
       </div>
 
-      <ModeleGeoCard project={project} list={scopeList} />
+      <ModeleGeoCard project={project} list={scopeList} by={byF ? 'formation' : 'couche'} />
       <CasagrandeCard project={project} list={scopeList} />
-      <SynthGraphsCard project={project} list={scopeList} />
+      <SynthGraphsCard project={projG} list={scopeList} grp={byF ? 'formation' : 'couche'} />
 
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />

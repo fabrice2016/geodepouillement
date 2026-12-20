@@ -25,7 +25,7 @@ function collect(project: Project, list: Sondage[], o: ParamOpt, bin = 0): P[] {
   return list.flatMap((sd) => pointsOf(project, sd, o, bin).map((p) => { const l = layerAt(project, sd, p.z); return { sd: sd.name, z: p.z, v: p.v, layer: l?.name ?? '—', col: l?.color ?? GREY } }))
 }
 
-export function SynthGraphsCard({ project, list }: { project: Project; list: Sondage[] }) {
+export function SynthGraphsCard({ project, list, grp = 'couche' }: { project: Project; list: Sondage[]; /** libellés : regroupement par couche ou par formation */ grp?: 'couche' | 'formation' }) {
   const base = React.useMemo(() => paramOptions(project, list), [project, list])
   const opts = React.useMemo(() => {
     const out = [...base]
@@ -41,7 +41,7 @@ export function SynthGraphsCard({ project, list }: { project: Project; list: Son
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-base font-semibold">Graphiques de synthèse</h2><RefBadge kind="emp" note="Robertson, Ménard, régressions : lecture indicative. La valeur caractéristique moyenne − σ/2 est un usage courant, pas une règle de l’Eurocode 7." />
         <Tabs value={tab} onValueChange={setTab}><TabsList className="h-auto flex-wrap"><TabsTrigger value="box">Boîtes et histogramme</TabsTrigger><TabsTrigger value="corr">Corrélation</TabsTrigger><TabsTrigger value="em">EM – p*LM</TabsTrigger><TabsTrigger value="rf">qc – Rf</TabsTrigger><TabsTrigger value="rob">Robertson Qtn–Fr</TabsTrigger><TabsTrigger value="etat">États (w, wL, wP)</TabsTrigger></TabsList></Tabs></div>
-      {tab === 'box' && <BoxHist project={project} list={list} opts={opts} />}
+      {tab === 'box' && <BoxHist project={project} list={list} opts={opts} grp={grp} />}
       {tab === 'corr' && <Corr project={project} list={list} opts={opts} />}
       {tab === 'em' && <Corr key="em" project={project} list={list} opts={opts} preset={{ x: 'pressio.Pls', y: 'pressio.EM', log: true, ref: 'em' }} />}
       {tab === 'rf' && <Corr key="rf" project={project} list={list} opts={opts} preset={{ x: 'cpt.Rf', y: 'cpt.qc', log: true, ref: 'rf' }} />}
@@ -57,7 +57,7 @@ function ParamSelect({ value, onChange, opts, label }: { value: string; onChange
 const Empty = ({ t }: { t: string }) => <Card className="p-6 text-center text-sm text-muted-foreground">{t}</Card>
 
 /* ---- boîtes à moustaches par couche + histogramme ---- */
-function BoxHist({ project, list, opts }: { project: Project; list: Sondage[]; opts: ParamOpt[] }) {
+function BoxHist({ project, list, opts, grp }: { project: Project; list: Sondage[]; opts: ParamOpt[]; grp: 'couche' | 'formation' }) {
   const [id, setId] = React.useState(opts[0].id)
   const o = opts.find((q) => q.id === id) ?? opts[0]
   const pts = React.useMemo(() => collect(project, list, o), [project, list, o])
@@ -84,8 +84,8 @@ function BoxHist({ project, list, opts }: { project: Project; list: Sondage[]; o
   const tk2 = log ? logTicks(lo, hi).map((v) => ({ v, x: HX(Math.log10(v)) })) : nice(lo, hi).map((v) => ({ v, x: HX(v) }))
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="text-sm">Paramètre</span><ParamSelect value={o.id} onChange={setId} opts={opts} label="Paramètre" /><span className="text-xs text-muted-foreground">{pts.length} valeurs · {layers.length} couche(s){log ? ' · échelle logarithmique' : ''}</span></div>
-      <SvgCard title={`Boîtes à moustaches par couche · ${o.param.l}${u}`} sub="Boîte = quartiles Q1–Q3, trait = médiane, moustaches = min–max, losange = moyenne, repère rouge = valeur caractéristique (moyenne − σ/2)" w={W} h={H1} name={`boites_${o.param.l}.svg`}>
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm">Paramètre</span><ParamSelect value={o.id} onChange={setId} opts={opts} label="Paramètre" /><span className="text-xs text-muted-foreground">{pts.length} valeurs · {layers.length} {grp}(s){log ? ' · échelle logarithmique' : ''}</span></div>
+      <SvgCard title={`Boîtes à moustaches par ${grp} · ${o.param.l}${u}`} sub="Boîte = quartiles Q1–Q3, trait = médiane, moustaches = min–max, losange = moyenne, repère rouge = valeur caractéristique (moyenne − σ/2)" w={W} h={H1} name={`boites_${o.param.l}.svg`}>
         {ticks.map((v) => <g key={v}><line x1={X(v)} x2={X(v)} y1={Tp} y2={H1 - 30} stroke="#888" strokeDasharray="3 4" opacity={0.4} /><text x={X(v)} y={H1 - 14} textAnchor="middle" fontSize={11}>{f(v)}</text></g>)}
         {rows.map((r, i) => { const y = Tp + i * rowH + rowH / 2; return (
           <g key={r.l}>
@@ -99,7 +99,7 @@ function BoxHist({ project, list, opts }: { project: Project; list: Sondage[]; o
           </g>) })}
         <text x={(L + W - R) / 2} y={H1 - 1} textAnchor="middle" fontSize={11.5} fontWeight={600}>{o.param.l}{u}</text>
       </SvgCard>
-      <SvgCard title={`Histogramme · ${o.param.l}${u}`} sub="Effectifs par classe, empilés par couche" w={W} h={H2} name={`histogramme_${o.param.l}.svg`}>
+      <SvgCard title={`Histogramme · ${o.param.l}${u}`} sub={`Effectifs par classe, empilés par ${grp}`} w={W} h={H2} name={`histogramme_${o.param.l}.svg`}>
         {bins.map((q) => { let acc = 0; return <g key={q.i}>{[...q.by.entries()].map(([l, n]) => { const y1 = HY(acc + n), y0 = HY(acc); acc += n; return <rect key={l} x={HX(e0 + q.i * bw) + 1} y={y1} width={Math.max(1, HX(e0 + (q.i + 1) * bw) - HX(e0 + q.i * bw) - 2)} height={y0 - y1} fill={pts.find((p) => p.layer === l)!.col} stroke="#444" strokeWidth={0.5}><title>{`${l} : ${n}`}</title></rect> })}{q.n > 0 && <text x={(HX(e0 + q.i * bw) + HX(e0 + (q.i + 1) * bw)) / 2} y={HY(q.n) - 4} textAnchor="middle" fontSize={10}>{q.n}</text>}</g> })}
         <line x1={L} x2={W - R} y1={H2 - Bp2} y2={H2 - Bp2} stroke="#444" />
         {tk2.map((t) => <g key={t.v}><line x1={t.x} x2={t.x} y1={H2 - Bp2} y2={H2 - Bp2 + 4} stroke="#444" /><text x={t.x} y={H2 - Bp2 + 17} textAnchor="middle" fontSize={11}>{f(t.v)}</text></g>)}

@@ -23,3 +23,21 @@ describe('synthèse par formation', () => {
     ])
   })
 })
+
+describe('modèle géotechnique et graphiques par formation', () => {
+  it('formationView : nom de la formation et couleur de sa première couche, paramètres de chaque couche conservés', async () => {
+    const { formationView } = await import('./calc')
+    const p = { ...blankProject(), layers: [
+      { id: 'A', name: 'Sable brun', form: 'Sables', color: '#111111', prof: 'P0', gam: 18 },
+      { id: 'B', name: 'Sable fin', form: 'Sables', color: '#222222', prof: 'P0', gam: 20 },
+      { id: 'C', name: 'Craie', color: '#333333', prof: 'P0' },
+    ] } as unknown as Project
+    expect(formationView(p).layers.map((l) => [l.id, l.name, l.color, l.gam ?? null])).toEqual([['A', 'Sables', '#111111', 18], ['B', 'Sables', '#111111', 20], ['C', 'Craie', '#333333', null]])
+  })
+  it('description, commentaires et α : par couche et par formation, conservés au rechargement', async () => {
+    const { normalizeProject } = await import('./normalize')
+    const p = normalizeProject({ ...blankProject(), layers: [{ id: 'L', name: 'A', color: '#cccccc', prof: 'P0', desc: 'd', com: 'c', alpha: 0.5 }], formations: [{ name: ' Sables ', desc: 'fd', alpha: 0.33 }, { name: '' }] } as never)!
+    expect(p.layers[0]).toMatchObject({ desc: 'd', com: 'c', alpha: 0.5 })
+    expect(p.formations).toEqual([{ name: 'Sables', desc: 'fd', alpha: 0.33 }])
+  })
+})

@@ -41,6 +41,9 @@ export function normalizeProject(s: any): Project | null {
     ...(num(l.cu) !== null && +l.cu >= 0 ? { cu: +l.cu } : {}),
     ...(num(l.top) !== null && +l.top >= 0 ? { top: +l.top } : {}),
     ...(num(l.base) !== null && +l.base > 0 ? { base: +l.base } : {}),
+    ...(typeof l.desc === 'string' && l.desc ? { desc: l.desc } : {}),
+    ...(typeof l.com === 'string' && l.com ? { com: l.com } : {}),
+    ...(num(l.alpha) !== null && +l.alpha > 0 && +l.alpha <= 2 ? { alpha: +l.alpha } : {}),
   }))
   if (!layers.length && s.sondages.length) layers.push({ id: uid('L'), name: 'Couche 1', color: '#d8c36a', prof: pf[0].id })
 
@@ -118,6 +121,11 @@ export function normalizeProject(s: any): Project | null {
     forms: gc.forms.map((f: any) => ({ code: +f.code || 0, notation: String(f.notation ?? ''), descr: String(f.descr ?? ''), rgb: /^#[0-9a-f]{6}$/i.test(f.rgb) ? f.rgb : '#cccccc' })),
     polys: gc.polys.filter((p: any) => p && Number.isInteger(p.f) && p.f >= 0 && p.f < gc.forms.length && Array.isArray(p.bb) && Array.isArray(p.rings))
       .map((p: any) => ({ f: p.f, bb: p.bb.map(Number) as [number, number, number, number], rings: p.rings.map((r: any) => (Array.isArray(r) ? r.map(Number) : [])) })),
+  }
+  if (Array.isArray(s.formations)) {
+    const fo = s.formations.filter((f: any) => f && typeof f.name === 'string' && f.name.trim()).map((f: any) => ({ name: f.name.trim().slice(0, 120),
+      ...(typeof f.desc === 'string' && f.desc ? { desc: f.desc } : {}), ...(typeof f.com === 'string' && f.com ? { com: f.com } : {}), ...(num(f.alpha) !== null && +f.alpha > 0 && +f.alpha <= 2 ? { alpha: +f.alpha } : {}) }))
+    if (fo.length) proj.formations = fo
   }
   const eau = normEau(s.eau, new Set(sondages.map((x) => x.id))); if (eau.length) proj.eau = eau
   if (s.depouillement && typeof s.depouillement === 'object') proj.depouillement = normalizeDep(s.depouillement, new Set(sondages.map((x) => x.id)))
