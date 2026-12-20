@@ -2,13 +2,14 @@ import { TEST, paramsOf, pv } from './catalog'
 import { depthMax, outside, stratumRows, summarizeStratum } from './calc'
 import { ok } from './geocore'
 import { checkRefPlan } from './refplan'
+import { controlesFormations } from './qcFormation'
 import type { Project, Sondage } from './types'
 
 export type Severity = 'err' | 'warn' | 'info'
 export interface QcItem {
   sev: Severity; sdId: string; sdName: string; msg: string
   /** page cible */
-  go: 'sondages' | 'mesures' | 'plan'; test?: string
+  go: 'sondages' | 'mesures' | 'plan' | 'referentiel'; test?: string
 }
 /** Zone décomprimée (fiche NF P 94-261) : pLM < 0,3 MPa et EM/pLM < 5 */
 const PL_DECOMP = 0.3, EMPL_DECOMP = 5
@@ -83,6 +84,7 @@ export function runQc(p: Project): QcItem[] {
     out.push({ sev: 'info', sdId: first.id, sdName: noXY.length === 1 ? first.name : `${noXY.length} sondages`, msg: noXY.length === 1 ? 'implantation X/Y non renseignée (placement automatique)' : 'sans coordonnées X/Y : placés automatiquement sur le plan, groupés par ouvrage', go: 'plan' })
   }
   checkRefPlan(p).forEach((q) => out.push({ sev: q.sev, sdId: q.sdId, sdName: q.name, msg: q.msg, go: 'sondages' }))
+  out.push(...controlesFormations(p))
   void paramsOf
   return out
 }
