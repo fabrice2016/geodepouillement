@@ -17,6 +17,7 @@ import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
 
 /** Synthèse par couche des essais de laboratoire (hors agressivité) avec interprétation usuelle */
+const RETENU: Record<string, string[]> = { w: ['w', 'rhod'], gamma: ['w', 'rhod'], atterberg: ['wL', 'IPc', 'IC'], vbs: ['VBS', 'ES'], granulo: ['p80', 'p2'], proctor: ['wopt'], cbr: ['IPI', 'CBR'], chimie: ['MO', 'CaCO3'], oedo: ['e0', 'Cc', 'Cs', 'sigp'], scisso: ['cu'], triax: ['cu', 'c', 'phi'], boite: ['c', 'phi'], phico: ['c', 'phi'], rc: ['Rc'], lamde: ['LA', 'MDE'], frdg: ['FR', 'DG'] }
 const COLS: [string, string][] = [['Essai', 'Essai'], ['Paramètre', 'Paramètre'], ['Nb', 'Nombre de valeurs'], ['Min', 'Min'], ['Moyenne', 'Moyenne'], ['Max', 'Max'], ['Écart-type', 'Écart-type']]
 export function LabSynth({ project, list }: { project: Project; list: Sondage[] }) {
   const ui = useUI()
@@ -34,6 +35,23 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
       .filter((g) => g.groups.length)
       .sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
   }, [project, list, off, gtrC])
+  // à retenir par essai : paramètres utilisés dans l'interprétation (labInterp), moyenne par couche
+  const retenu = React.useMemo(() => {
+    const m = new Map<string, { label: string; rows: { id: string; l: string; vals: { name: string; color: string; txt: string }[] }[] }>()
+    data.forEach((g) => g.groups.forEach((t) => {
+      const ids = RETENU[t.key]
+      const ps = t.params.filter((p) => p.s.n > 0 && (!ids || ids.includes(p.id))).slice(0, ids ? 9 : 2)
+      if (!ps.length) return
+      const e = m.get(t.key) ?? { label: t.label, rows: [] }
+      ps.forEach((p) => {
+        let r = e.rows.find((x) => x.id === p.id)
+        if (!r) { r = { id: p.id, l: p.P.l + (p.P.u && p.P.u !== '–' ? ` (${p.P.u})` : ''), vals: [] }; e.rows.push(r) }
+        r.vals.push({ name: g.name, color: g.color, txt: `${fmtP(p.s.mean, p.P)}${p.s.n > 1 ? ` [${fmtP(p.s.min, p.P)} – ${fmtP(p.s.max, p.P)}]` : ''}` })
+      })
+      m.set(t.key, e)
+    }))
+    return [...m.values()]
+  }, [data])
   const nCourbes = [...gtrC.values()].reduce((a, c) => a + c.n, 0)
   // essais de laboratoire hors de toute strate (ex. échantillon à 1,0 m sous une dernière strate qui s'arrête à 0,9 m) : ils ne peuvent entrer dans aucune couche
   const hors = React.useMemo(() => list.flatMap((sd) => Object.entries(outside(sd)).filter(([k]) => TEST[k]?.tab === 'labo' && k !== 'agsol' && k !== 'ageau').map(([k, n]) => ({ sd, k, n, fond: Math.max(0, ...sd.strata.map((t) => t.base)) }))), [list])
@@ -115,6 +133,25 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
           </tbody>
         </table>
       </div>
+      {retenu.length > 0 && (
+        <div className="border-t px-4 py-3">
+          <div className="mb-2 text-sm font-semibold">Interprétation (infos à retenir)</div>
+          <div className="grid gap-x-6 gap-y-3 text-xs md:grid-cols-2">
+            {retenu.map((e) => (
+              <div key={e.label}>
+                <div className="font-semibold text-foreground">{e.label}</div>
+                {e.rows.map((r) => (
+                  <div key={r.id} className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
+                    <span className="text-foreground">{r.l}</span>
+                    {r.vals.map((v) => <span key={v.name} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm border" style={{ background: v.color }} /><span className="num">{v.txt}</span>{r.vals.length > 1 && <span className="opacity-70">{v.name}</span>}</span>)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 text-[11px] text-muted-foreground">Moyenne par couche [min – max]. Valeurs de chaque essai reprises dans l’interprétation par couche.</div>
+        </div>
+      )}
     </Card>
     {chs.length > 0 && (
       <Card className="overflow-hidden">
