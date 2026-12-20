@@ -162,6 +162,8 @@ function Completeness() {
     for (const [k, rows] of Object.entries(sd.data)) { const tr = TEST[k]?.track; if (tr) c[tr] = (c[tr] || 0) + rows.length }
     return c
   }
+  // détail par essai : une petite ligne par type d'essai de la famille (nom, nombre de mesures)
+  const detail = (sd: (typeof project.sondages)[number], tr: string) => Object.entries(sd.data).filter(([k, rows]) => TEST[k]?.track === tr && rows.length).map(([k, rows]) => ({ k, l: TEST[k]?.label ?? k, t: TEST[k]?.title ?? k, n: rows.length })).sort((a, b) => b.n - a.n)
   const usedFams = fams.filter((f) => project.sondages.some((s) => counts(s)[f.key]))
   const max = Math.max(1, ...project.sondages.flatMap((s) => Object.values(counts(s))))
   return (
@@ -169,7 +171,7 @@ function Completeness() {
       <Table>
         <TableHeader className="sticky top-0 z-10 bg-card"><TableRow>
           <TableHead>Sondage</TableHead><TableHead>Groupe</TableHead><TableHead className="text-right">Strates</TableHead>
-          {usedFams.map((f) => <TableHead key={f.key} className="text-center" title={f.menu}><span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: f.col }} />{f.title.split(' ')[0].slice(0, 7)}</span></TableHead>)}
+          {usedFams.map((f) => <TableHead key={f.key} className="text-center" title={f.menu}><span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: f.col }} /><span className="whitespace-nowrap">{f.title}</span></span></TableHead>)}
         </TableRow></TableHeader>
         <TableBody>
           {project.sondages.map((sd) => {
@@ -180,8 +182,11 @@ function Completeness() {
                 <TableCell className="whitespace-nowrap text-muted-foreground">{sd.grp ?? '—'}</TableCell>
                 <TableCell className="text-right num">{sd.strata.length || <Badge variant="warning">0</Badge>}</TableCell>
                 {usedFams.map((f) => (
-                  <TableCell key={f.key} className="text-center">
-                    {c[f.key] ? <span className="inline-flex min-w-7 justify-center rounded px-1.5 py-0.5 text-xs font-medium tabular-nums" style={{ background: `color-mix(in srgb, ${f.col} ${Math.round(15 + 45 * Math.min(1, c[f.key] / max))}%, transparent)` }}>{c[f.key]}</span> : <span className="text-muted-foreground/40">·</span>}
+                  <TableCell key={f.key} className="py-1.5 align-middle">
+                    {c[f.key] ? <div className="mx-auto flex w-fit min-w-[7.5rem] flex-col gap-0.5">{detail(sd, f.key).map((q) => (
+                      <span key={q.k} title={`${q.t} : ${q.n} mesure(s)`} className="flex items-center justify-between gap-2 rounded px-1.5 py-px text-[11px] leading-4" style={{ background: `color-mix(in srgb, ${f.col} ${Math.round(12 + 40 * Math.min(1, q.n / max))}%, transparent)` }}>
+                        <span className="max-w-[9rem] truncate">{q.l}</span><span className="font-medium tabular-nums">{q.n}</span>
+                      </span>))}</div> : <div className="text-center text-muted-foreground/40">·</div>}
                   </TableCell>
                 ))}
               </TableRow>
