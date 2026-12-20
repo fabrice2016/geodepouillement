@@ -14,7 +14,7 @@ import { depthMax, groupColor, groupsOf, stats } from '@/core/calc'
 import { paramOptions, pointsOf } from '@/features/iso/field'
 import { gdLire } from '@/features/guide/guide'
 import { CAT, computeEssai, depOf, rowsFor, type Statut } from '@/core/raw/api'
-import { paramsOf, pv } from '@/core/catalog'
+import { CATALOG, paramsOf, pv } from '@/core/catalog'
 import { useProject } from '@/store/project'
 import { rawActions } from '@/store/raw'
 import { resolveCssVars } from '@/lib/coupe'
@@ -174,6 +174,15 @@ export function ProfilsPage() {
     return [...new Set(all.map((p) => p.layer))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((nm) => ({ key: 'L:' + nm, name: nm, col: project.layers.find((l) => l.name === nm)?.color ?? '#9ca3af', pts: all.filter((p) => p.layer === nm), layer: true }))
   }
   const fmtV = (v: number) => fmtNum(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)
+  // familles d'essais : un type d'essai (Pressiomètre, Paramètres de forage…) ou tout le laboratoire ; choisir une famille affiche tous ses paramètres côte à côte
+  const familles = React.useMemo(() => {
+    const F: { id: string; label: string; ids: string[] }[] = []
+    for (const o of opts) { const t = CATALOG.find((c) => c.key === o.test); const lab = t?.tab === 'labo'; const id = 'f:' + o.test; let f = F.find((q) => q.id === id); if (!f) F.push(f = { id, label: lab ? `${t?.label ?? o.test} (laboratoire)` : (t?.label ?? o.test), ids: [] }); f.ids.push(o.id) }
+    const labo = opts.filter((o) => CATALOG.find((c) => c.key === o.test)?.tab === 'labo').map((o) => o.id)
+    if (labo.length && F.filter((f) => f.label.endsWith('(laboratoire)')).length > 1) F.push({ id: 'f:lab', label: 'Tous les essais de laboratoire', ids: labo })
+    return F
+  }, [opts])
+  const choisirFamille = (fid: string) => { const f = familles.find((q) => q.id === fid); if (!f) return; setSel(f.ids[0]); setExtra(f.ids.slice(1)) }
   const extraOpts = extra.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.id !== cur.id)
   const xt = sc.xt, fmtT = sc.fmt
   const zt = Array.from({ length: Math.floor(zmax / (zmax > 30 ? 5 : 2)) + 1 }, (_, i) => i * (zmax > 30 ? 5 : 2))
@@ -273,6 +282,14 @@ export function ProfilsPage() {
         {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
         {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
         <Field label="Vue" className="w-52"><Select value={vue} onValueChange={(v) => setVue(v as typeof vue)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sup">Superposée</SelectItem><SelectItem value="sd">Côte à côte, par sondage</SelectItem><SelectItem value="grp">Côte à côte, par groupe</SelectItem></SelectContent></Select></Field>
+        {vue !== 'sup' && (() => {
+          const actifs = [cur.id, ...extra.filter((q) => q !== cur.id)]
+          const fam = familles.find((f) => f.ids.length === actifs.length && f.ids.every((q) => actifs.includes(q)))
+          return <Field label="Famille d’essais" className="w-60"><Select value={fam?.id ?? 'libre'} onValueChange={(v) => v !== 'libre' && choisirFamille(v)}><SelectTrigger className="h-9" title="Affiche d’un coup tous les paramètres de la famille, chacun dans sa colonne"><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="libre">{fam ? 'Paramètres au choix' : `Au choix (${actifs.length} paramètre${actifs.length > 1 ? 's' : ''})`}</SelectItem>
+            {familles.map((f) => <SelectItem key={f.id} value={f.id}>{f.label} · {f.ids.length} param.</SelectItem>)}
+          </SelectContent></Select></Field>
+        })()}
         {vue !== 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Chaque panneau recadré sur ses propres valeurs (sinon une échelle commune à tous les panneaux, pour les comparer)"><Switch checked={parPanneau} onCheckedChange={setParPanneau} /> Échelle par panneau</label>}
         <label className="flex items-center gap-2 pb-2 text-sm" title="Sinon une couleur par sondage, le groupe en type de trait"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
         {vue === 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Bande min-max et moyenne des valeurs de chaque couche, en fond"><Switch checked={env} onCheckedChange={setEnv} /> Enveloppe par couche</label>}
