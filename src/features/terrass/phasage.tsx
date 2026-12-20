@@ -84,7 +84,7 @@ export function PhaseFlottante() {
       {st.coupe && <>
         <span className="h-5 w-px shrink-0 bg-border" aria-hidden />
         {sw('Distances réelles', st.reel && st.reelOk, st.setReel, st.reelOk ? 'Distances entre sondages d’après leurs coordonnées' : 'Coordonnées X/Y manquantes pour au moins un sondage', !st.reelOk)}
-        {sw('Couches corrélées', st.correl, st.setCorrel)}
+        {sw('Faciès corrélés', st.correl, st.setCorrel)}
         {sw('Vide sanitaire', st.vs, st.setVs)}
         {sw('Sondages entiers', st.entier, st.setEntier)}
       </>}

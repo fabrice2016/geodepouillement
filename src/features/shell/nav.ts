@@ -11,7 +11,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
     group: 'Projet',
     items: [
       { page: 'apercu', label: 'Aperçu', icon: LayoutDashboard, hint: 'Avancement, complétude et contrôles' },
-      { page: 'referentiel', label: 'Couches & paramètres', icon: BookOpen, hint: 'Lithologies, γ, K0, constantes de calcul' },
+      { page: 'referentiel', label: 'Formations & faciès', icon: BookOpen, hint: 'Lithologies, γ, K0, constantes de calcul' },
     ],
   },
   {
@@ -37,7 +37,7 @@ export const NAV: { group: string; items: { page: Page; label: string; icon: typ
       { page: 'coupe', label: 'Coupe', icon: Layers, hint: 'Coupe lithologique interactive' },
       { page: 'profils', label: 'Profils', icon: ChartSpline, hint: 'Un paramètre en profondeur, sondages superposés' },
       { page: 'iso', label: 'Iso-valeurs & 3D', icon: Box, hint: 'Champ interpolé sur la coupe, en plan et en 3D' },
-      { page: 'synthese', label: 'Synthèse', icon: BarChart3, hint: 'Statistiques par couche' },
+      { page: 'synthese', label: 'Synthèse', icon: BarChart3, hint: 'Statistiques par faciès ou par formation' },
       { page: 'terrass', label: 'Terrassements', icon: Mountain, hint: 'Déblais et remblais de rattrapage des niveaux projetés (RDC, sous-sol) au droit des sondages' },
       { page: 'guide', label: 'Guide ISO 22476', icon: BookMarked, hint: 'Classement des essais, grilles, corrélations' },
     ],

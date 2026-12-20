@@ -153,7 +153,7 @@ export function IsoPage() {
                 <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => useUI.getState().set({ iso: { ...ISO_INIT, view: cfg.view } })}><RotateCcw /> Réinitialiser</Button></div>) })()}
 
             <Sec id="data" title="Données" cfg={cfg} set={set}>
-              <Row label="Couche : limite les valeurs à une couche"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Toutes les couches'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>
+              <Row label="Faciès : limite les valeurs à un faciès"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Tous les faciès'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>
               {view === 'coupe' && <>
                 <Row label="Profil de"><Sel v={all[ia].id} on={(v) => set({ pa: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
                 <Row label="à"><Sel v={all[ib].id} on={(v) => set({ pb: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
@@ -162,7 +162,7 @@ export function IsoPage() {
                 <Row label="Représentation"><Sel v={cfg.rep} on={(v) => set({ rep: v as IsoCfg['rep'] })} opts={[['strati', 'Coupe stratigraphique corrélée'], ['champ', 'Champ interpolé continu']]} /></Row>
                 {cfg.rep === 'strati' && <>
                   <Sw label="Cotes NGF (têtes renseignées)" v={cfg.ngf} on={(b) => set({ ngf: b })} />
-                  <Avance id="iso-data"><Row label="Couches non corrélées entre deux sondages"><Sel v={cfg.wm} on={(v) => set({ wm: v as IsoCfg['wm'] })} opts={[['hatch', 'Hachurées'], ['wedge', 'Biseaux (mi-distance)'], ['off', 'Masquées']]} /></Row></Avance>
+                  <Avance id="iso-data"><Row label="Faciès non corrélés entre deux sondages"><Sel v={cfg.wm} on={(v) => set({ wm: v as IsoCfg['wm'] })} opts={[['hatch', 'Hachurées'], ['wedge', 'Biseaux (mi-distance)'], ['off', 'Masquées']]} /></Row></Avance>
                 </>}
               </>}
             </Sec>
@@ -221,28 +221,28 @@ export function IsoPage() {
             {view === 'coupe' && <Sec id="vue" title="Vue" cfg={cfg} set={set}><Row label="Échelle verticale" val={`${cfg.pxm} px/m`}><Slider min={6} max={30} step={1} value={[cfg.pxm]} onValueChange={(v) => set({ pxm: v[0] })} /></Row></Sec>}
 
             {view === '3d' && <Sec id="c3" title="Rendu 3D" cfg={cfg} set={set}>
-              <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des couches'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['cont', 'Contours continus (isolignes)'], ['curves', 'Courbes de valeurs']]} /></Row>
+              <Row label="Représentation"><Sel v={cfg.v3} on={(v) => set({ v3: v as IsoCfg['v3'] })} opts={[['vol', 'Volume des faciès'], ['tubes', 'Tubes colorés par la valeur'], ['fence', 'Champ en rideaux'], ['slab', 'Plan de coupe horizontal'], ['cont', 'Contours continus (isolignes)'], ['curves', 'Courbes de valeurs']]} /></Row>
               <Row label="Exagération verticale" val={`× ${cfg.ve}`}><Slider min={1} max={10} step={0.5} value={[cfg.ve]} onValueChange={(v) => set({ ve: v[0] })} /></Row>
               {cfg.v3 === 'vol' && <>
                 <Row label="Style du rendu"><Sel v={cfg.vreal ? 'real' : 'tech'} on={(v) => set({ vreal: v === 'real' })} opts={[['tech', 'Technique (SVG, exportable)'], ['real', 'Réaliste (WebGL : matières, ombres)']]} /></Row>
                 {cfg.vreal && <>
                   <Avance id="iso-3d-reel" label="Découpe et sol">
                   <Row label="Découpe du bloc" val={(cfg.vcut ?? 100) >= 100 ? 'aucune' : `${cfg.vcut} %`}><Slider min={10} max={100} step={1} value={[cfg.vcut ?? 100]} onValueChange={(v) => set({ vcut: v[0] })} /></Row>
-                  {cfg.vcol === 'layer' && <Sw label="Terrain en herbe (sinon sol de la 1re couche)" v={cfg.vgrass} on={(b) => set({ vgrass: b })} />}
+                  {cfg.vcol === 'layer' && <Sw label="Terrain en herbe (sinon sol de la 1er faciès)" v={cfg.vgrass} on={(b) => set({ vgrass: b })} />}
                   </Avance>
-                  <p className="text-[11px] text-muted-foreground">Parois habillées du figuré géologique de chaque couche (celui des coupes, sinon déduit de son nom) ; matière générique pour une couche sans figuré. Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. La découpe garde la partie ouest du bloc : la face coupée montre les couches et le champ. Export PNG, ou glTF pour Blender.</p>
+                  <p className="text-[11px] text-muted-foreground">Parois habillées du figuré géologique de chaque faciès (celui des coupes, sinon déduit de son nom) ; matière générique pour une couche sans figuré. Le champ du paramètre colore le bloc comme en 3D ; les couches décochées sont retirées. La découpe garde la partie ouest du bloc : la face coupée montre les couches et le champ. Export PNG, ou glTF pour Blender.</p>
                 </>}
                 {!cfg.vreal && <Sw label="Afficher les tubes des sondages" v={cfg.tubes} on={(b) => set({ tubes: b })} />}
-                <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des couches'], ['param', 'Champ volumique du paramètre']]} /></Row>
-                {false && cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par couche']]} /></Row>}
-                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{true ? 'Valeur interpolée dans chaque couche selon la position relative (toit → base) : 3 sondages les plus proches (1/d²), ou 4 en IDW ; mode « par couche » = moyenne de la couche. Réglages dans « Champ de valeurs ».' : cfg.vfield === 'layer' ? 'Valeur interpolée couche par couche (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
+                <Row label="Couleur du volume"><Sel v={cfg.vcol} on={(v) => set({ vcol: v as IsoCfg['vcol'] })} opts={[['layer', 'Couleur des faciès'], ['param', 'Champ volumique du paramètre']]} /></Row>
+                {false && cfg.vcol === 'param' && <Row label="Interpolation du champ"><Sel v={cfg.vfield} on={(v) => set({ vfield: v as IsoCfg['vfield'] })} opts={[['cont', 'Continue (tout le massif)'], ['layer', 'Couche par faciès']]} /></Row>}
+                {cfg.vcol === 'param' && <p className="text-[11px] text-muted-foreground">{true ? 'Valeur interpolée dans chaque faciès selon la position relative (toit → base) : 3 sondages les plus proches (1/d²), ou 4 en IDW ; mode « par faciès » = moyenne de la couche. Réglages dans « Champ de valeurs ».' : cfg.vfield === 'layer' ? 'Valeur interpolée couche par faciès (1/d²) ; au-delà de la portée verticale, la couche reste grisée.' : 'Profils des sondages interpolés horizontalement (1/d²) puis verticalement : champ continu dans tout le bloc.'}</p>}
                 <div className="space-y-2 rounded-lg border border-[#2563eb]/25 bg-[#2563eb]/5 p-2">
                   <div className="text-xs font-medium text-[#1d4ed8]">Nappe</div>
                   <Sw label="Surface de la nappe" v={cfg.wSurf} on={(b) => set({ wSurf: b })} />
 
                 </div>
-                <Avance id="iso-3d"><Row label="Opacité des couches" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row></Avance>
-                <div className="space-y-1"><div className="text-xs text-muted-foreground">Couches affichées</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>
+                <Avance id="iso-3d"><Row label="Opacité des faciès" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row></Avance>
+                <div className="space-y-1"><div className="text-xs text-muted-foreground">Faciès affichés</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>
               </>}
               {cfg.v3 === 'curves' && <Row label="Amplitude des courbes" val={`× ${cfg.cw}`}><Slider min={0.3} max={2.5} step={0.1} value={[cfg.cw]} onValueChange={(v) => set({ cw: v[0] })} /></Row>}
               <Sw label="Noms des sondages" v={cfg.names} on={(b) => set({ names: b })} />

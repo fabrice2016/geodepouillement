@@ -73,7 +73,7 @@ export function FeuilleInfo() {
     feuilleGeol(site.lon, site.lat, ac.signal).then((f) => setSt({ f }), (e) => { if ((e as Error).name !== 'AbortError') setSt({ f: null, err: true }) })
     return () => ac.abort()
   }, [site?.lon, site?.lat]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!site) return <p className="text-[11px] text-muted-foreground">Localisez l’adresse du chantier (Couches & paramètres › Projet) pour trouver sa feuille géologique.</p>
+  if (!site) return <p className="text-[11px] text-muted-foreground">Localisez l’adresse du chantier (Formations & faciès › Projet) pour trouver sa feuille géologique.</p>
   const c = l93(site)
   return (
     <div className="space-y-2 rounded-md bg-muted/40 p-2 text-xs">

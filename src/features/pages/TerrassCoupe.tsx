@@ -360,7 +360,7 @@ export function TerrassCoupe({ project: projetBrut, lignes, hMax, hSem = 1, absc
         {batiments.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="12"><rect x="1" y="2" width="16" height="10" fill={BAT} stroke={BATL} /><line x1="1" x2="17" y1="7" y2="7" stroke={BATL} strokeWidth={1.6} /></svg>Élévation (étages)</span>}
         {talus.length > 0 && <span className="inline-flex items-center gap-1.5"><svg width="18" height="10"><line x1="1" y1="9" x2="17" y2="1" stroke={DEB} strokeWidth={1.6} /></svg>Talus {penteTxt}</span>}
         <label className={cn('flex items-center gap-1.5', reelOk ? 'cursor-pointer' : 'opacity-50')} title={reelOk ? (absProfil ? 'Abscisses le long du profil tracé sur le plan' : 'Distances cumulées d’un sondage au suivant, d’après leurs coordonnées') : 'Coordonnées X/Y manquantes pour au moins un sondage'}><Switch checked={useReel} disabled={!reelOk} onCheckedChange={setReel} />Distances réelles</label>
-        <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Couches corrélées</label>
+        <label className="flex cursor-pointer items-center gap-1.5" title="Relie les couches de même nature d’un sondage au suivant ; une couche absente d’un côté se termine en biseau"><Switch checked={correl} onCheckedChange={setCorrel} />Faciès corrélés</label>
         <label className="flex cursor-pointer items-center gap-1.5" title="Plancher porté sur vide sanitaire : pas de couche de forme, un vide sous le plancher (hauteur = épaisseur de structure de la plateforme)"><Switch checked={vs} onCheckedChange={setVs} />Vide sanitaire</label>
         <label className="flex cursor-pointer items-center gap-1.5"><Switch checked={entier} onCheckedChange={setEntier} />Sondages entiers</label>
         <Button variant="outline" size="sm" className="h-8" onClick={() => exportSvg(ref.current, 'terrassements', 'svg', project, legExport())}><Download /> SVG</Button>
@@ -528,7 +528,7 @@ export function TerrassCoupe({ project: projetBrut, lignes, hMax, hSem = 1, absc
       </div>
       <div data-tlegende className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs text-muted-foreground">
         {used.map((l) => <span key={l!.id} className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm border" style={{ background: l!.color }} />{l!.name}</span>)}
-        <span className="ml-auto">{useReel ? `Distances réelles (${absProfil ? 'le long du profil tracé' : 'cumulées entre sondages'}) · échelles horizontale et verticale différentes${XS.some((x, k) => Math.abs(x - XV[k]) > 1) ? ' · sondages trop proches écartés, position vraie marquée sur l’axe' : ''}` : 'Espacement régulier, sondages dans l’ordre de la coupe'} · TN et couches interpolés entre sondages, à contrôler avec le levé topographique</span>
+        <span className="ml-auto">{useReel ? `Distances réelles (${absProfil ? 'le long du profil tracé' : 'cumulées entre sondages'}) · échelles horizontale et verticale différentes${XS.some((x, k) => Math.abs(x - XV[k]) > 1) ? ' · sondages trop proches écartés, position vraie marquée sur l’axe' : ''}` : 'Espacement régulier, sondages dans l’ordre de la coupe'} · TN et faciès interpolés entre sondages, à contrôler avec le levé topographique</span>
       </div>
     </Card>
   )

@@ -46,7 +46,7 @@ export function ProfilsPage() {
   const [byGroup, setByGroup] = React.useState(false)
   const [foc, setFoc] = React.useState<string | null>(null) // sondage survolé
   const [pin, setPin] = React.useState<string | null>(null) // sondage épinglé (clic)
-  const [env, setEnv] = React.useState(false) // enveloppe min-max et moyenne par couche
+  const [env, setEnv] = React.useState(false) // enveloppe min-max et moyenne par faciès
   const [liste, setListe0] = React.useState(() => localStorage.getItem('gd.profils.liste') !== '0') // panneau des sondages affiché
   const setListe = (v: boolean) => { setListe0(v); try { localStorage.setItem('gd.profils.liste', v ? '1' : '0') } catch { /* stockage indisponible */ } }
   const [parPanneau, setParPanneau0] = React.useState(() => localStorage.getItem('gd.profils.echPanneau') === '1') // vue côte à côte : échelle propre à chaque panneau
@@ -185,7 +185,7 @@ export function ProfilsPage() {
   const toSvg = (ev: React.PointerEvent): [number, number] => { const sv = svgRef.current!; const pt = sv.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(sv.getScreenCTM()!.inverse()); return [Math.max(L, Math.min(W - R, q.x)), Math.max(T, Math.min(H - B, q.y))] }
   const Xinv = (px: number) => { const t = (px - L) / (W - L - R); return useLog ? Math.pow(10, Math.log10(lo) + t * (Math.log10(hi) - Math.log10(lo))) : lo + t * (hi - lo) }
   const Zinv = (py: number) => ((py - T) / (H - T - B)) * zmax
-  const layerAt = (sd: (typeof list)[number], z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const q = st.find((t) => z >= t.top - 1e-9 && z < t.base) ?? st.filter((t) => z >= t.top).pop(); return project.layers.find((l) => l.id === q?.layerId)?.name ?? '(hors couche)' }
+  const layerAt = (sd: (typeof list)[number], z: number) => { const st = [...sd.strata].sort((a, b) => a.top - b.top); const q = st.find((t) => z >= t.top - 1e-9 && z < t.base) ?? st.filter((t) => z >= t.top).pop(); return project.layers.find((l) => l.id === q?.layerId)?.name ?? '(hors faciès)' }
   const ptsIn = (q: { z0: number; z1: number; v0: number; v1: number }) => shown.flatMap((x) => x.pts.filter((p) => p.z >= q.z0 && p.z <= q.z1 && p.v >= q.v0 && p.v <= q.v1).map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
   const layerRows = (src: { s: (typeof list)[number]; pts: { z: number; v: number }[] }[] = shown) => {
     const all = src.flatMap((x) => x.pts.map((p) => ({ sd: x.s.name, z: p.z, v: p.v, layer: layerAt(x.s, p.z) })))
@@ -328,7 +328,7 @@ export function ProfilsPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Options d’affichage</p>
               {cur.param.log && opt(log, setLog, 'Échelle logarithmique', 'Axe des valeurs en log (paramètres sur plusieurs ordres de grandeur)')}
               {opt(byGroup, setByGroup, 'Couleur par groupe', 'Sinon une couleur par sondage, le groupe en type de trait')}
-              {vue === 'sup' && opt(env, setEnv, 'Enveloppe par couche', 'Bande min-max et moyenne des valeurs de chaque couche, en fond')}
+              {vue === 'sup' && opt(env, setEnv, 'Enveloppe par faciès', 'Bande min-max et moyenne des valeurs de chaque faciès, en fond')}
               {vue !== 'sup' && opt(parPanneau, setParPanneau, 'Échelle par panneau', 'Chaque panneau recadré sur ses propres valeurs (sinon une échelle commune, pour comparer)')}
               {canAdjust && opt(adjust, setAdjust, 'Ajuster les points à la souris', 'Glisser un point : horizontalement pour la valeur, verticalement pour la profondeur de l’essai')}
               <Button size="xs" variant="ghost" className="w-full text-muted-foreground" onClick={() => { setLog(false); setByGroup(false); setEnv(false); setParPanneau(false); setAdjust(false); setLab('val') }}><RotateCcw /> Réinitialiser l’affichage</Button>
@@ -492,7 +492,7 @@ function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer,
   const hasGd = data.some((d) => d.gd)
   const ids = ['name', ...(withP ? ['param'] : []), 'sd', 'z', 'n', 'min', 'max', 'mean', 'std', 'cv', 'harm', 'geo', 'car', ...(hasGd ? ['gd'] : [])]
   const vis = ids.map((id) => id === 'name' || !hid.includes(id))
-  const fullHead = ['Sélection / couche', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2', ...(hasGd ? ['Guide ISO 22476'] : [])]
+  const fullHead = ['Sélection / faciès', ...(withP ? ['Paramètre'] : []), 'Sondages', 'Prof. (m)', 'Nb', 'Min', 'Max', 'Moy. arith.', 'Écart-type σ', 'Dispersion', 'Moy. harm.', 'Moy. géom.', 'Moy. − σ/2', ...(hasGd ? ['Guide ISO 22476'] : [])]
   const head = fullHead.filter((_, i) => vis[i])
   const menuCols: [string, string][] = ids.slice(1).map((id, i) => [id, fullHead[i + 1]])
   const cells = (d: (typeof data)[number]) => fullCells(d).filter((_, i) => vis[i])
@@ -508,15 +508,15 @@ function SynthCard({ rows: allRows, unit, label, tp: defTp, byLayer, setByLayer,
   return (
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par couche (tous les points affichés)' : ''}.</div></div>
-        <label className="flex items-center gap-2 text-xs"><Switch checked={byLayer} onCheckedChange={setByLayer} /> Synthèse par couche</label>
+        <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold">Synthèse · {label}{unit ? ` (${unit})` : ''}<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div><div className="text-xs text-muted-foreground">Une ligne par sélection tracée sur le graphique{byLayer ? ', puis une ligne par faciès (tous les points affichés)' : ''}.</div></div>
+        <label className="flex items-center gap-2 text-xs"><Switch checked={byLayer} onCheckedChange={setByLayer} /> Synthèse par faciès</label>
         {clear && <Button size="sm" variant="ghost" onClick={clear}><Trash2 /> Effacer les sélections</Button>}
-        <ColsTestsMenu cols={menuCols} hiddenCols={hid} onCols={(v) => ui.set({ pfHideCols: v })} tests={allRows.map((r) => [r.key, r.param ? `${r.name} · ${r.param}` : r.name] as [string, string])} offTests={rowOff} onTests={setRowOff} testsTitle="Sélections et couches prises en compte" />
+        <ColsTestsMenu cols={menuCols} hiddenCols={hid} onCols={(v) => ui.set({ pfHideCols: v })} tests={allRows.map((r) => [r.key, r.param ? `${r.name} · ${r.param}` : r.name] as [string, string])} offTests={rowOff} onTests={setRowOff} testsTitle="Sélections et faciès pris en compte" />
         <Button size="sm" variant="outline" onClick={copy} disabled={!data.length}><Copy /> Copier le tableau</Button>
         <Button size="sm" variant="outline" onClick={csv} disabled={!data.length}><FileDown /> CSV</Button>
         {onRemove && <Button size="icon-sm" variant="ghost" aria-label={`Retirer la synthèse ${label}`} title="Retirer cette synthèse" onClick={onRemove}><X /></Button>}
       </div>
-      {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par couche.</p> : (
+      {!data.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Tracez un rectangle sur le graphique pour créer une sélection, ou activez la synthèse par faciès.</p> : (
         <div className="overflow-x-auto scroll-thin rounded-lg border">
           <table className="w-full text-sm">
             <thead><tr className="bg-[#3398a8] text-white">{fullHead.map((h, i) => vis[i] && <th key={h} className={cn('whitespace-nowrap px-2.5 py-2 text-xs font-semibold', i < 3 + +withP || (hasGd && i === fullHead.length - 1) ? 'text-left' : 'text-center')}>{h}</th>)}<th className="w-8" /></tr></thead>

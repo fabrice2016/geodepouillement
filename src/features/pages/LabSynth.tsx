@@ -57,7 +57,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   const hors = React.useMemo(() => list.flatMap((sd) => Object.entries(outside(sd)).filter(([k]) => TEST[k]?.tab === 'labo' && k !== 'agsol' && k !== 'ageau').map(([k, n]) => ({ sd, k, n, fond: Math.max(0, ...sd.strata.map((t) => t.base)) }))), [list])
   const horsNote = hors.length > 0 && (
     <Card className="flex items-start gap-3 border-warning/40 bg-warning/5 p-4 text-sm"><FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><div>
-      <b>{hors.reduce((n, h) => n + h.n, 0)} mesure(s) de laboratoire hors des strates</b>, donc absentes de la synthèse par couche :
+      <b>{hors.reduce((n, h) => n + h.n, 0)} mesure(s) de laboratoire hors des strates</b>, donc absentes de la synthèse par faciès :
       <span className="text-muted-foreground"> {hors.map((h) => `${h.sd.name} : ${TEST[h.k]?.label ?? h.k} (strates jusqu’à ${h.fond.toFixed(2).replace('.', ',')} m)`).join(' · ')}.</span> Ajustez les strates du sondage (page Sondages & strates) ou la profondeur de l’échantillon.</div></Card>
   )
   const ch = ui.chaussee
@@ -73,14 +73,14 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
   }, [project, list, ch, gtrC])
   const copyCh = async () => {
     const rows = chs.flatMap((g) => g.c!.rows.map((r) => [g.name, `${g.c!.cls}${g.c!.etat ? ' / ' + g.c!.etat : ''}`, r.pst, r.ar, r.pf, r.cdf + r.cdfG, r.note]))
-    const head = ['Couche', 'Classe GTR / état', 'PST', 'Arase', 'Plate-forme visée', 'Couche de forme', 'Remarque']
+    const head = ['Faciès', 'Classe GTR / état', 'PST', 'Arase', 'Plate-forme visée', 'Couche de forme', 'Remarque']
     const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string) => `<td style="padding:4px 8px;border:1px solid #999">${t}</td>`
     const html = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${head.map(th).join('')}</tr>${rows.map((r, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${r.map(td).join('')}</tr>`).join('')}</table>`
     const txt = [head, ...rows].map((r) => r.join('\t')).join('\n')
     try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]); toast.success('Plate-forme copiée : collez-la dans Word') }
     catch { try { await navigator.clipboard.writeText(txt); toast.success('Plate-forme copiée (texte)') } catch { toast.error('Copie impossible dans ce navigateur') } }
   }
-  const ALL = ['Couche', 'Essai', 'Paramètre', 'Nb', 'Min', 'Moyenne', 'Max', 'Écart-type']
+  const ALL = ['Faciès', 'Essai', 'Paramètre', 'Nb', 'Min', 'Moyenne', 'Max', 'Écart-type']
   const keep = ALL.map((h) => !hid.includes(h))
   const show = (h: string) => !hid.includes(h)
   const head = ALL.filter((_, i) => keep[i])
@@ -102,7 +102,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold"><FlaskConical className="h-4 w-4 text-muted-foreground" />Synthèse des autres essais de laboratoire<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">format rapport</span></div>
-          <div className="text-xs text-muted-foreground">Identification, état et mécanique par couche ; l’interprétation est reprise dans les commentaires du modèle géotechnique (page Synthèse).</div></div>
+          <div className="text-xs text-muted-foreground">Identification, état et mécanique par faciès ; l’interprétation est reprise dans les commentaires du modèle géotechnique (page Synthèse).</div></div>
         <ColsTestsMenu cols={COLS} hiddenCols={hid} onCols={(v) => ui.set({ labHideCols: v })} tests={allTests} offTests={off} onTests={(v) => ui.set({ labOffTests: v })} />
         <Button size="sm" variant="outline" onClick={copy}><Copy /> Copier pour Word</Button>
       </div>
@@ -149,7 +149,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
               </div>
             ))}
           </div>
-          <div className="mt-2 text-[11px] text-muted-foreground">Moyenne par couche [min – max]. Valeurs de chaque essai reprises dans l’interprétation par couche.</div>
+          <div className="mt-2 text-[11px] text-muted-foreground">Moyenne par faciès [min – max]. Valeurs de chaque essai reprises dans l’interprétation par faciès.</div>
         </div>
       )}
     </Card>
@@ -157,13 +157,13 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <div className="mr-auto"><div className="flex items-center gap-2 text-sm font-semibold"><Route className="h-4 w-4 text-muted-foreground" />Plate-forme et couche de forme<span className="rounded bg-[#3398a8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#1f6f7c] dark:text-[#7fd0dc]">GTR 2024 · guide chaussées</span></div>
-            <div className="text-xs text-muted-foreground">Classe de sol et état hydrique (calculés, modifiables), PST, arase, plate-forme visée et épaisseur de couche de forme, par couche.</div></div>
+            <div className="text-xs text-muted-foreground">Classe de sol et état hydrique (calculés, modifiables), PST, arase, plate-forme visée et épaisseur de couche de forme, par faciès.</div></div>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Couche de forme<select className="h-8 rounded-md border bg-background px-2 text-sm text-foreground" value={ch.mat} onChange={(e) => setCh({ mat: e.target.value })}><option value="GN">Grave naturelle / déconstruction</option><option value="MIDND">Grave de mâchefers (MIDND)</option></select></label>
           <Button size="sm" variant="outline" onClick={copyCh}><Copy /> Copier pour Word</Button>
         </div>
         <div className="overflow-x-auto scroll-thin">
           <table className="w-full min-w-[820px] border-t text-sm">
-            <thead><tr className="bg-[#3398a8] text-white">{['Couche', 'Sol (GTR 2024)', 'PST', 'Arase', 'Plate-forme visée', 'Couche de forme'].map((h) => <th key={h} className="px-3 py-2 text-left text-xs font-semibold">{h}</th>)}</tr></thead>
+            <thead><tr className="bg-[#3398a8] text-white">{['Faciès', 'Sol (GTR 2024)', 'PST', 'Arase', 'Plate-forme visée', 'Couche de forme'].map((h) => <th key={h} className="px-3 py-2 text-left text-xs font-semibold">{h}</th>)}</tr></thead>
             <tbody>
               {chs.map(({ name, color, c }) => {
                 const rows = c!.rows.length ? c!.rows : [null]
@@ -184,7 +184,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
                         </>) : <td colSpan={4} className="px-3 py-1.5 text-muted-foreground">Hors du champ du guide : étude spécifique.</td>}
                       </tr>
                     ))}
-                    <tr className="bg-card"><td colSpan={5} className="px-3 pb-2.5 pt-1 text-xs text-muted-foreground"><div>{c!.why}.{c!.autres.length ? ` Classe retenue : ${c!.cls} (hypothèse défavorable) ; autres PV de la couche : ${c!.autres.join(', ')}.` : ''}</div><div>{c!.gtxNote}.{c!.miss.length ? ` À préciser : ${c!.miss.join(', ')}.` : ''}</div></td></tr>
+                    <tr className="bg-card"><td colSpan={5} className="px-3 pb-2.5 pt-1 text-xs text-muted-foreground"><div>{c!.why}.{c!.autres.length ? ` Classe retenue : ${c!.cls} (hypothèse défavorable) ; autres PV du faciès : ${c!.autres.join(', ')}.` : ''}</div><div>{c!.gtxNote}.{c!.miss.length ? ` À préciser : ${c!.miss.join(', ')}.` : ''}</div></td></tr>
                   </React.Fragment>
                 )
               })}
@@ -214,8 +214,8 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
         const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:4px 8px;border:1px solid #999">${t}</th>`, td = (t: string, c = false) => `<td style="padding:4px 8px;border:1px solid #999;text-align:${c ? 'center' : 'left'}">${t}</td>`
         const leg = legendItems(cp), desc = (k: string) => leg.find((x) => x.kind === 'mat' && x.mat === k)?.desc ?? k
         const rows: string[][] = [...cp.layers.map((l) => [`${l.cm} cm`, l.mat.replace('GNT2', 'GNT 2'), desc(l.mat)]), ...(cdfCm !== null ? [[`≈ ${cdfCm} cm`, 'Couche de forme', leg.find((x) => x.kind === 'forme')?.desc ?? '']] : []), ['—', 'Sol support', grp ? `${grp.name}${row ? ` (${row.pst}, arase ${row.ar})` : ''}` : '']]
-        const tab = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${['Épaisseur', 'Couche', 'Désignation'].map(th).join('')}</tr>${rows.map((r, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${td(r[0], true)}${td('<b>' + r[1] + '</b>')}${td(r[2])}</tr>`).join('')}</table>`
-        const txt = [titre, sousTitre, '', ...[['Épaisseur', 'Couche', 'Désignation'], ...rows].map((r) => r.join('\t'))].join('\n')
+        const tab = `<table style="border-collapse:collapse;font-family:Arial;font-size:10pt"><tr>${['Épaisseur', 'Faciès', 'Désignation'].map(th).join('')}</tr>${rows.map((r, k) => `<tr style="background:${k % 2 ? '#fff' : '#d9d9d9'}">${td(r[0], true)}${td('<b>' + r[1] + '</b>')}${td(r[2])}</tr>`).join('')}</table>`
+        const txt = [titre, sousTitre, '', ...[['Épaisseur', 'Faciès', 'Désignation'], ...rows].map((r) => r.join('\t'))].join('\n')
         try {
           const im = await svgPngUrl(expRef.current), wd = 600
           const html = `<div style="font-family:Arial;font-size:10pt"><p><img src="${im.url}" width="${wd}" height="${Math.round((wd * im.h) / im.w)}" alt="Coupe de la structure de chaussée"></p>${tab}<p style="font-size:8pt">Source : guide de dimensionnement des chaussées métropolitaines (Grand Lyon, 2018). Structure du catalogue, à valider par le dimensionnement.</p></div>`
@@ -256,7 +256,7 @@ export function LabSynth({ project, list }: { project: Project; list: Sondage[] 
             const who = chs.filter((g) => g.c!.rows.some((r) => r.pf === pf)).map((g) => g.name).join(', ')
             return (
               <div key={pf} className="border-t">
-                <div className="px-4 py-2 text-xs"><span className="font-semibold text-foreground">{pf}</span> <span className="text-muted-foreground">({PF_TXT[pf]}) · couches : {who}</span></div>
+                <div className="px-4 py-2 text-xs"><span className="font-semibold text-foreground">{pf}</span> <span className="text-muted-foreground">({PF_TXT[pf]}) · faciès : {who}</span></div>
                 {opts.length === 0 ? <p className="px-4 pb-3 text-xs text-muted-foreground">Aucune structure au catalogue pour cette combinaison voie / trafic / plate-forme.</p> : (
                   <div className="grid gap-px bg-border px-0 sm:grid-cols-2 lg:grid-cols-5">
                     {STR.map((st) => { const o = opts.find((x) => x.struct === st); return (

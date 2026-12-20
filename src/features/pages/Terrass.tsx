@@ -46,7 +46,7 @@ const SCOL: [string, string, string, (l: LigneTerrass) => string][] = [
   ['pff', 'Prof. /TN', 'Prof. fond de forme /TN (m)', (l) => f2(l.profFF)],
   ['deb', 'Déblai (m)', 'Déblai (m)', (l) => pos(l.deblai)],
   ['rem', 'Remblai (m)', 'Remblai (m)', (l) => pos(l.remblai)],
-  ['couche', 'Couche au fond de forme', 'Couche au fond de forme', (l) => l.couche ?? '—'],
+  ['couche', 'Faciès au fond de forme', 'Faciès au fond de forme', (l) => l.couche ?? '—'],
   ['purge', 'Purge (m)', 'Purge (m)', (l) => pos(l.purge)],
   ['nappe', 'Nappe (NGF)', 'Nappe (NGF)', (l) => f2(l.zNappe)],
   ['mnappe', 'Marge / nappe', 'Marge fond de forme / nappe (m)', (l) => f2(l.margeNappe)],
@@ -86,7 +86,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Prof. fond de forme /TN (m)', (l) => l.profFF ?? ''],
   ['Déblai (m)', (l) => l.deblai ?? ''],
   ['Remblai (m)', (l) => l.remblai ?? ''],
-  ['Couche au fond de forme', (l) => l.couche ?? ''],
+  ['Faciès au fond de forme', (l) => l.couche ?? ''],
   ['Purge sous fond de forme (m)', (l) => l.purge ?? ''],
   ['Nappe (NGF)', (l) => l.zNappe ?? ''],
   ['Marge fond de forme / nappe (m)', (l) => l.margeNappe ?? ''],
@@ -104,7 +104,7 @@ const COLS: [string, (l: LigneTerrass) => string | number][] = [
   ['Bord de fouille', (l) => (l.zFF === null ? '' : l.paroi ? 'soutènement' : 'talus')],
   ['F talus (Taylor)', (l) => (l.stab?.F !== null && l.stab?.F !== undefined ? Math.round(l.stab.F * 100) / 100 : '')],
   ['Condition déterminante', (l) => (l.stab?.cond === 'CT' ? 'court terme' : l.stab?.cond === 'LT' ? 'long terme' : '')],
-  ['Couche déterminante', (l) => (l.stab?.cond === 'CT' ? l.stab.ct?.couche : l.stab?.cond === 'LT' ? l.stab.lt?.couche : '') ?? ''],
+  ['Faciès déterminant', (l) => (l.stab?.cond === 'CT' ? l.stab.ct?.couche : l.stab?.cond === 'LT' ? l.stab.lt?.couche : '') ?? ''],
   ['Travaux sous la nappe (m)', (l) => l.sousNappe ?? ''],
   ['Pl* min. sous l’assise (MPa)', (l) => l.plAss ?? ''],
   ['Blindage', (l) => l.blindage.map((b) => (b === 'fouille' ? 'fouille' : 'tranchée de fondation')).join(', ')],
@@ -403,7 +403,7 @@ export function TerrassPage() {
           <NumInput className="h-8 w-16 border-input" value={t.plMin ?? PL_MIN} decimals={2} min={0} ariaLabel="Seuil d’alerte sur le Pl* (MPa)" title={`Plus petit Pl* mesuré entre l’assise et ${fmtNum(ZONE_PL, 2)} m dessous (essais pressiométriques du sondage)`} onCommit={(z) => editT((x) => { if (z === null || z === PL_MIN) delete x.plMin; else x.plMin = z })} /><span>MPa</span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-3 text-xs">
-          <span className="text-muted-foreground">Couches à purger sous le fond de forme :</span>
+          <span className="text-muted-foreground">{strat && aFormations ? 'Formations' : 'Faciès'} à purger sous le fond de forme :</span>
           {casesCouches.map((g) => { const n = g.ids.filter((id) => purge.has(id)).length
             return (
             <label key={g.key} className="flex cursor-pointer items-center gap-1.5" title={g.ids.length > 1 ? g.ids.map((id) => project.layers.find((l) => l.id === id)?.name).join(', ') : undefined}>
@@ -511,7 +511,7 @@ export function TerrassPage() {
           <div className="overflow-x-auto" data-tprint="Volumes par nature de sol et bilan">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr>{['Plateforme', 'Couche', 'GTR (PV)', 'Réemploi', 'Déblai moyen (m)', 'Volume en place (m³)', 'Purge moyenne (m)', 'Volume purgé (m³)'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                <tr>{['Plateforme', 'Faciès', 'GTR (PV)', 'Réemploi', 'Déblai moyen (m)', 'Volume en place (m³)', 'Purge moyenne (m)', 'Volume purgé (m³)'].map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {t.plats.map((pl) => {

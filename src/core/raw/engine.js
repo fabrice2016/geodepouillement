@@ -2323,7 +2323,7 @@ const CP_GF_LOOK = [
   ['Eau et étalonnage', [['waterCol','Couleur du niveau d\'eau','color'],['calLab','Valeurs d\'étalonnage sur la coupe','ck']]]
 ];
 const CP_GF_HEAD = [['hdr','En-tête','ck'],['hLogo','… logo et dossier','ck'],['hForage','… bloc forage','ck'],['hBox','… cadre Paramètres de forage','ck'],['legend','Légende','ck'],['foot','Date et pagination','ck']];
-const CP_GF_LIT = [['nomMode','Nom des couches','sel',[['auto','Comme l\'application'],['strat','Stratigraphie (formation)'],['litho','Lithologie']]],['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['nmCol','Noms dans une colonne « Faciès »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
+const CP_GF_LIT = [['nomMode','Noms affichés','sel',[['auto','Comme l\'application'],['strat','Formation'],['litho','Faciès']]],['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des faciès','ck'],['nmCol','Noms dans une colonne « Faciès »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
 /* apparence par défaut des pistes (modifiable piste par piste ; « Réinitialiser » y revient) */
 const CP_TDEF = { area: { fillMode:'solid', cal:false, calCol:'#0b0a0a', op:0.5 } };
 const CP_TF = {

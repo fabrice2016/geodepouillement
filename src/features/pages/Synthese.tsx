@@ -52,7 +52,7 @@ export function SynthesePage() {
     }
     const order = project.layers.map((l) => (synthBy === 'formation' ? l.form?.trim() || l.name : l.name).trim().toLowerCase())
     return globalSummary(project, visible, { by: synthBy }).sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
-      .map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m${synthBy === 'formation' && (g.couches.length > 1 || g.couches[0] !== g.name) ? ` · couches : ${g.couches.join(', ')}` : ''}`, color: g.color, groups: g.groups, cross: g.cross, couches: g.couches }))
+      .map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m${synthBy === 'formation' && (g.couches.length > 1 || g.couches[0] !== g.name) ? ` · faciès : ${g.couches.join(', ')}` : ''}`, color: g.color, groups: g.groups, cross: g.cross, couches: g.couches }))
   }, [project, scope, visible, synthBy])
 
   const byF = scope === 'all' && synthBy === 'formation'
@@ -65,7 +65,7 @@ export function SynthesePage() {
 
   return (
     <div className="space-y-5 p-3">
-      <PageHeader title={synthBy === 'formation' && scope === 'all' ? 'Synthèse par formation' : 'Synthèse par couche'} description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche ou chaque formation, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
+      <PageHeader title={synthBy === 'formation' && scope === 'all' ? 'Synthèse par formation' : 'Synthèse par faciès'} description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque faciès ou chaque formation, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
         actions={<>
           <OuvrageSelect project={project} />
           <ProfilBouton />
@@ -83,8 +83,8 @@ export function SynthesePage() {
           </SelectContent>
         </Select>
         {scope === 'all' && <ToggleGroup type="single" value={synthBy} onValueChange={(v) => v && set({ synthBy: v as 'couche' | 'formation' })} aria-label="Regroupement de la synthèse">
-          <ToggleGroupItem value="couche" title="Une synthèse par couche">Par couche</ToggleGroupItem>
-          <ToggleGroupItem value="formation" title="Couches de même formation (colonne Formation, page Couches & paramètres) regroupées ; sans formation saisie, la couche reste seule">Par formation</ToggleGroupItem>
+          <ToggleGroupItem value="couche" title="Une synthèse par faciès">Par fouche</ToggleGroupItem>
+          <ToggleGroupItem value="formation" title="Faciès de même formation (colonne Formation, page Formations & faciès) regroupés ; sans formation saisie, le faciès reste seul">Par formation</ToggleGroupItem>
         </ToggleGroup>}
         <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <ColsTestsMenu cols={SY_COLS} hiddenCols={hid} onCols={(v) => set({ syHideCols: v })} tests={allTests} offTests={off} onTests={(v) => set({ syOffTests: v })} />
@@ -147,7 +147,7 @@ function LayerBlock({ b, guide, defaultOpen, hid }: { hid: string[]; b: Block; g
               </div>
             ))}
             {guide.length > 0 && (
-              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"><div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary"><BookMarked className="h-3.5 w-3.5" />Interprétation selon le guide ISO 22476<RefBadge kind="indic" note="Classes du guide, grilles indicatives." /></div><ul className="space-y-0.5">{guide.map((t) => <li key={t}>{t.replace('Guide ISO 22476, ', '')}</li>)}</ul><p className="mt-1 text-[11px] text-muted-foreground">Grilles indicatives, choisies d’après le nom de la couche (détail : page Guide ISO).</p></div>
+              <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm"><div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary"><BookMarked className="h-3.5 w-3.5" />Interprétation selon le guide ISO 22476<RefBadge kind="indic" note="Classes du guide, grilles indicatives." /></div><ul className="space-y-0.5">{guide.map((t) => <li key={t}>{t.replace('Guide ISO 22476, ', '')}</li>)}</ul><p className="mt-1 text-[11px] text-muted-foreground">Grilles indicatives, choisies d’après le nom du faciès (détail : page Guide ISO).</p></div>
             )}
             {b.cross.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1 text-sm"><span className="text-xs font-medium text-muted-foreground">Rapports de moyennes :</span>

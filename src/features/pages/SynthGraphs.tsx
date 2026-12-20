@@ -25,7 +25,7 @@ function collect(project: Project, list: Sondage[], o: ParamOpt, bin = 0): P[] {
   return list.flatMap((sd) => pointsOf(project, sd, o, bin).map((p) => { const l = layerAt(project, sd, p.z); return { sd: sd.name, z: p.z, v: p.v, layer: l?.name ?? '—', col: l?.color ?? GREY } }))
 }
 
-export function SynthGraphsCard({ project, list, grp = 'couche' }: { project: Project; list: Sondage[]; /** libellés : regroupement par couche ou par formation */ grp?: 'couche' | 'formation' }) {
+export function SynthGraphsCard({ project, list, grp = 'couche' }: { project: Project; list: Sondage[]; /** libellés : regroupement par faciès ou par formation */ grp?: 'couche' | 'formation' }) {
   const base = React.useMemo(() => paramOptions(project, list), [project, list])
   const opts = React.useMemo(() => {
     const out = [...base]
@@ -84,8 +84,8 @@ function BoxHist({ project, list, opts, grp }: { project: Project; list: Sondage
   const tk2 = log ? logTicks(lo, hi).map((v) => ({ v, x: HX(Math.log10(v)) })) : nice(lo, hi).map((v) => ({ v, x: HX(v) }))
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="text-sm">Paramètre</span><ParamSelect value={o.id} onChange={setId} opts={opts} label="Paramètre" /><span className="text-xs text-muted-foreground">{pts.length} valeurs · {layers.length} {grp}(s){log ? ' · échelle logarithmique' : ''}</span></div>
-      <SvgCard title={`Boîtes à moustaches par ${grp} · ${o.param.l}${u}`} sub="Boîte = quartiles Q1–Q3, trait = médiane, moustaches = min–max, losange = moyenne, repère rouge = valeur caractéristique (moyenne − σ/2)" w={W} h={H1} name={`boites_${o.param.l}.svg`}>
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm">Paramètre</span><ParamSelect value={o.id} onChange={setId} opts={opts} label="Paramètre" /><span className="text-xs text-muted-foreground">{pts.length} valeurs · {layers.length} {grp === 'couche' ? 'faciès' : 'formation(s)'}{log ? ' · échelle logarithmique' : ''}</span></div>
+      <SvgCard title={`Boîtes à moustaches par ${grp === 'couche' ? 'faciès' : grp} · ${o.param.l}${u}`} sub="Boîte = quartiles Q1–Q3, trait = médiane, moustaches = min–max, losange = moyenne, repère rouge = valeur caractéristique (moyenne − σ/2)" w={W} h={H1} name={`boites_${o.param.l}.svg`}>
         {ticks.map((v) => <g key={v}><line x1={X(v)} x2={X(v)} y1={Tp} y2={H1 - 30} stroke="#888" strokeDasharray="3 4" opacity={0.4} /><text x={X(v)} y={H1 - 14} textAnchor="middle" fontSize={11}>{f(v)}</text></g>)}
         {rows.map((r, i) => { const y = Tp + i * rowH + rowH / 2; return (
           <g key={r.l}>
@@ -99,7 +99,7 @@ function BoxHist({ project, list, opts, grp }: { project: Project; list: Sondage
           </g>) })}
         <text x={(L + W - R) / 2} y={H1 - 1} textAnchor="middle" fontSize={11.5} fontWeight={600}>{o.param.l}{u}</text>
       </SvgCard>
-      <SvgCard title={`Histogramme · ${o.param.l}${u}`} sub={`Effectifs par classe, empilés par ${grp}`} w={W} h={H2} name={`histogramme_${o.param.l}.svg`}>
+      <SvgCard title={`Histogramme · ${o.param.l}${u}`} sub={`Effectifs par classe, empilés par ${grp === 'couche' ? 'faciès' : grp}`} w={W} h={H2} name={`histogramme_${o.param.l}.svg`}>
         {bins.map((q) => { let acc = 0; return <g key={q.i}>{[...q.by.entries()].map(([l, n]) => { const y1 = HY(acc + n), y0 = HY(acc); acc += n; return <rect key={l} x={HX(e0 + q.i * bw) + 1} y={y1} width={Math.max(1, HX(e0 + (q.i + 1) * bw) - HX(e0 + q.i * bw) - 2)} height={y0 - y1} fill={pts.find((p) => p.layer === l)!.col} stroke="#444" strokeWidth={0.5}><title>{`${l} : ${n}`}</title></rect> })}{q.n > 0 && <text x={(HX(e0 + q.i * bw) + HX(e0 + (q.i + 1) * bw)) / 2} y={HY(q.n) - 4} textAnchor="middle" fontSize={10}>{q.n}</text>}</g> })}
         <line x1={L} x2={W - R} y1={H2 - Bp2} y2={H2 - Bp2} stroke="#444" />
         {tk2.map((t) => <g key={t.v}><line x1={t.x} x2={t.x} y1={H2 - Bp2} y2={H2 - Bp2 + 4} stroke="#444" /><text x={t.x} y={H2 - Bp2 + 17} textAnchor="middle" fontSize={11}>{f(t.v)}</text></g>)}
@@ -228,7 +228,7 @@ function Robertson({ project, list }: { project: Project; list: Sondage[] }) {
     return out
   }, [project, list])
   const [by, setBy] = React.useState<'zone' | 'layer'>('zone')
-  if (data.length < 5) return <Empty t="Il faut des mesures CPT (qc et fs) avec des couches pour calculer σ'v0 : renseignez les poids volumiques et la nappe." />
+  if (data.length < 5) return <Empty t="Il faut des mesures CPT (qc et fs) avec des faciès pour calculer σ'v0 : renseignez les poids volumiques et la nappe." />
   const step = Math.ceil(data.length / 3000), pts = data.filter((_, i) => i % step === 0)
   const W = 1000, H = 640, L = 72, R = 24, Tp = 20, B = 56
   const fx0 = 0.1, fx1 = 10, qy0 = 1, qy1 = 1000
@@ -245,8 +245,8 @@ function Robertson({ project, list }: { project: Project; list: Sondage[] }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm"><span>Couleur des points :</span>
-        <Select value={by} onValueChange={(v) => setBy(v as 'zone' | 'layer')}><SelectTrigger className="h-8 w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="zone">Zone de comportement (Ic)</SelectItem><SelectItem value="layer">Couche</SelectItem></SelectContent></Select>
-        <span className="text-xs text-muted-foreground">{data.length} points CPT · σv0 et u0 du modèle (poids volumiques des couches, nappe du sondage)</span></div>
+        <Select value={by} onValueChange={(v) => setBy(v as 'zone' | 'layer')}><SelectTrigger className="h-8 w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="zone">Zone de comportement (Ic)</SelectItem><SelectItem value="layer">Faciès</SelectItem></SelectContent></Select>
+        <span className="text-xs text-muted-foreground">{data.length} points CPT · σv0 et u0 du modèle (poids volumiques des faciès, nappe du sondage)</span></div>
       <SvgCard title="Classification de Robertson (2009) : Qtn – Fr" sub={`Qtn = [(qt − σv0)/Pa]·(Pa/σ'v0)ⁿ avec n ajusté par itération sur Ic ; Fr = fs/(qt − σv0). ${ZONES.map((z, i) => ({ p: Math.round((cnt[i] / data.length) * 100), t: z.l.split(':')[0].toLowerCase() })).filter((x) => x.p > 0).map((x) => `${x.p} % ${x.t}`).join(' · ')}`} w={W} h={H} name="robertson_Qtn_Fr.svg">
         <defs><clipPath id="robclip"><rect x={L} y={Tp} width={W - L - R} height={H - Tp - B} /></clipPath></defs>
         <rect x={L} y={Tp} width={W - L - R} height={H - Tp - B} fill="#fff" />

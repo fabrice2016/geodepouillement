@@ -144,7 +144,7 @@ function Detail({ id }: { id: string }) {
               <Field label="Cote de tête (m NGF)"><NumInput className="h-9 border-input bg-transparent text-left" value={sd.zt} decimals={2} onCommit={(v) => actions.updateSondage(sd.id, { zt: v ?? undefined })} placeholder="non nivelé" /></Field>
               <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
                 <Button size="sm" variant="outline" disabled={!isGeoref(project.crs) && !project.planImg} onClick={() => setPick(true)}><MapPin /> Pointer sur la carte</Button>
-                <span className="text-xs text-muted-foreground">{isGeoref(project.crs) || project.planImg ? 'Cliquez l’emplacement sur un fond IGN, OpenStreetMap ou sur votre plan de masse : X et Y sont renseignés.' : 'Choisissez un repère géoréférencé (Couches & paramètres › Projet) ou importez un plan de masse (Plan d’implantation).'}</span>
+                <span className="text-xs text-muted-foreground">{isGeoref(project.crs) || project.planImg ? 'Cliquez l’emplacement sur un fond IGN, OpenStreetMap ou sur votre plan de masse : X et Y sont renseignés.' : 'Choisissez un repère géoréférencé (Formations & faciès › Projet) ou importez un plan de masse (Plan d’implantation).'}</span>
               </div>
             </CardContent>
           </Card>
@@ -177,13 +177,13 @@ function Detail({ id }: { id: string }) {
             </CardHeader>
             <CardContent>
               {!project.layers.length ? (
-                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune couche définie. « Strate » crée une première couche (« Couche 1 ») que vous pourrez renommer et décrire dans <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setPage('referentiel')}>Couches &amp; paramètres</button>.</div>
+                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucun faciès défini. « Strate » crée un premier faciès (« Couche 1 ») que vous pourrez renommer et décrire dans <button className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setPage('referentiel')}>Formations &amp; paramètres</button>.</div>
               ) : !sorted.length ? (
                 <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune strate : ajoutez-en une avec « Strate ».</div>
               ) : (
                 <div onKeyDown={(e) => gridKeyDown(e, { addRow: () => actions.addStratum(sd.id), insertRow: (r) => { const t = sorted[r]; if (t) actions.splitStratum(sd.id, t.id, (t.top + t.base) / 2) }, deleteRow: (r) => { const t = sorted[r]; if (t) actions.deleteStratum(sd.id, t.id) } })}>
                 <Table>
-                  <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead>Couche</TableHead><TableHead className="min-w-40"><span className="flex items-center gap-1">Stratigraphie<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre lithologie et stratigraphie" title="Transférer entre lithologie et stratigraphie"><ArrowLeftRight /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{([['toStrat', 'Lithologie → stratigraphie'], ['toLitho', 'Stratigraphie → lithologie']] as const).map(([dir, lab]) => [sd.id as string | null, null].map((who) => <DropdownMenuItem key={dir + (who ?? 'all')} onSelect={() => { const n = actions.transferStrat(who, dir); toast.success(`${lab} : ${n} strate(s) modifiée(s)`, { description: (who ? 'Ce sondage.' : 'Tous les sondages du projet.') + (dir === 'toLitho' ? ' Les couches absentes du profil sont créées.' : '') + ' Ctrl+Z pour annuler.' }) }}>{lab} ({who ? 'ce sondage' : 'tous les sondages'})</DropdownMenuItem>))}</DropdownMenuContent></DropdownMenu></span></TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
+                  <TableHeader><TableRow><TableHead className="w-14 px-1"><span className="sr-only">Ordre</span></TableHead><TableHead>Faciès</TableHead><TableHead className="min-w-40"><span className="flex items-center gap-1">Stratigraphie<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="h-6 w-6" aria-label="Transférer entre lithologie et stratigraphie" title="Transférer entre lithologie et stratigraphie"><ArrowLeftRight /></Button></DropdownMenuTrigger><DropdownMenuContent align="start">{([['toStrat', 'Lithologie → stratigraphie'], ['toLitho', 'Stratigraphie → lithologie']] as const).map(([dir, lab]) => [sd.id as string | null, null].map((who) => <DropdownMenuItem key={dir + (who ?? 'all')} onSelect={() => { const n = actions.transferStrat(who, dir); toast.success(`${lab} : ${n} strate(s) modifiée(s)`, { description: (who ? 'Ce sondage.' : 'Tous les sondages du projet.') + (dir === 'toLitho' ? ' Les faciès absents du profil sont créés.' : '') + ' Ctrl+Z pour annuler.' }) }}>{lab} ({who ? 'ce sondage' : 'tous les sondages'})</DropdownMenuItem>))}</DropdownMenuContent></DropdownMenu></span></TableHead><TableHead className="w-24 text-right">Toit (m)</TableHead><TableHead className="w-24 text-right">Base (m)</TableHead><TableHead className="w-20 text-right">Ép. (m)</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
                   <TableBody>
                     {sorted.map((t, i) => {
                       const prev = sorted[i - 1]
@@ -373,7 +373,7 @@ function StratCell({ value, options, onChange, auto }: { value: string; options:
     <Select value={value || STRAT_NONE} onValueChange={(v) => (v === STRAT_NEW ? setTyping(true) : onChange(v === STRAT_NONE ? '' : v))}>
       <SelectTrigger aria-label="Unité stratigraphique" className="h-8 border-transparent bg-transparent shadow-none hover:border-input"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value={STRAT_NONE}><span className="text-muted-foreground">{auto ? `${auto} (formation de la couche)` : '— aucune —'}</span></SelectItem>
+        <SelectItem value={STRAT_NONE}><span className="text-muted-foreground">{auto ? `${auto} (formation du faciès)` : '— aucune —'}</span></SelectItem>
         {list.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
         <SelectItem value={STRAT_NEW}>＋ Nouvelle unité…</SelectItem>
       </SelectContent>

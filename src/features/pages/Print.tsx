@@ -177,7 +177,7 @@ export function PrintPage() {
       </div>
       <div className={cn('grid min-h-0 flex-1', C.hide ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
         <div ref={wrapRef} className="min-h-0 overflow-auto bg-muted/30 p-3 scroll-thin">
-          {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de couche, la nappe ou le bord d’un en-tête de colonne (largeur) ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
+          {built?.html && <p className="mx-auto mb-2 flex max-w-3xl items-center justify-center gap-1.5 rounded-md bg-card/80 px-3 py-1.5 text-center text-xs text-muted-foreground"><MousePointerClick className="h-3.5 w-3.5 shrink-0" />Aperçu interactif : glissez une limite de faciès, la nappe ou le bord d’un en-tête de colonne (largeur) ; cliquez une couche, la nappe, un point ou une étiquette d’essai, ou un en-tête de piste pour le modifier.</p>}
           <div id="print-area" className="cpages" style={{ ['--z' as string]: C.zoom || 1, touchAction: 'none' }} {...inter.handlers} dangerouslySetInnerHTML={pagesHtml} />
           {inter.dialog}
           {!built?.html && <EmptyState icon={<Layers />} title="Cochez au moins une coupe à afficher" />}
@@ -282,9 +282,9 @@ export function PrintPage() {
             </div>)}
 
             <Avance id="cp-style" label="Mise en forme : figurés, apparence, modèles">
-            {section('lith', '6 · Couches : noms et figurés', <div className="space-y-3">
+            {section('lith', '6 · Faciès : noms et figurés', <div className="space-y-3">
               {(A().CP_GF_LIT as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couches ({lays.length})</div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Faciès ({lays.length})</div>
               {lays.map((l) => { const lc = C.lit[l.id] ?? {}; const L = project.layers.find((x) => x.id === l.id); return (
                 <div key={l.id} className="rounded-lg border p-2">
                   <LitEdit compact layer={{ ...l, litho: L?.litho }} lc={lc} set={(p) => setC({ lit: { ...C.lit, [l.id]: { ...lc, ...p } } })} />

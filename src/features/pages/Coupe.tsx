@@ -187,7 +187,7 @@ function Toolbar({ fit, exportSvg, active }: { fit: () => void; exportSvg: () =>
         </Tip>
       )}
       {multi && (
-        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Couches">
+        <ul className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Légende">
           {legende(PA.layers).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-1.5 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}
         </ul>
       )}
@@ -288,7 +288,7 @@ export function SingleView({ project, sd, svgRef, hoverZ, setHoverZ, selId, setS
       {ticks.map((t) => (<g key={t}><line x1={AXW - 4} x2={W - 10} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" strokeDasharray={Number.isInteger(t) ? undefined : '1 4'} opacity={Number.isInteger(t) ? 0.9 : 0.6} /><text x={AXW - 8} y={y(t) + 3.5} textAnchor="end" fontSize={10} fill="hsl(var(--muted-foreground))">{lab(t)}</text></g>))}
 
       <text x={AXW + LW / 2} y={yTop - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--muted-foreground))">Lithologie</text>
-      <text x={AXW + LW + NW / 2} y={yTop - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--muted-foreground))">Nom de la couche</text>
+      <text x={AXW + LW + NW / 2} y={yTop - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="hsl(var(--muted-foreground))">Faciès</text>
       {/* lithologie */}
       <g>
         {strata.map((t) => {
@@ -582,7 +582,7 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
       {!multi && (
         <Card className="mb-3"><CardContent className="p-3">
           <div className="mb-2 text-xs font-medium text-muted-foreground">Au curseur</div>
-          {hoverZ === null ? <p className="text-sm text-muted-foreground">Survolez la coupe pour lire la profondeur, la couche, les contraintes et les mesures proches.</p> : (
+          {hoverZ === null ? <p className="text-sm text-muted-foreground">Survolez la coupe pour lire la profondeur, le faciès, les contraintes et les mesures proches.</p> : (
             <div className="space-y-2.5 text-sm">
               <div className="flex items-baseline justify-between"><span className="num text-lg font-semibold">{fmtNum(hoverZ)} m</span>{L && <span className="flex items-center gap-1.5 text-xs"><Swatch color={L.color} />{L.name}</span>}</div>
               {st && <dl className="grid grid-cols-3 gap-1 rounded-md bg-muted/50 p-2 text-center text-xs"><div><dt className="text-muted-foreground">σv0</dt><dd className="num font-medium">{fmtNum(st.sv, 0)}</dd></div><div><dt className="text-muted-foreground">u0</dt><dd className="num font-medium">{fmtNum(st.u, 0)}</dd></div><div><dt className="text-muted-foreground">σ’v0</dt><dd className="num font-medium">{fmtNum(st.eff, 0)}</dd></div><div className="col-span-3 text-[11px] text-muted-foreground">kPa</div></dl>}
@@ -592,7 +592,7 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
         </CardContent></Card>
       )}
       {!floating && <Card><CardContent className="p-3">
-        <div className="mb-2 text-xs font-medium text-muted-foreground">Couches</div>
+        <div className="mb-2 text-xs font-medium text-muted-foreground">Légende</div>
         <NomCoucheToggle className="mb-2 flex flex-wrap items-center gap-y-1" />
         <ul className="space-y-1">{legende(PA.layers.filter((l) => (multi ? true : sd.strata.some((t) => t.layerId === l.id)))).slice(0, 14).map((l) => <li key={l.id} className="flex items-center gap-2 text-xs"><Swatch color={l.color} className="h-3.5 w-3.5" />{l.name}</li>)}</ul>
         <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground"><Droplets className="mt-0.5 h-3 w-3 shrink-0" />Glisser une limite · double-clic dans une strate : la scinder · double-clic sur une limite : fusionner · Maj : pas de 1 cm.</p>

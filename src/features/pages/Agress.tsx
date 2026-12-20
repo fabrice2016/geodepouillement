@@ -42,8 +42,8 @@ export function agressByLayer(p: Project, list: Sondage[], m: Milieu, off: strin
     if (off.includes(agKey(m, sd, r))) return
     const q = classify(m, r); if (!q.n) return
     const zm = ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z, L = layerAt(p, sd, zm)
-    const k = L?.name.trim().toLowerCase() ?? '(hors couche)'
-    const g = out.get(k) ?? { name: L?.name ?? '(hors couche)', cls: 0, n: 0 }
+    const k = L?.name.trim().toLowerCase() ?? '(hors faciès)'
+    const g = out.get(k) ?? { name: L?.name ?? '(hors faciès)', cls: 0, n: 0 }
     g.cls = Math.max(g.cls, q.cls); g.n++; out.set(k, g)
   }))
   return out
@@ -62,7 +62,7 @@ export function AgressPage() {
 
   return (
     <div className="space-y-5 p-3">
-      <PageHeader title="Essais au laboratoire" description="Synthèse par couche des essais de laboratoire, et agressivité des sols et eaux souterraines vis-à-vis du béton : classes d’exposition XA1 à XA3 selon la NF EN 206 (tableau 2), calculées à partir des analyses de laboratoire. Importez directement les rapports d’essai PDF (ALS et formats voisins)."
+      <PageHeader title="Essais au laboratoire" description="Synthèse par faciès des essais de laboratoire, et agressivité des sols et eaux souterraines vis-à-vis du béton : classes d’exposition XA1 à XA3 selon la NF EN 206 (tableau 2), calculées à partir des analyses de laboratoire. Importez directement les rapports d’essai PDF (ALS et formats voisins)."
         actions={<>
           {(nSol > 0 || nEau > 0) && <Button variant="outline" onClick={() => copyReport(project, list)}><Copy /> Copier pour Word</Button>}
           <Button variant="outline" onClick={() => { useUI.getState().set({ mesuresTest: 'agsol' }); useUI.getState().setPage('mesures') }}><Table2 /> Saisie manuelle</Button>
@@ -102,7 +102,7 @@ function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: 
   const rows = all.filter((x) => !off.includes(x.k))
   const del = (sdId: string, i: number) => useProject.getState().edit((d) => { const s = d.sondages.find((q) => q.id === sdId); s?.data[key]?.splice(i, 1) })
   // colonnes (clé préfixée par le milieu : masquer SO4 des sols ne masque pas celui des eaux)
-  const COLS: [string, string][] = [['sd', 'Sondage'], ['z', 'Profondeur (m)'], ['couche', 'Couche'], ...crit.map((c) => [c.k, c.l] as [string, string]), ...(m === 'sol' ? [['MS', 'Mat. sèche']] as [string, string][] : []), ['cls', 'Classe NF EN 206'], ['lab', 'Classe labo']]
+  const COLS: [string, string][] = [['sd', 'Sondage'], ['z', 'Profondeur (m)'], ['couche', 'Faciès'], ...crit.map((c) => [c.k, c.l] as [string, string]), ...(m === 'sol' ? [['MS', 'Mat. sèche']] as [string, string][] : []), ['cls', 'Classe NF EN 206'], ['lab', 'Classe labo']]
   const show = (k: string) => !hid.includes(m + ':' + k)
   const zTxt = (r: Row) => fmtNum(r.z, 2) + (ok(r.zb) ? ` → ${fmtNum(r.zb as number, 2)}` : '')
   const lay = (sd: Sondage, r: Row) => layerAt(project, sd, zMid(r))
@@ -134,7 +134,7 @@ function ResultTable({ m, project, list }: { m: Milieu; project: Project; list: 
       <div className="overflow-x-auto scroll-thin">
         <table className="w-full text-sm">
           <thead className="bg-[#3398a8] text-xs text-white"><tr>
-            {show('sd') && <th className="px-3 py-2 text-left">Sondage</th>}{show('z') && <th className="px-3 py-2 text-left">Profondeur (m)</th>}{show('couche') && <th className="px-3 py-2 text-left">Couche</th>}
+            {show('sd') && <th className="px-3 py-2 text-left">Sondage</th>}{show('z') && <th className="px-3 py-2 text-left">Profondeur (m)</th>}{show('couche') && <th className="px-3 py-2 text-left">Faciès</th>}
             {crit.map((c) => show(c.k) && <th key={c.k} className="px-3 py-2 text-center">{c.l}{c.u ? <span className="block font-normal opacity-80">{c.u}</span> : null}</th>)}
             {m === 'sol' && show('MS') && <th className="px-3 py-2 text-center">Mat. sèche<span className="block font-normal opacity-80">%</span></th>}
             {show('cls') && <th className="px-3 py-2 text-center">Classe NF EN 206</th>}{show('lab') && <th className="px-3 py-2 text-center">Classe labo</th>}<th className="w-8" />
@@ -170,12 +170,12 @@ function LayerSummary({ project, list }: { project: Project; list: Sondage[] }) 
   const eauMax = eau.size ? Math.max(...[...eau.values()].map((q) => q.cls)) : null
   return (
     <Card className="p-4">
-      <div className="mb-2 text-sm font-semibold">Synthèse par couche</div>
+      <div className="mb-2 text-sm font-semibold">Synthèse par faciès</div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {[...sol.values()].map((g) => <div key={g.name} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"><span><b className="font-medium">{g.name}</b><span className="block text-xs text-muted-foreground">{agressPhrase('sol', g.cls)} · {g.n} éch.</span></span><XaBadge k={g.cls} /></div>)}
         {eauMax !== null && <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2563eb]/30 bg-[#2563eb]/5 px-3 py-2 text-sm"><span><b className="font-medium">Eaux souterraines</b><span className="block text-xs text-muted-foreground">{agressPhrase('eau', eauMax)}</span></span><XaBadge k={eauMax} /></div>}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Classe la plus sévère des échantillons de chaque couche ; elle est reprise dans les commentaires du modèle géotechnique (page Synthèse).</p>
+      <p className="mt-2 text-xs text-muted-foreground">Classe la plus sévère des échantillons de chaque faciès ; elle est reprise dans les commentaires du modèle géotechnique (page Synthèse).</p>
     </Card>
   )
 }
@@ -208,7 +208,7 @@ function Thresholds() {
 /** Tableaux de rapport (format bureau d'études) et conclusion, copiés en HTML pour Word */
 async function copyReport(p: Project, list: Sondage[]) {
   const used = p.layers.filter((l) => list.some((s) => s.strata.some((t) => t.layerId === l.id)))
-  const form = (sd: Sondage, r: Row) => { const L = layerAt(p, sd, ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z); const i = used.findIndex((l) => l.id === L?.id); return L ? `Couche ${i}` + (L.name ? ` (${L.name})` : '') : '—' }
+  const form = (sd: Sondage, r: Row) => { const L = layerAt(p, sd, ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z); const i = used.findIndex((l) => l.id === L?.id); return L ? `Faciès ${i}` + (L.name ? ` (${L.name})` : '') : '—' }
   const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:6px 8px;border:1px solid #555">${t}</th>`
   const td = (t: string, extra = '') => `<td style="padding:6px 8px;border:1px solid #555;text-align:center${extra}">${t}</td>`
   const cls = (k: number) => td(XA_LABEL[k], `;background:${k ? XA_COL[k] : '#c5df9e'};font-weight:bold`)
