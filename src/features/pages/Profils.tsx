@@ -104,6 +104,24 @@ export function ProfilsPage() {
     depOf(project).essais.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === test && d < dmin) { dmin = d; best = e.id } })
     return best
   }
+  // mesures pressiométriques saisies directement dans le sondage (sans essai brut) : cliquables, converties en essais au premier clic
+  const sansEssai = (test: string, sdId: string) => test === 'pressio' && !depOf(project).essais.some((e) => e.sd === sdId && e.key === 'pressio') && !!list.find((q) => q.id === sdId)?.data.pressio?.length
+  const cliquable = (test: string, sdId: string, z: number) => !!essaiAt(test, sdId, z) || sansEssai(test, sdId)
+  const ouvrirPt = (ev: React.MouseEvent, test: string, sdId: string, z: number, o: NonNullable<typeof cur>) => {
+    let eid: string | null = essaiAt(test, sdId, z)
+    if (!eid && sansEssai(test, sdId)) {
+      ev.stopPropagation()
+      const p = useProject.getState().project, sd = p.sondages.find((q) => q.id === sdId)!
+      const P = paramsOf('pressio') ?? [], pls = P.find((q) => q.id === 'Pls'), pfs = P.find((q) => q.id === 'Pfs')
+      const items = (sd.data.pressio ?? []).map((r) => ({ sondage: sd.name, row: { z: r.z, EM: r.EM ?? null, Pl: r.Pl ?? null, Pf: r.Pf ?? null, Pls: pls ? pv('pressio', pls, r, { proj: p, sd }) : null, Pfs: pfs ? pv('pressio', pfs, r, { proj: p, sd }) : null } }))
+      rawActions.importBilan(items, { replace: false, create: false }, `(mesures de ${sd.name})`)
+      const es = depOf(useProject.getState().project).essais
+      let dmin = 0.051
+      es.forEach((e) => { const d = Math.abs(e.z - z); if (e.sd === sdId && e.key === 'pressio' && d < dmin) { dmin = d; eid = e.id } })
+      toast.info(`${sd.name} : ${items.length} mesures converties en essais`, { description: 'Mesures saisies sans essai brut : elles deviennent des essais retenus, valeurs inchangées, pour pouvoir changer leur statut (Ctrl+Z pour annuler).' })
+    }
+    ouvrir(ev, eid, o)
+  }
   const ouvrir = (ev: React.MouseEvent, eid: string | null, o: NonNullable<typeof cur>) => { if (!eid) return; ev.stopPropagation(); setMenu({ x: ev.clientX, y: ev.clientY, eid, pid: o.param.id, pl: o.param.l }) }
   const horsV = hors.filter((h) => on(h.sd))
   const HCOL = { ecarte: '#6b7280', revoir: '#ea580c', param: '#7c3aed' } as Record<string, string> // gris : essai écarté, orange : à revoir, violet : ce paramètre seul écarté
@@ -237,7 +255,7 @@ export function ProfilsPage() {
                     {j === 0 && vue === 'sd' && P.xs[0].s.strata.filter((t) => t.base > t.top && fg.has(t.layerId)).map((t) => <rect key={'f' + t.id} x={cx0 + 1} y={Yp(t.top)} width={7} height={Math.max(0, Yp(Math.min(t.base, zmax)) - Yp(t.top))} fill={fg.fill(t.layerId)} pointerEvents="none" />)}
                     {xs.map((x) => <g key={x.s.id}>
                       {x.pts.length > 1 && <polyline fill="none" stroke={colOf(x)} strokeWidth={1.8} strokeDasharray={vue === 'grp' ? dashOf(x) : undefined} strokeLinejoin="round" points={x.pts.map((p) => `${Xp(p.v)},${Yp(p.z)}`).join(' ')} />}
-                      {echant(x).map((p, k) => { const eid = essaiAt(d.o.test, x.s.id, p.z); return <g key={k} style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid, d.o) : undefined}><Mark k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />{eid && <circle cx={Xp(p.v)} cy={Yp(p.z)} r={6} fill="transparent" />}</g> })}
+                      {echant(x).map((p, k) => { const eid = cliquable(d.o.test, x.s.id, p.z); return <g key={k} style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrirPt(ev, d.o.test, x.s.id, p.z, d.o) : undefined}><Mark k={x.i} x={Xp(p.v)} y={Yp(p.z)} col={colOf(x)} />{eid && <circle cx={Xp(p.v)} cy={Yp(p.z)} r={6} fill="transparent" />}</g> })}
                     </g>)}
                     {d.hv.filter((h) => ids.has(h.sd) && (!d.lg || h.v > 0)).map((h) => { const cx = Math.max(cx0, Math.min(cx1, Xp(h.v))), cy = Yp(h.z); return (
                       <g key={h.eid} style={{ cursor: 'pointer' }} onClick={(ev) => ouvrir(ev, h.eid, d.o)}>
@@ -246,7 +264,7 @@ export function ProfilsPage() {
                         <title>{`${HTXT[h.st]} · z=${fmtNum(h.z)} m · ${fmtV(h.v)} : cliquer pour changer le statut`}</title>
                       </g>) })}
                     {!xs.some((x) => x.pts.length) && <text x={(cx0 + cx1) / 2} y={(y0 + y1) / 2} textAnchor="middle" fontSize={10} fill="hsl(var(--muted-foreground))">aucune mesure</text>}
-                    {labs.map((q, k) => { const eid = essaiAt(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrir(ev, eid, d.o) : undefined}>{q.t}</text> })}
+                    {labs.map((q, k) => { const eid = cliquable(d.o.test, q.sd, q.z); return <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={9.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" style={eid ? { cursor: 'pointer' } : undefined} onClick={eid ? (ev) => ouvrirPt(ev, d.o.test, q.sd, q.z, d.o) : undefined}>{q.t}</text> })}
                   </g>
                 )
               })}
@@ -342,9 +360,9 @@ export function ProfilsPage() {
             {lab !== 'none' && (act || !env) && placer(
               (act ? shown.filter((x) => x.s.id === act) : shown).flatMap((x) => echant(x).map((p) => ({ px: X(p.v), py: Y(p.z), t: texte(x, p), c: colOf(x), sd: x.s.id, z: p.z }))),
               shown.map((x) => x.pts.map((p) => [X(p.v), Y(p.z)] as Pt)), [L + 1, T + 1, W - R - 1, H - B - 1], act ? 11.5 : 10.5,
-            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" {...(editing || CAT[cur.test]?.profile ? { pointerEvents: 'none' } : { style: { cursor: 'pointer' }, onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(), onClick: (ev: React.MouseEvent) => ouvrir(ev, essaiAt(cur.test, q.sd, q.z), cur) })}>{q.t}</text>)}
+            ).map((q, k) => <text key={'t' + k} x={q.x} y={q.y} textAnchor="start" fontSize={act ? 11.5 : 10.5} fontWeight={600} fill={q.c} stroke="hsl(var(--card))" strokeWidth={3} paintOrder="stroke" {...(editing || CAT[cur.test]?.profile ? { pointerEvents: 'none' } : { style: { cursor: 'pointer' }, onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(), onClick: (ev: React.MouseEvent) => ouvrirPt(ev, cur.test, q.sd, q.z, cur) })}>{q.t}</text>)}
             {/* points cliquables : statut de l'essai */}
-            {!editing && !CAT[cur.test]?.profile && shown.flatMap((x) => echant(x).map((p, k) => <circle key={'h' + x.s.id + k} cx={X(p.v)} cy={Y(p.z)} r={6} fill="transparent" style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, essaiAt(cur.test, x.s.id, p.z), cur)}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtV(p.v)} : cliquer pour retenir, mettre à revoir ou écarter l’essai`}</title></circle>))}
+            {!editing && !CAT[cur.test]?.profile && shown.flatMap((x) => echant(x).map((p, k) => <circle key={'h' + x.s.id + k} cx={X(p.v)} cy={Y(p.z)} r={6} fill="transparent" style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrirPt(ev, cur.test, x.s.id, p.z, cur)}><title>{`${x.s.name} · z=${fmtNum(p.z)} m · ${fmtV(p.v)} : cliquer pour retenir, mettre à revoir ou écarter l’essai`}</title></circle>))}
             {!editing && horsV.filter((h) => !useLog || h.v > 0).map((h) => { const cx = Math.max(L, Math.min(W - R, X(h.v))), cy = Y(h.z); return (
               <g key={h.eid} style={{ cursor: 'pointer' }} onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => ouvrir(ev, h.eid, cur)}>
                 <circle cx={cx} cy={cy} r={4.2} fill={HFOND[h.st]} stroke={HCOL[h.st]} strokeWidth={1.8} strokeDasharray={h.st === 'param' ? '2.5 1.5' : undefined} />
