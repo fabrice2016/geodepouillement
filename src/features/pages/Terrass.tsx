@@ -247,6 +247,34 @@ export function TerrassPage() {
       <PhaseFlottante />
       <ProfilEncart project={project} list={filtree} className="fixed bottom-12 right-4 print:hidden" />
 
+      {t.plats.length > 0 && <Tabs value={onglet} onValueChange={(v) => { setOnglet(v); if (pVues.plie) pVues.basculer() }}>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={pVues.basculer} aria-expanded={!pVues.plie} aria-label={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} title={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} className="rounded-md p-1 text-muted-foreground hover:bg-accent"><ChevronDown className={cn('h-4 w-4 transition-transform', pVues.plie && '-rotate-90')} /></button>
+          <TabsList data-tonglets>
+            <TabsTrigger value="coupe">Coupe</TabsTrigger>
+            <TabsTrigger value="dessus">Vue de dessus</TabsTrigger>
+            <TabsTrigger value="3d">3D</TabsTrigger>
+          </TabsList>
+        </div>
+        {!pVues.plie && <>
+        <TabsContent value="coupe">
+          <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z === null ? z : Math.round((z + sousSols(q).n * sousSols(q).h) * 1000) / 1000 })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
+        </TabsContent>
+        <TabsContent value="dessus">
+          {modele ? <>{sansXY && <Avert />}<TerrassPlan project={project} m={modele} hSem={hSem} /></> : <SansModele />}
+        </TabsContent>
+        <TabsContent value="3d">
+          {modele ? <>{sansXY && <Avert />}<Card className="overflow-hidden">
+            <div className="border-b px-4 py-3"><h2 className="text-sm font-semibold">Bloc 3D des terrassements</h2></div>
+            <PhaseBar />
+            <React.Suspense fallback={<div className="grid h-[560px] place-items-center text-sm text-muted-foreground">Chargement de la 3D…</div>}>
+              <TerrassScene3D project={project} m={modele} hSem={hSem} />
+            </React.Suspense>
+          </Card></> : <SansModele />}
+        </TabsContent>
+        </>}
+      </Tabs>}
+
       <Card className="overflow-hidden">
         <div className={cn('flex flex-wrap items-center gap-2 px-4 py-3', !pPlats.plie && 'border-b')}>
           <TitrePli titre="Plateformes projetées" {...pPlats} />
@@ -503,33 +531,6 @@ export function TerrassPage() {
           <p className="border-t px-4 py-2 text-xs text-muted-foreground">Épaisseurs moyennes aux sondages de chaque plateforme × surface saisie : ordre de grandeur, à affiner avec un modèle de terrain. Les couches à purger sont évacuées ; transport = (à évacuer + excédent réutilisable) × foisonnement. Classe GTR : la plus fréquente sur les PV de granulométrie de la couche.</p>
           </>}
         </Card>
-        <Tabs value={onglet} onValueChange={(v) => { setOnglet(v); if (pVues.plie) pVues.basculer() }}>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={pVues.basculer} aria-expanded={!pVues.plie} aria-label={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} title={pVues.plie ? 'Déplier les vues' : 'Replier les vues'} className="rounded-md p-1 text-muted-foreground hover:bg-accent"><ChevronDown className={cn('h-4 w-4 transition-transform', pVues.plie && '-rotate-90')} /></button>
-            <TabsList data-tonglets>
-              <TabsTrigger value="coupe">Coupe</TabsTrigger>
-              <TabsTrigger value="dessus">Vue de dessus</TabsTrigger>
-              <TabsTrigger value="3d">3D</TabsTrigger>
-            </TabsList>
-          </div>
-          {!pVues.plie && <>
-          <TabsContent value="coupe">
-            <TerrassCoupe project={project} lignes={lignes} hMax={hMax} hSem={hSem} absc={absc} absProfil={profOn} onFini={(id, z) => editT((x) => { const q = x.plats.find((pl) => pl.id === id); if (q) q.zFini = z === null ? z : Math.round((z + sousSols(q).n * sousSols(q).h) * 1000) / 1000 })} onAssise={(id, z) => editT((x) => { if (z === null) { if (x.assise) delete x.assise[id] } else (x.assise ??= {})[id] = z })} />
-          </TabsContent>
-          <TabsContent value="dessus">
-            {modele ? <>{sansXY && <Avert />}<TerrassPlan project={project} m={modele} hSem={hSem} /></> : <SansModele />}
-          </TabsContent>
-          <TabsContent value="3d">
-            {modele ? <>{sansXY && <Avert />}<Card className="overflow-hidden">
-              <div className="border-b px-4 py-3"><h2 className="text-sm font-semibold">Bloc 3D des terrassements</h2></div>
-              <PhaseBar />
-              <React.Suspense fallback={<div className="grid h-[560px] place-items-center text-sm text-muted-foreground">Chargement de la 3D…</div>}>
-                <TerrassScene3D project={project} m={modele} hSem={hSem} />
-              </React.Suspense>
-            </Card></> : <SansModele />}
-          </TabsContent>
-          </>}
-        </Tabs>
       </>}
     </div>
   )
