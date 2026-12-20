@@ -63,6 +63,8 @@ interface Prefs {
   coupeProfil: { on: boolean; az: number | null; /** encart du plan affiché (le fermer garde l'ordre du profil) */ encart?: boolean; /** longueur du profil côtés A et B (m depuis le pivot) : les sondages au-delà sont exclus */ lim?: { a: number | null; b: number | null } | null }
   synthScope: string // 'all' | 'grp:<nom>' | 'sd:<id>'
   synthCompact: boolean
+  /** synthèse globale par couche (défaut) ou par formation (colonne Formation des couches) */
+  synthBy: 'couche' | 'formation'
   planLabels: boolean
   /** quadrillage en coordonnées du plan d'implantation (lignes et valeurs) */
   planGrid?: boolean
@@ -107,7 +109,7 @@ interface Prefs {
 }
 const defaults: Prefs = {
   labHideCols: [], labOffTests: [], agHideCols: [], agOff: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
-  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, nomCouche: 'strat', coupeProfil: { on: false, az: null }, synthScope: 'all', synthCompact: false, planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
+  coupeAxis: 'depth', coupeScale: 18, coupeValues: true, nomCouche: 'strat', coupeProfil: { on: false, az: null }, synthScope: 'all', synthCompact: false, synthBy: 'couche', planLabels: true, planBg: PLAN_BG, rawSel: '', cp: CP_INIT, iso: ISO_INIT, seuils: {}, density: 'confort', printLogo: '', printModels: {}, rawMode: 'native', symMap: {}, symCustom: [], pressioSnap: false, printSel: [], printScale: 100, printZ0: null, printZ1: null, printFmt: 'A4', printOri: 'landscape', printMargin: 8, printStep: 0, printAll: false, printValues: true, printHdr: {},
 }
 function load(): Prefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return defaults }

@@ -81,25 +81,27 @@ export function outside(sd: Sondage): Record<string, number> {
 }
 
 /** clsPv : classe GTR la plus fréquente inscrite sur les PV de laboratoire des granulométries de la couche (« G1 », « VC2G1 ins »…), sinon null */
-export interface LayerSummary { name: string; color: string; sondages: string[]; thick: number; groups: TestGroup[]; cross: CrossRes[]; clsPv: string | null; clsPvs: string[]; vbsPv: number | null }
-/** Synthèse globale : toutes les strates de même nom de couche, sur la liste de sondages donnée */
+export interface LayerSummary { name: string; /** couches regroupées (synthèse par formation : les lithologies de la formation) */ couches: string[]; color: string; sondages: string[]; thick: number; groups: TestGroup[]; cross: CrossRes[]; clsPv: string | null; clsPvs: string[]; vbsPv: number | null }
+/** Synthèse globale : toutes les strates de même nom de couche (ou, `by: 'formation'`, de même formation, à défaut le nom de la couche), sur la liste de sondages donnée */
 /** classes distinctes lues sur les PV : les sensibles à l'eau d'abord (hypothèse défavorable), puis les plus fréquentes */
 const distinct = (a: string[]) => { const c = new Map<string, number>(); a.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1)); return [...c.entries()].sort((x, y) => Number(/\sins$/.test(x[0])) - Number(/\sins$/.test(y[0])) || y[1] - x[1]).map((x) => x[0]) }
-export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
-  const map = new Map<string, { name: string; color: string; sondages: Set<string>; thick: number; rows: Record<string, Row[]>; owner: Map<Row, Sondage>; pv: string[]; vbs: number[] }>()
+export function globalSummary(proj: Project, list: Sondage[], opt?: { by?: 'couche' | 'formation' }): LayerSummary[] {
+  const map = new Map<string, { name: string; couches: string[]; color: string; sondages: Set<string>; thick: number; rows: Record<string, Row[]>; owner: Map<Row, Sondage>; pv: string[]; vbs: number[] }>()
   const essais = ((proj as { depouillement?: { essais?: { sd?: string; z: number; key: string; par?: Record<string, unknown> }[] } }).depouillement?.essais) ?? []
   for (const sd of list)
     for (const st of sd.strata) {
       const lay = proj.layers.find((l) => l.id === st.layerId)
       if (!lay) continue
-      const key = lay.name.trim().toLowerCase()
+      const nm = opt?.by === 'formation' ? (lay.form?.trim() || lay.name) : lay.name
+      const key = nm.trim().toLowerCase()
       let g = map.get(key)
       if (!g) {
-        g = { name: lay.name, color: lay.color, sondages: new Set(), thick: 0, rows: {}, owner: new Map(), pv: [], vbs: [] }
+        g = { name: nm, couches: [], color: lay.color, sondages: new Set(), thick: 0, rows: {}, owner: new Map(), pv: [], vbs: [] }
         DATA_KEYS.forEach((k) => (g!.rows[k] = []))
         map.set(key, g)
       }
       g.sondages.add(sd.name)
+      if (!g.couches.includes(lay.name)) g.couches.push(lay.name)
       for (const e of stratumRows(essais.filter((x) => x.key === 'granulo' && x.sd === sd.id) as unknown as Row[], st, sd.strata) as unknown as typeof essais) { const c = e.par?.clsPv, v = e.par?.vbs; if (typeof c === 'string' && c.trim()) g.pv.push(c.trim()); if (typeof v === 'number' && Number.isFinite(v)) g.vbs.push(v) } // même rattachement que les autres essais (base de la dernière strate incluse)
       g.thick += Math.max(0, st.base - st.top)
       for (const k of DATA_KEYS)
@@ -108,7 +110,7 @@ export function globalSummary(proj: Project, list: Sondage[]): LayerSummary[] {
   const res: LayerSummary[] = []
   for (const g of map.values()) {
     const groups = groupsFromRows(g.rows, (r) => ({ proj, sd: g.owner.get(r)! }))
-    res.push({ name: g.name, color: g.color, sondages: [...g.sondages], thick: g.thick, groups, cross: crossOf(groups), clsPv: distinct(g.pv)[0] ?? null, clsPvs: distinct(g.pv), vbsPv: g.vbs.length ? g.vbs.reduce((s, v) => s + v, 0) / g.vbs.length : null })
+    res.push({ name: g.name, couches: g.couches, color: g.color, sondages: [...g.sondages], thick: g.thick, groups, cross: crossOf(groups), clsPv: distinct(g.pv)[0] ?? null, clsPvs: distinct(g.pv), vbsPv: g.vbs.length ? g.vbs.reduce((s, v) => s + v, 0) / g.vbs.length : null })
   }
   return res
 }

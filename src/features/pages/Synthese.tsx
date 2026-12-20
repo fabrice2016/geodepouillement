@@ -27,15 +27,16 @@ import { ModeleGeoCard } from './ModeleGeo'
 import { CasagrandeCard } from './Casagrande'
 import { SynthGraphsCard } from './SynthGraphs'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const SY_COLS: [string, string][] = [['n', 'n (nombre de valeurs)'], ['mean', 'Moyenne'], ['std', 'Écart-type σ'], ['min', 'Min'], ['max', 'Max'], ['harm', 'Moyenne harmonique'], ['geo', 'Moyenne géométrique'], ['range', 'Étendue']]
 
-interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[] }
+interface Block { key: string; title: string; subtitle: string; color: string; groups: TestGroup[]; cross: CrossRes[]; /** couches regroupées (synthèse par formation) */ couches?: string[] }
 
 export function SynthesePage() {
   const { project, list: tous, filter } = useVisible()
   const { ordered: visible, on: profOn, exclus } = useOrdreProfil(project, tous) // profil sur le plan raccourci : synthèse sur les sondages entre A et B
-  const { synthScope, set, hid, off } = useUI(useShallow((s) => ({ synthScope: s.synthScope, set: s.set, hid: s.syHideCols, off: s.syOffTests })))
+  const { synthScope, set, hid, off, synthBy } = useUI(useShallow((s) => ({ synthScope: s.synthScope, set: s.set, hid: s.syHideCols, off: s.syOffTests, synthBy: s.synthBy ?? 'couche' })))
   const [q, setQ] = React.useState('')
   // La portée suit le filtre de groupe de la barre du haut ; ici on peut seulement se limiter à un sondage visible
   const scope = synthScope.startsWith('sd:') && visible.some((s) => 'sd:' + s.id === synthScope) ? synthScope : 'all'
@@ -49,8 +50,10 @@ export function SynthesePage() {
         return { key: st.id, title: l?.name ?? '?', subtitle: `${fmtNum(st.top)} – ${fmtNum(st.base)} m · ép. ${fmtNum(st.base - st.top)} m`, color: l?.color ?? '#ccc', groups: sum.groups, cross: sum.cross }
       })
     }
-    return globalSummary(project, visible).map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m`, color: g.color, groups: g.groups, cross: g.cross }))
-  }, [project, scope, visible])
+    const order = project.layers.map((l) => (synthBy === 'formation' ? l.form?.trim() || l.name : l.name).trim().toLowerCase())
+    return globalSummary(project, visible, { by: synthBy }).sort((a, b) => order.indexOf(a.name.trim().toLowerCase()) - order.indexOf(b.name.trim().toLowerCase()))
+      .map((g) => ({ key: g.name, title: g.name, subtitle: `${g.sondages.length} sondage(s) · ép. cumulée ${fmtNum(g.thick, 1)} m${synthBy === 'formation' && (g.couches.length > 1 || g.couches[0] !== g.name) ? ` · couches : ${g.couches.join(', ')}` : ''}`, color: g.color, groups: g.groups, cross: g.cross, couches: g.couches }))
+  }, [project, scope, visible, synthBy])
 
   const scopeList = React.useMemo(() => scope.startsWith('sd:') ? visible.filter((s) => 'sd:' + s.id === scope) : visible, [visible, scope])
   const guide = React.useMemo(() => gdSynthese(project, scopeList), [project, scopeList])
@@ -60,7 +63,7 @@ export function SynthesePage() {
 
   return (
     <div className="space-y-5 p-3">
-      <PageHeader title="Synthèse par couche" description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
+      <PageHeader title={synthBy === 'formation' && scope === 'all' ? 'Synthèse par formation' : 'Synthèse par couche'} description="Statistiques des mesures (n, moyenne, écart-type, extrêmes, moyennes harmonique et géométrique) pour chaque couche ou chaque formation, sur les sondages affichés (filtre de groupe en haut) ou un seul sondage."
         actions={<>
           <OuvrageSelect project={project} />
           <ProfilBouton />
@@ -77,6 +80,10 @@ export function SynthesePage() {
             <SelectGroup><SelectLabel>Sondages (par strate)</SelectLabel>{visible.map((s) => <SelectItem key={s.id} value={'sd:' + s.id}>{s.name}</SelectItem>)}</SelectGroup>
           </SelectContent>
         </Select>
+        {scope === 'all' && <ToggleGroup type="single" value={synthBy} onValueChange={(v) => v && set({ synthBy: v as 'couche' | 'formation' })} aria-label="Regroupement de la synthèse">
+          <ToggleGroupItem value="couche" title="Une synthèse par couche">Par couche</ToggleGroupItem>
+          <ToggleGroupItem value="formation" title="Couches de même formation (colonne Formation, page Couches & paramètres) regroupées ; sans formation saisie, la couche reste seule">Par formation</ToggleGroupItem>
+        </ToggleGroup>}
         <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <ColsTestsMenu cols={SY_COLS} hiddenCols={hid} onCols={(v) => set({ syHideCols: v })} tests={allTests} offTests={off} onTests={(v) => set({ syOffTests: v })} />
       </div>
@@ -88,7 +95,7 @@ export function SynthesePage() {
       {!shown.length ? (
         <EmptyState icon={<BarChart3 />} title="Rien à synthétiser" description={project.sondages.length ? 'Aucune mesure ne tombe dans une strate pour cette portée. Vérifiez que les sondages ont des strates et des mesures (page Aperçu → contrôles).' : 'Créez des sondages, des strates et des mesures, ou chargez la démonstration.'} />
       ) : (
-        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} hid={hid} b={b} guide={guide.get(b.title.trim().toLowerCase()) ?? []} defaultOpen={i < 2 || shown.length === 1} />)}</div>
+        <div className="space-y-3">{shown.map((b, i) => <LayerBlock key={b.key} hid={hid} b={b} guide={[...new Set((b.couches ?? [b.title]).flatMap((c) => guide.get(c.trim().toLowerCase()) ?? []))]} defaultOpen={i < 2 || shown.length === 1} />)}</div>
       )}
     </div>
   )
