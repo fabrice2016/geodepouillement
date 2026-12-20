@@ -208,7 +208,8 @@ function Thresholds() {
 /** Tableaux de rapport (format bureau d'études) et conclusion, copiés en HTML pour Word */
 async function copyReport(p: Project, list: Sondage[]) {
   const used = p.layers.filter((l) => list.some((s) => s.strata.some((t) => t.layerId === l.id)))
-  const form = (sd: Sondage, r: Row) => { const L = layerAt(p, sd, ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z); const i = used.findIndex((l) => l.id === L?.id); return L ? `Faciès ${i}` + (L.name ? ` (${L.name})` : '') : '—' }
+  const noms = [...new Set(used.map((l) => l.name.trim().toLowerCase()))] // numéro par nom affiché : une formation = un numéro
+  const form = (sd: Sondage, r: Row) => { const L = layerAt(p, sd, ok(r.zb) ? (r.z + (r.zb as number)) / 2 : r.z); const i = noms.indexOf(L?.name.trim().toLowerCase() ?? ''); return L ? `Faciès ${i}` + (L.name ? ` (${L.name})` : '') : '—' }
   const th = (t: string) => `<th style="background:#3398a8;color:#fff;padding:6px 8px;border:1px solid #555">${t}</th>`
   const td = (t: string, extra = '') => `<td style="padding:6px 8px;border:1px solid #555;text-align:center${extra}">${t}</td>`
   const cls = (k: number) => td(XA_LABEL[k], `;background:${k ? XA_COL[k] : '#c5df9e'};font-weight:bold`)

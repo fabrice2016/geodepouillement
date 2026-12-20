@@ -395,7 +395,7 @@ export function StrataCard({ sd, open }: { sd: Sondage; open?: boolean }) {
       <div className="space-y-1.5">
         {strata.map((t) => (
           <div key={t.id} className="flex items-center gap-1.5">
-            <Select value={t.layerId} onValueChange={(v) => actions.updateStratum(sd.id, t.id, { layerId: v })}><SelectTrigger className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger><SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span></SelectItem>)}</SelectContent></Select>
+            <Select value={t.layerId} onValueChange={(v) => actions.updateStratum(sd.id, t.id, { layerId: v })}><SelectTrigger className="h-8 min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger><SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}{l.form?.trim() && <span className="text-muted-foreground">· {l.form.trim()}</span>}</span></SelectItem>)}</SelectContent></Select>
             <NumInput className="h-8 w-14 border-input text-xs" value={t.top} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { top: v })} />
             <NumInput className="h-8 w-14 border-input text-xs" value={t.base} onCommit={(v) => v !== null && actions.updateStratum(sd.id, t.id, { base: v })} />
             <Button variant="ghost" size="icon-sm" aria-label="Scinder" onClick={() => actions.splitStratum(sd.id, t.id, (t.top + t.base) / 2)}><Scissors /></Button>

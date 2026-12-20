@@ -89,6 +89,12 @@ export function IsoPage() {
 
   if (!all.length) return <div className="mx-auto max-w-3xl p-6"><EmptyState icon={<Box />} title="Aucun sondage" description="Chargez des sondages avec des mesures pour interpoler un paramètre entre les sondages." /></div>
   const lay = project.layers.filter((l) => all.some((s) => s.strata.some((t) => t.layerId === l.id)))
+  // listes de l'interface : une entrée par nom affiché (en mode Formation, tous les faciès d'une formation ensemble)
+  const grp = new Map<string, { nom: string; color: string; ids: string[] }>()
+  for (const l of lay) { const k = l.name.trim().toLowerCase(), g = grp.get(k); if (g) g.ids.push(l.id); else grp.set(k, { nom: l.name, color: l.color, ids: [l.id] }) }
+  const groupes = [...grp.values()]
+  const motF = useUI.getState().nomCouche !== 'litho' && projetBrut.layers.some((l) => l.form?.trim()) ? 'formation' : 'faciès' // libellés selon « Noms affichés »
+  const filtreFac = cfg.layer ? groupes.find((g) => g.ids.join(',') === cfg.layer || g.ids.includes(cfg.layer)) : undefined
   const view = cfg.view
   const sliceOn = cfg.slice || (cfg.view === '3d' && (cfg.v3 === 'slab' || cfg.v3 === 'cont'))
   React.useEffect(() => { if (!sliceOn) setPlay(false) }, [sliceOn]) // la lecture s'arrête quand on désactive la tranche
@@ -153,7 +159,7 @@ export function IsoPage() {
                 <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => useUI.getState().set({ iso: { ...ISO_INIT, view: cfg.view } })}><RotateCcw /> Réinitialiser</Button></div>) })()}
 
             <Sec id="data" title="Données" cfg={cfg} set={set}>
-              <Row label="Faciès : limite les valeurs à un faciès"><Sel v={cfg.layer || '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', 'Tous les faciès'], ...lay.map((l) => [l.id, l.name] as [string, string])]} /></Row>
+              <Row label={motF === 'formation' ? 'Formation : limite les valeurs à une formation' : 'Faciès : limite les valeurs à un faciès'}><Sel v={filtreFac ? filtreFac.ids.join(',') : '__all'} on={(v) => set({ layer: v === '__all' ? '' : v })} opts={[['', motF === 'formation' ? 'Toutes les formations' : 'Tous les faciès'], ...groupes.map((g) => [g.ids.join(','), g.nom] as [string, string])]} /></Row>
               {view === 'coupe' && <>
                 <Row label="Profil de"><Sel v={all[ia].id} on={(v) => set({ pa: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
                 <Row label="à"><Sel v={all[ib].id} on={(v) => set({ pb: v })} opts={all.map((s) => [s.id, s.name])} /></Row>
@@ -242,7 +248,7 @@ export function IsoPage() {
 
                 </div>
                 <Avance id="iso-3d"><Row label="Opacité des faciès" val={`${Math.round(cfg.vop * 100)} %`}><Slider min={0.1} max={1} step={0.05} value={[cfg.vop]} onValueChange={(v) => set({ vop: v[0] })} /></Row></Avance>
-                <div className="space-y-1"><div className="text-xs text-muted-foreground">Faciès affichés</div>{lay.map((l) => <label key={l.id} className="flex items-center gap-2 text-sm"><Checkbox checked={!cfg.volHide.includes(l.id)} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => x !== l.id) : [...cfg.volHide, l.id] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: l.color }} />{l.name}</label>)}</div>
+                <div className="space-y-1"><div className="text-xs text-muted-foreground">{motF === 'formation' ? 'Formations affichées' : 'Faciès affichés'}</div>{groupes.map((g) => { const vus = g.ids.filter((id) => !cfg.volHide.includes(id)).length; return <label key={g.ids[0]} className="flex items-center gap-2 text-sm"><Checkbox checked={vus === g.ids.length ? true : vus ? 'indeterminate' : false} onCheckedChange={(c) => set({ volHide: c ? cfg.volHide.filter((x) => !g.ids.includes(x)) : [...cfg.volHide.filter((x) => !g.ids.includes(x)), ...g.ids] })} /><i className="h-2.5 w-2.5 rounded-sm border" style={{ background: g.color }} />{g.nom}</label> })}</div>
               </>}
               {cfg.v3 === 'curves' && <Row label="Amplitude des courbes" val={`× ${cfg.cw}`}><Slider min={0.3} max={2.5} step={0.1} value={[cfg.cw]} onValueChange={(v) => set({ cw: v[0] })} /></Row>}
               <Sw label="Noms des sondages" v={cfg.names} on={(b) => set({ names: b })} />

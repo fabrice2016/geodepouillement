@@ -5,6 +5,7 @@ import type { Param, Project, Sondage } from '@/core/types'
 export interface ParamOpt { id: string; test: string; param: Param; label: string; unit: string; n: number }
 export interface Pt { z: number; v: number }
 /** Filtre des valeurs : une couche (mesures situées dans ses strates) et/ou une tranche horizontale z ± h */
+/** layer : identifiant d'une couche, ou plusieurs séparés par des virgules (toutes les couches d'une formation) */
 export interface PtFilter { layer?: string; slice?: { z: number; h: number } }
 
 /** Paramètres disposant de valeurs dans la liste de sondages */
@@ -24,7 +25,8 @@ export function paramOptions(project: Project, list: Sondage[]): ParamOpt[] {
 /** Valeurs d'un sondage, moyennées par tranches de `bin` mètres pour les profils continus */
 export function pointsOf(project: Project, sd: Sondage, o: ParamOpt, bin = 0.5, f?: PtFilter): Pt[] {
   const raw: Pt[] = []
-  const inL = f?.layer ? sd.strata.filter((t) => t.layerId === f.layer) : null
+  const ids = f?.layer ? f.layer.split(',') : null
+  const inL = ids ? sd.strata.filter((t) => ids.includes(t.layerId)) : null
   for (const r of sd.data[o.test] ?? []) {
     if (inL && !inL.some((t) => r.z >= t.top - 1e-9 && r.z <= t.base + 1e-9)) continue
     if (f?.slice && Math.abs(r.z - f.slice.z) > f.slice.h + 1e-9) continue
