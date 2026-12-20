@@ -2134,7 +2134,7 @@ function coupeSvg(sd, opt){
       return s;
     };
     cols.forEach(c => {
-      if (c.k === 'ax' || c.k === 'ax2') g += hdr(c.x, c.w, 'Prof.', '(m)'); else if (c.k === 'co') g += hdr(c.x, c.w, 'Cote', '(m NGF)'); else if (c.k === 'fo') g += hdr(c.x, c.w, 'Formation', ''); else if (c.k === 'li') g += hdr(c.x, c.w, 'Lithologie', ''); else if (c.k === 'nm') g += hdr(c.x, c.w, 'Nom de la couche', ''); else if (c.k === 'ea') g += hdr(c.x, c.w, 'Eau', ''); else if (c.k === 'ec') g += hdr(c.x, c.w, 'Échan-', 'tillons'); else if (c.k === 'tc') g += hdr(c.x, c.w, 'Carot-', 'tage (%)');
+      if (c.k === 'ax' || c.k === 'ax2') g += hdr(c.x, c.w, 'Prof.', '(m)'); else if (c.k === 'co') g += hdr(c.x, c.w, 'Cote', '(m NGF)'); else if (c.k === 'fo') g += hdr(c.x, c.w, 'Formation', ''); else if (c.k === 'li') g += hdr(c.x, c.w, 'Lithologie', ''); else if (c.k === 'nm') g += hdr(c.x, c.w, 'Faciès', ''); else if (c.k === 'ea') g += hdr(c.x, c.w, 'Eau', ''); else if (c.k === 'ec') g += hdr(c.x, c.w, 'Échan-', 'tillons'); else if (c.k === 'tc') g += hdr(c.x, c.w, 'Carot-', 'tage (%)');
       else { const t = c.t; const mx = t.pts.length && t.kind !== 'text' && t.kind !== 'obs' ? niceMax(Math.max(0, ...t.pts.map(d => d.v), ...(t.etal || []).flatMap(q => q.pts.map(d => d.v)), ...(t.cal ? [t.cal.d, t.cal.f].filter(ok) : []))) : (t.series.length ? niceMax(Math.max(0, ...t.series.flatMap(s => s.data.map(d => d.v)))) : 0); t.max = mx || 0; { const kk = t.K || {}; t.min = ok(kk.min) ? kk.min : 0; if (ok(kk.max)) t.max = kk.max; if (t.max <= t.min) t.max = t.min + 1; if (t.kind === 'interp') t.max = 0; }
         g += `<g class="cpj" data-trk="${t.id}">` + hdr(t.x, t.w, t.title + (t.unit && t.kind !== 'multi' && t.kind !== 'ann' && t.kind !== 'interp' ? ' ' + t.unit : ''), t.kind === 'multi' || t.kind === 'ann' || t.kind === 'interp' ? t.unit : '', t.max ? Object.assign({}, t, { max:1 }) : t);
         if (t.max) { const tk = coupeTicks(t), px = v => t.x + 1 + (v - t.min) / (t.max - t.min) * (t.w - 2); tk.forEach(q => { const xx = px(q.v), first = Math.abs(q.v - t.min) < 1e-9, last = Math.abs(q.v - t.max) < 1e-9; g += `<text x="${first ? xx : last ? xx : xx}" y="${hy + TH - 1.4}" font-size="2.1" text-anchor="${first ? 'start' : last ? 'end' : 'middle'}"${first || last ? '' : ' fill="#555"'}>${fx(q.v, q.dec)}</text><line x1="${xx}" x2="${xx}" y1="${hy + TH}" y2="${hy + TH - 0.9}" stroke="#000" stroke-width=".2"/>`; }); } g += '</g>'; }
@@ -2151,7 +2151,7 @@ function coupeSvg(sd, opt){
       if (wNm) nmL.push({ s, ya, yb, nm });
       else if (hgt >= 5 && G.litNames) b += `<text x="${X.li + wLi / 2}" y="${(ya + yb) / 2 + 1}" font-size="2.6" text-anchor="middle" stroke="#fff" stroke-width="${fig ? .7 : 0}" paint-order="stroke">${e2(nm)}</text>`;
       b += '</g>'; });
-    /* colonne « Nom de la couche » : chaque nom garde la place qu'il lui faut ; quand une couche est trop mince,
+    /* colonne « Faciès » (nom de la couche) : chaque nom garde la place qu'il lui faut ; quand une couche est trop mince,
        sa limite part de la vraie profondeur côté lithologie puis se casse en biais jusqu'au bloc décalé (style des coupes de sondage) */
     let ecB = '';
     /* essais écartés : libellé encadré à leur profondeur, sur les pistes de leur famille d'essais (toutes les pistes à défaut) */
@@ -2179,10 +2179,25 @@ function coupeSvg(sd, opt){
     if (wFo) {   /* colonne « Formation » : un bloc par suite de couches de la même formation */
       const fk = s => { const l = lay(s.layerId); return l ? (String(l.form || '').trim() || l.name) : '?'; }, bl = [];
       st.forEach(s => { if (s.base <= z0 || s.top >= z1) return; const nm = fk(s), p = bl[bl.length - 1]; if (p && p.nm.toLowerCase() === nm.toLowerCase() && Math.abs(p.base - s.top) < 1e-6) p.base = s.base; else bl.push({ nm, top:s.top, base:s.base }); });
+      /* même mise en page que la colonne Faciès : un nom trop long pour sa formation repousse la limite, qui part de la vraie
+         profondeur côté lithologie (à droite) puis se casse en biais jusqu'au bloc décalé */
       const cw = Math.max(5, Math.floor((wFo - 2) / 1.3));
-      bl.forEach(q => { const ya = Y(Math.max(q.top, z0)), yb = Y(Math.min(q.base, z1)), h = yb - ya, L = coupeWrap(q.nm, cw).slice(0, Math.max(0, Math.floor((h - 1) / 2.8)));
-        b += `<rect x="${X.fo}" y="${ya}" width="${wFo}" height="${h}" fill="#fff" stroke="#000" stroke-width=".25"/>`;
-        L.forEach((t, j) => { b += `<text x="${X.fo + wFo / 2}" y="${(ya + yb) / 2 + 1 - (L.length - 1) * 1.4 + j * 2.8}" font-size="2.4" font-weight="600" text-anchor="middle">${e2(t)}</text>`; }); });
+      bl.forEach(q => { q.ya = Y(Math.max(q.top, z0)); q.yb = Y(Math.min(q.base, z1)); q.L = coupeWrap(q.nm, cw).slice(0, 4); q.need = q.L.length * 2.8 + 1; });
+      if (bl.length) {
+        const y0 = bl[0].ya, yN = bl[bl.length - 1].yb;
+        let prev = y0; bl.forEach(q => { q.b = Math.max(q.yb, prev + q.need); prev = q.b; });
+        let nxt = Math.max(yN, bot); for (let i = bl.length - 1; i >= 0; i--) { const q = bl[i]; q.b = Math.max(i ? bl[i - 1].yb : y0, Math.min(q.b, nxt)); nxt = q.b - q.need; }
+        bl.forEach((q, i) => { q.a = i ? bl[i - 1].b : y0; if (q.b < q.a) q.b = q.a; });
+        const kx = Math.min(3.5, wFo * 0.18), xr = X.fo + wFo;
+        b += `<rect x="${X.fo}" y="${y0}" width="${wFo}" height="${Math.max(yN, bl[bl.length - 1].b) - y0}" fill="#fff" stroke="#000" stroke-width=".25"/>`;
+        bl.forEach((q, i) => {
+          const h = q.b - q.a, L = q.L.slice(0, Math.max(1, Math.floor((h - 1) / 2.8 + 1e-6))), last = i === bl.length - 1;
+          L.forEach((t, j) => { b += `<text x="${X.fo + wFo / 2}" y="${(q.a + q.b) / 2 + 1 - (L.length - 1) * 1.4 + j * 2.8}" font-size="2.4" font-weight="600" text-anchor="middle">${e2(t)}</text>`; });
+          if (!last || Math.abs(q.b - q.yb) > 0.05) b += Math.abs(q.b - q.yb) > 0.05
+            ? `<path d="M${xr} ${q.yb}L${xr - kx} ${q.b}H${X.fo}" fill="none" stroke="#000" stroke-width=".25"/>`
+            : `<line x1="${X.fo}" x2="${xr}" y1="${q.yb}" y2="${q.yb}" stroke="#000" stroke-width=".25"/>`;
+        });
+      }
     }
     /* graduations de profondeur et de cote ; la base du sondage est repérée par sa valeur exacte (prof. et cote), en retirant la graduation qui la chevauche */
     cols.forEach(c => { if (c.k !== 'ax' && c.k !== 'ax2' && c.k !== 'co') return;
@@ -2294,7 +2309,7 @@ function coupeBuild(C, edit){
 }
 function coupeUnion(C){ const m = {}, l = coupeList(C), act = sdOf(C.sd); (act && !l.includes(act) ? l.concat([act]) : l).forEach(sd => coupeTracks(sd, C.all, C.offE, coupeEcLab(C)).forEach(t => { if (!m[t.id]) m[t.id] = t; })); return Object.values(m); }
 function coupeModels(){ try { return JSON.parse(localStorage.getItem('dep.coupeModels') || '{}'); } catch (x) { return {}; } }
-const CP_LABEL = { ax:'Profondeurs', co:'Altitude NGF', fo:'Formation (si saisie)', li:'Lithologie', nm:'Nom de la couche', ea:'Niveau d\'eau', ec:'Échantillons', tc:'Taux de carottage' };
+const CP_LABEL = { ax:'Profondeurs', co:'Altitude NGF', fo:'Formation (si saisie)', li:'Lithologie', nm:'Faciès', ea:'Niveau d\'eau', ec:'Échantillons', tc:'Taux de carottage' };
 /* lecture du relevé du sondage (meta.echant, meta.carot) : « EI n°1 (0 – 1,5 m) · EI n°2 (1,5 – 3 m) », « 0 – 1,5 m : 83 % · 1,5 – 3 m : 89 % » ; tiret, trait d'union ou « à » acceptés */
 const cpNum = t => +String(t).replace(',', '.');
 const cpEchOf = sd => String((sd.meta || {}).echant || '').split(/\s*[·;\n]\s*/).map(p => { const m = /^(.*?)\s*\(?\s*(\d+(?:[.,]\d+)?)\s*(?:–|-|à)\s*(\d+(?:[.,]\d+)?)\s*m?\s*\)?\s*$/.exec(p.trim()); return m ? { txt:m[1].trim() || 'Échantillon', top:cpNum(m[2]), base:cpNum(m[3]) } : null; }).filter(q => q && q.base > q.top);
@@ -2303,12 +2318,12 @@ const CP_GRP = { eq:'Équipement de forage', mwd:'Paramètres de forage', pm:'Pr
 
 const CP_GF_LOOK = [
   ['Texte et traits', [['fs','Taille du texte (×)','range',0.6,1.8,0.05],['lw','Épaisseur des traits (×)','range',0.5,2.5,0.1],['font','Police','sel',[['Arial, Helvetica, sans-serif','Arial'],['Times New Roman, serif','Times'],['Courier New, monospace','Courier'],['Verdana, sans-serif','Verdana']]]]],
-  ['Largeur des colonnes', [['th','Hauteur des en-têtes (mm)','num',10,26],['wAx','Profondeur (mm)','num',6,16],['wCo','Altitude (mm)','num',6,16],['wLi','Lithologie (mm, 0 = auto)','num',0,60],['wNm','Nom de la couche (mm, 0 = auto)','num',0,60],['wFo','Formation (mm, 0 = auto)','num',0,60],['wEau','Eau (mm)','num',5,20],['wEch','Échantillons (mm)','num',8,30],['wTc','Taux de carottage (mm)','num',8,30]]],
+  ['Largeur des colonnes', [['th','Hauteur des en-têtes (mm)','num',10,26],['wAx','Profondeur (mm)','num',6,16],['wCo','Altitude (mm)','num',6,16],['wLi','Lithologie (mm, 0 = auto)','num',0,60],['wNm','Faciès (mm, 0 = auto)','num',0,60],['wFo','Formation (mm, 0 = auto)','num',0,60],['wEau','Eau (mm)','num',5,20],['wEch','Échantillons (mm)','num',8,30],['wTc','Taux de carottage (mm)','num',8,30]]],
   ['Grille', [['grid','Lignes horizontales','ck'],['gridCol','Couleur des lignes horizontales','color'],['vgrid','Lignes verticales dans les pistes','ck'],['vgridCol','Couleur des lignes verticales','color'],['gridDash','Grille en pointillés','ck']]],
   ['Eau et étalonnage', [['waterCol','Couleur du niveau d\'eau','color'],['calLab','Valeurs d\'étalonnage sur la coupe','ck']]]
 ];
 const CP_GF_HEAD = [['hdr','En-tête','ck'],['hLogo','… logo et dossier','ck'],['hForage','… bloc forage','ck'],['hBox','… cadre Paramètres de forage','ck'],['legend','Légende','ck'],['foot','Date et pagination','ck']];
-const CP_GF_LIT = [['nomMode','Nom des couches','sel',[['auto','Comme l\'application'],['strat','Stratigraphie (formation)'],['litho','Lithologie']]],['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['nmCol','Noms dans une colonne « Nom de la couche »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
+const CP_GF_LIT = [['nomMode','Nom des couches','sel',[['auto','Comme l\'application'],['strat','Stratigraphie (formation)'],['litho','Lithologie']]],['litFig','Afficher les figurés','ck'],['litNames','Afficher les noms des couches','ck'],['nmCol','Noms dans une colonne « Faciès »','ck'],['litOp','Opacité des couleurs','range',0.2,1,0.05]];
 /* apparence par défaut des pistes (modifiable piste par piste ; « Réinitialiser » y revient) */
 const CP_TDEF = { area: { fillMode:'solid', cal:false, calCol:'#0b0a0a', op:0.5 } };
 const CP_TF = {
