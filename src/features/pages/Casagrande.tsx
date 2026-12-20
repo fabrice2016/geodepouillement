@@ -19,17 +19,17 @@ export function CasagrandeCard({ project, list }: { project: Project; list: Sond
   return (
     <SvgCard title="Diagramme de Casagrande" sub={`${pts.length} essai(s) d’Atterberg · zones de plasticité (wL) et classes d’argilosité (IP)`} w={W} h={H} name="diagramme_casagrande.svg">
       <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="#fff" stroke="#111" />
-      {Array.from({ length: 13 }, (_, i) => i * 10).map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="#888" strokeDasharray="3 4" opacity={0.5} /><text x={X(v)} y={H - B + 18} textAnchor="middle" fontSize={11} fill="#111">{v} %</text></g>)}
-      {Array.from({ length: 11 }, (_, i) => i * 10).map((v) => <g key={'y' + v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="#888" strokeDasharray="3 4" opacity={0.5} /><text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize={11} fill="#111">{v} %</text></g>)}
-      <text x={(L + W - R) / 2} y={H - 14} textAnchor="middle" fontSize={12.5} fontWeight={700} fill="#111">Limite de liquidité wL (%)</text>
-      <text transform={`translate(20 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12.5} fontWeight={700} fill="#111">Indice de plasticité Ip</text>
+      {Array.from({ length: 13 }, (_, i) => i * 10).map((v) => <g key={'x' + v}><line x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke="#888" strokeDasharray="3 4" opacity={0.5} /><text x={X(v)} y={H - B + 18} textAnchor="middle" fontSize={11}>{v} %</text></g>)}
+      {Array.from({ length: 11 }, (_, i) => i * 10).map((v) => <g key={'y' + v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="#888" strokeDasharray="3 4" opacity={0.5} /><text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize={11}>{v} %</text></g>)}
+      <text x={(L + W - R) / 2} y={H - 14} textAnchor="middle" fontSize={12.5} fontWeight={700}>Limite de liquidité wL (%)</text>
+      <text transform={`translate(20 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12.5} fontWeight={700}>Indice de plasticité Ip</text>
       {/* zones de plasticité (wL) */}
       {[20, 35].map((v) => <line key={v} x1={X(v)} x2={X(v)} y1={T} y2={H - B} stroke={blue} strokeWidth={1.6} strokeDasharray="7 5" />)}
       <line x1={X(50)} x2={X(50)} y1={T} y2={H - B} stroke={blue} strokeWidth={2.5} />
       {[['Non plastique', 10], ['Peu plastique', 27.5], ['Plastique', 42.5], ['Très plastique', 85]].map(([l, v]) => <text key={l as string} x={X(v as number)} y={T + 18} textAnchor="middle" fontSize={12} fill={blue}>{l}</text>)}
       {/* argilosité (IP) */}
       {[13, 25, 40].map((v) => <line key={v} x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={green} strokeWidth={1.4} strokeDasharray="7 5" />)}
-      {[['Faiblement argileux', 6], ['Moyennement argileux', 19], ['Argileux', 32], ['Très argileux', 50]].map(([l, v]) => <text key={l as string} x={X(112)} y={Y(v as number) + 4} textAnchor="middle" fontSize={11.5} fill={green}>{l}</text>)}
+      {[['Faiblement argileux', 6], ['Moyennement argileux', 19], ['Argileux', 32], ['Très argileux', 50]].map(([l, v]) => <text key={l as string} x={W - R - 6} y={Y(v as number) + 4} textAnchor="end" fontSize={11.5} fill={green}>{l}</text>)}
       {/* ligne A et familles */}
       <polyline points={lineA.map(([a, b]) => `${X(a)},${Y(b)}`).join(' ')} fill="none" stroke={red} strokeWidth={3} />
       <text x={X(95)} y={Y(0.73 * 75) - 8} fontSize={12} fill={red} transform={`rotate(${(-Math.atan((0.73 * (H - T - B) / 100) / ((W - L - R) / 120)) * 180) / Math.PI} ${X(95)} ${Y(0.73 * 75) - 8})`}>Ligne A : Ip = 0,73 (wL − 20)</text>

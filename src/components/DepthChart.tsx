@@ -113,7 +113,7 @@ export function DepthChart({ project, sd, rows, series, height = 420, onPickRow 
               {s.continuous && vals.length > 1 && <polyline fill="none" stroke={s.color} strokeWidth={1.5} strokeLinejoin="round" points={vals.map((q) => `${x(q.v)},${y(q.z)}`).join(' ')} />}
               {!s.continuous && vals.length > 1 && <polyline fill="none" stroke={s.color} strokeOpacity={0.55} strokeWidth={1.2} strokeLinejoin="round" points={[...vals].sort((a, b) => a.z - b.z).map((q) => `${x(q.v)},${y(q.z)}`).join(' ')} />}
               {!s.continuous && vals.map((q, k) => <circle key={k} cx={x(q.v)} cy={y(q.z)} r={4} fill={s.color} stroke={BG} strokeWidth={1.5} onClick={() => onPickRow?.(rows.findIndex((r) => r.z === q.z))} style={{ cursor: onPickRow ? 'pointer' : undefined }}><title>{`z = ${fmtZ(q.z)} m · ${s.param.l} = ${fmtP(q.v, s.param)} ${s.param.u}`}</title></circle>)}
-              {labels.map((lb, k) => <text key={'l' + k} x={lb.x} y={lb.y} textAnchor="start" fontSize={10} fontWeight={600} fill={s.color} stroke={BG} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" className="tabular-nums" pointerEvents="none">{lb.t}</text>)}
+              {labels.map((lb, k) => <text key={'l' + k} x={lb.x} y={lb.y} textAnchor="start" fontSize={10} fontWeight={600} fill={s.color} stroke={BG} strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" className="tabular-nums dark:[fill:hsl(var(--foreground))]" pointerEvents="none">{lb.t}</text>)}
             </g>
           )
         })}

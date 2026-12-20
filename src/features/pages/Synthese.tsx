@@ -83,7 +83,7 @@ export function SynthesePage() {
           </SelectContent>
         </Select>
         {scope === 'all' && <ToggleGroup type="single" value={synthBy} onValueChange={(v) => v && set({ synthBy: v as 'couche' | 'formation' })} aria-label="Regroupement de la synthèse">
-          <ToggleGroupItem value="couche" title="Une synthèse par faciès">Par fouche</ToggleGroupItem>
+          <ToggleGroupItem value="couche" title="Une synthèse par faciès">Par faciès</ToggleGroupItem>
           <ToggleGroupItem value="formation" title="Faciès de même formation (colonne Formation, page Formations & faciès) regroupés ; sans formation saisie, le faciès reste seul">Par formation</ToggleGroupItem>
         </ToggleGroup>}
         <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-8" placeholder="Filtrer un essai ou un paramètre…" value={q} onChange={(e) => setQ(e.target.value)} /></div>

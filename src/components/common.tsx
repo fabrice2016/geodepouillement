@@ -52,7 +52,7 @@ export function PageHeader({ title, description, sub, actions, className, keepTi
   // rien n'est rendu dans la page elle-même : pas de ligne ni d'espacement perdus au-dessus du contenu
   if (slot) return createPortal(<>
       <h1 className="sr-only">{title}</h1>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex min-w-5 flex-1 items-center gap-1.5">
         {info}
         {keepTitle && <span className="shrink-0 text-sm font-semibold">{title}</span>}
         {sub && <span className="truncate text-sm text-muted-foreground">{keepTitle ? '· ' : ''}{sub}</span>}

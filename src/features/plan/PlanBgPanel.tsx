@@ -120,7 +120,7 @@ export function PlanBgPanel({ bg, setBg, crs, planImg }: { bg: PlanBg; setBg: (p
   return (
     <Card><CardContent className="space-y-3 p-4">
       <div className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4" /> Fond de plan</div>
-      {!geo && <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Les cartes en ligne demandent un repère géoréférencé : choisissez Lambert-93, CC ou WGS84 dans <b>Couches & paramètres › Projet</b>. Le plan de masse importé fonctionne dans tous les repères.</p>}
+      {!geo && <p className="rounded-md bg-muted/50 p-2 text-xs text-muted-foreground">Les cartes en ligne demandent un repère géoréférencé : choisissez Lambert-93, CC ou WGS84 dans <b>Formations & faciès › Projet</b>. Le plan de masse importé fonctionne dans tous les repères.</p>}
       <Field label="Fond de carte">
         <Select value={bg.base} onValueChange={(v) => setBg({ base: v })} disabled={!geo}>
           <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>

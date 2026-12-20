@@ -79,7 +79,7 @@ export function PlanPage() {
     m(); const ro = new ResizeObserver(m); ro.observe(el)
     return () => ro.disconnect()
   }, [hide])
-  const W = box.w, H = box.h, PAD = 60
+  const W = box.w, H = box.h, PAD = 60, PT = PAD + 44 // en haut : place de la barre d'outils posée sur la carte
 
   const pts = list.map((s) => ({ s, ...posOf(project, s) }))
   // repère géoréférencé : cadrage sur les sondages positionnés (pas sur l'origine du repère), au moins 60 m de large
@@ -88,8 +88,8 @@ export function PlanPage() {
   const xs = fitPts.map((p) => p.x), ys = fitPts.map((p) => p.y)
   let x0 = Math.min(...xs, ...(geoRef ? [] : [0])), x1 = Math.max(...xs, ...(geoRef ? [] : [1])), y0 = Math.min(...ys, ...(geoRef ? [] : [0])), y1 = Math.max(...ys, ...(geoRef ? [] : [1]))
   if (geoRef) { for (const [lo, hi, set] of [[x0, x1, (a: number, b: number) => { x0 = a; x1 = b }], [y0, y1, (a: number, b: number) => { y0 = a; y1 = b }]] as const) { if (hi - lo < 60) { const c = (hi + lo) / 2; set(c - 30, c + 30) } } }
-  const sc = Math.min((W - PAD * 2) / Math.max(1, x1 - x0), (H - PAD * 2) / Math.max(1, y1 - y0))
-  const fit = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PAD * 2 - (y1 - y0) * sc) / 2 }
+  const sc = Math.min((W - PAD * 2) / Math.max(1, x1 - x0), (H - PT - PAD) / Math.max(1, y1 - y0))
+  const fit = { sc, ox: PAD - x0 * sc + (W - PAD * 2 - (x1 - x0) * sc) / 2, oy: H - PAD + y0 * sc - (H - PT - PAD - (y1 - y0) * sc) / 2 }
   /* dès qu'on déplace un sondage, le cadrage est épinglé : l'emprise des sondages change à chaque mouvement, et la carte se remettrait à l'échelle sous le doigt.
      Il est recalculé par « Ajuster » / « Revenir au projet », ou si la taille de la zone ou le nombre de sondages change. */
   const [pin, setPin] = React.useState<(typeof fit & { W: number; H: number; n: number }) | null>(null)
