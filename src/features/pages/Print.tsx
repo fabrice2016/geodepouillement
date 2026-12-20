@@ -16,6 +16,7 @@ import { resolveCssVars } from '@/lib/coupe'
 import { download, slug, stamp } from '@/lib/io'
 import { actions, useProject } from '@/store/project'
 import { CP_INIT, useUI, type CoupeCfg } from '@/store/ui'
+import { Avance } from '@/components/Avance'
 import { cn } from '@/lib/utils'
 import { usePrintInteract } from './PrintInteract'
 
@@ -122,7 +123,7 @@ export function PrintPage() {
   const SEC = ['print', 'scale', 'head', 'trk', 'lith', 'look', 'ents', 'models'], SEC_DEF: Record<string, boolean> = { print: true, scale: true, trk: true }
   const isOpen = (k: string) => C.open[k] ?? !!SEC_DEF[k]
   const allOpen = SEC.every(isOpen)
-  const setAll = (v: boolean) => setC({ open: Object.fromEntries(SEC.map((k) => [k, v])) })
+  const setAll = (v: boolean) => { setC({ open: Object.fromEntries(SEC.map((k) => [k, v])) }); const av = ui.avance ?? []; ui.set({ avance: v ? [...new Set([...av, 'cp-style'])] : av.filter((x) => x !== 'cp-style') }) }
   const zoomPage = () => { const el = wrapRef.current; if (!el) return; const r = cfg.orient === 'l' ? 210 / 297 : 297 / 210; const z = Math.max(0.3, Math.min(1.6, (el.clientHeight - 24) / ((el.clientWidth - 24) * r))); setC({ zoom: +z.toFixed(2) }) }
 
   const section = (key: string, title: string, body: React.ReactNode, dflt = false) => (
@@ -276,7 +277,12 @@ export function PrintPage() {
               </div>
             </div>, true)}
 
-            {section('lith', '5 · Couches : noms et figurés', <div className="space-y-3">
+            {section('ents', `5 · Essais de ${act.name} (${es.length - es.filter((e) => C.offE[e.id]).length}/${es.length})`, <div className="max-h-64 space-y-0.5 overflow-y-auto scroll-thin">
+              {es.length ? es.map((e) => <label key={e.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.offE[e.id]} onCheckedChange={() => toggle('offE', e.id)} /><span className={cn('h-2 w-2 rounded-full', e.statut === 'retenu' ? 'bg-success' : e.statut === 'ecarte' ? 'bg-muted-foreground/40' : 'bg-warning')} />{e.z.toLocaleString('fr-FR')} m · {e.key}</label>) : <span className="text-xs text-muted-foreground">aucun essai</span>}
+            </div>)}
+
+            <Avance id="cp-style" label="Mise en forme : figurés, apparence, modèles">
+            {section('lith', '6 · Couches : noms et figurés', <div className="space-y-3">
               {(A().CP_GF_LIT as Field[]).map((f) => fld('g', f[0], f, C.g, A().CP_DEF))}
               <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couches ({lays.length})</div>
               {lays.map((l) => { const lc = C.lit[l.id] ?? {}; const L = project.layers.find((x) => x.id === l.id); return (
@@ -287,11 +293,7 @@ export function PrintPage() {
               <p className="text-xs text-muted-foreground">La coupe écrit la formation ou la lithologie selon « Nom des couches ». Le figuré ne renomme plus la formation : sans lithologie saisie, son libellé sert de lithologie. Une lithologie saisie ici ne vaut que pour la coupe ; celle du référentiel s’applique partout.</p>
             </div>)}
 
-            {section('look', '6 · Apparence', <div className="space-y-4">{group(A().CP_GF_LOOK as [string, Field[]][])}</div>)}
-
-            {section('ents', `7 · Essais de ${act.name} (${es.length - es.filter((e) => C.offE[e.id]).length}/${es.length})`, <div className="max-h-64 space-y-0.5 overflow-y-auto scroll-thin">
-              {es.length ? es.map((e) => <label key={e.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-accent"><Checkbox checked={!C.offE[e.id]} onCheckedChange={() => toggle('offE', e.id)} /><span className={cn('h-2 w-2 rounded-full', e.statut === 'retenu' ? 'bg-success' : e.statut === 'ecarte' ? 'bg-muted-foreground/40' : 'bg-warning')} />{e.z.toLocaleString('fr-FR')} m · {e.key}</label>) : <span className="text-xs text-muted-foreground">aucun essai</span>}
-            </div>)}
+            {section('look', '7 · Apparence', <div className="space-y-4">{group(A().CP_GF_LOOK as [string, Field[]][])}</div>)}
 
             {section('models', '8 · Modèles', <div className="space-y-3">
               <Select value={C.model || '__none'} onValueChange={(v) => { const mod = models[v]; if (v === '__none') { setC({ model: '' }); return } if (mod) ui.set({ cp: { ...C, ...(mod as Partial<CoupeCfg>), model: v } }) }}><SelectTrigger className="h-8"><SelectValue placeholder="— choisir —" /></SelectTrigger><SelectContent><SelectItem value="__none">— choisir —</SelectItem>{Object.keys(models).map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}</SelectContent></Select>
@@ -300,6 +302,7 @@ export function PrintPage() {
               <p className="text-xs text-muted-foreground">Un modèle mémorise pistes, ordre, échelle, format, figurés et tout le style.</p>
               <Button size="sm" variant="outline" className="w-full" onClick={async () => { if (await confirm('Réinitialiser tout le style de la coupe ?', 'Texte, grille, pistes, couleurs et figurés.', { action: 'Réinitialiser', danger: true })) setC({ g: {}, tk: {}, lit: {} }) }}><RotateCcw /> Réinitialiser tout le style</Button>
             </div>)}
+            </Avance>
           </aside>
         )}
       </div>

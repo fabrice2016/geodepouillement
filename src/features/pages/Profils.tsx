@@ -2,7 +2,9 @@ import * as React from 'react'
 import { useFigs } from '@/lib/figures'
 import { useUI } from '@/store/ui'
 import { ColsTestsMenu } from '@/components/ColsTestsMenu'
-import { ChartSpline, Check, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, Trash2, X } from 'lucide-react'
+import { ChartSpline, Check, Copy, Download, FileDown, PanelRightClose, PanelRightOpen, RotateCcw, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -305,8 +307,6 @@ export function ProfilsPage() {
       {menu && <StatutMenu menu={menu} close={() => setMenu(null)} />}
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Paramètre" className="w-80"><Select value={cur.id} onValueChange={setSel}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent>{opts.map((o) => <SelectItem key={o.id} value={o.id}>{o.label}{o.unit ? ` (${o.unit})` : ''} · {o.n}</SelectItem>)}</SelectContent></Select></Field>
-        {cur.param.log ? <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={log} onCheckedChange={setLog} /> Échelle logarithmique</label> : null}
-        {canAdjust && <label className="flex items-center gap-2 pb-2 text-sm" title="Glisser un point : horizontalement pour ajuster la valeur, verticalement pour changer la profondeur de l’essai"><Switch checked={adjust} onCheckedChange={setAdjust} /> Ajuster les points à la souris</label>}
         <Field label="Vue" className="w-52"><Select value={vue} onValueChange={(v) => setVue(v as typeof vue)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sup">Superposée</SelectItem><SelectItem value="sd">Côte à côte, par sondage</SelectItem><SelectItem value="grp">Côte à côte, par groupe</SelectItem></SelectContent></Select></Field>
         {vue !== 'sup' && (() => {
           const actifs = [cur.id, ...extra.filter((q) => q !== cur.id)]
@@ -316,10 +316,22 @@ export function ProfilsPage() {
             {familles.map((f) => <SelectItem key={f.id} value={f.id}>{f.label} · {f.ids.length} param.</SelectItem>)}
           </SelectContent></Select></Field>
         })()}
-        {vue !== 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Chaque panneau recadré sur ses propres valeurs (sinon une échelle commune à tous les panneaux, pour les comparer)"><Switch checked={parPanneau} onCheckedChange={setParPanneau} /> Échelle par panneau</label>}
-        <label className="flex items-center gap-2 pb-2 text-sm" title="Sinon une couleur par sondage, le groupe en type de trait"><Switch checked={byGroup} onCheckedChange={setByGroup} /> Couleur par groupe</label>
-        {vue === 'sup' && <label className="flex items-center gap-2 pb-2 text-sm" title="Bande min-max et moyenne des valeurs de chaque couche, en fond"><Switch checked={env} onCheckedChange={setEnv} /> Enveloppe par couche</label>}
         <Field label="Étiquettes des points" className="w-48"><Select value={lab} onValueChange={(v) => setLab(v as typeof lab)}><SelectTrigger className="h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Aucune</SelectItem><SelectItem value="val">Valeur</SelectItem><SelectItem value="sd">Nom du sondage</SelectItem><SelectItem value="both">Sondage et valeur</SelectItem><SelectItem value="z">Profondeur</SelectItem></SelectContent></Select></Field>
+        {(() => {
+          // réglages d'affichage secondaires, regroupés dans un menu ; le badge compte ceux qui s'écartent du réglage par défaut
+          const actifs = [cur.param.log && log, canAdjust && adjust, vue !== 'sup' && parPanneau, byGroup, vue === 'sup' && env].filter(Boolean).length
+          const opt = (on: boolean, set: (b: boolean) => void, l: string, t: string) => <label className="flex items-start justify-between gap-3 text-sm" title={t}><span><span className="block">{l}</span><span className="block text-xs text-muted-foreground">{t}</span></span><Switch className="mt-0.5 shrink-0" checked={on} onCheckedChange={set} /></label>
+          return <Popover><PopoverTrigger asChild><Button variant="outline" size="sm" className="mb-1"><SlidersHorizontal /> Options d’affichage{actifs > 0 && <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 tabular-nums">{actifs}</Badge>}</Button></PopoverTrigger>
+            <PopoverContent align="start" className="w-80 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Options d’affichage</p>
+              {cur.param.log && opt(log, setLog, 'Échelle logarithmique', 'Axe des valeurs en log (paramètres sur plusieurs ordres de grandeur)')}
+              {opt(byGroup, setByGroup, 'Couleur par groupe', 'Sinon une couleur par sondage, le groupe en type de trait')}
+              {vue === 'sup' && opt(env, setEnv, 'Enveloppe par couche', 'Bande min-max et moyenne des valeurs de chaque couche, en fond')}
+              {vue !== 'sup' && opt(parPanneau, setParPanneau, 'Échelle par panneau', 'Chaque panneau recadré sur ses propres valeurs (sinon une échelle commune, pour comparer)')}
+              {canAdjust && opt(adjust, setAdjust, 'Ajuster les points à la souris', 'Glisser un point : horizontalement pour la valeur, verticalement pour la profondeur de l’essai')}
+              <Button size="xs" variant="ghost" className="w-full text-muted-foreground" onClick={() => { setLog(false); setByGroup(false); setEnv(false); setParPanneau(false); setAdjust(false); setLab('val') }}><RotateCcw /> Réinitialiser l’affichage</Button>
+            </PopoverContent></Popover>
+        })()}
         {!liste && <Button variant="outline" size="sm" className="mb-1 ml-auto" onClick={() => setListe(true)} title="Afficher la liste des sondages"><PanelRightOpen /> Sondages ({shown.length}/{series.length})</Button>}
       </div>
       <div className={cn('grid items-start gap-4', liste && 'lg:grid-cols-[minmax(0,1fr)_240px]')}>

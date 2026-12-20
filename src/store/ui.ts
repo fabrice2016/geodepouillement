@@ -102,6 +102,8 @@ interface Prefs {
   chaussee: { voie: string; trafic: string; mat: string; zone: boolean; over: Record<string, { cls?: string; etat?: string }> } // plate-forme et corps de chaussée
   pfHideCols: string[] // synthèse des profils : colonnes masquées
   syHideCols: string[]; syOffTests: string[] // synthèse par couche
+  /** blocs « Réglages avancés » ouverts (identifiants), mémorisés d'une session à l'autre */
+  avance?: string[]
 }
 const defaults: Prefs = {
   labHideCols: [], labOffTests: [], agHideCols: [], agOff: [], mgHideCols: [], mgOffTests: [], planPrint: {}, chaussee: { voie: 'liaison', trafic: 'T2', mat: 'GN', zone: false, over: {} }, pfHideCols: [], syHideCols: [], syOffTests: [], theme: 'system', sidebar: true, groupFilter: '', mesuresTest: 'pressio', coupeMode: 'sondage', coupeTracks: [], coupeLink: 'none',
