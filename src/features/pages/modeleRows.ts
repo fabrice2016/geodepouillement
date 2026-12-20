@@ -53,3 +53,70 @@ export function modelRows(project: Project, list: Sondage[], by: 'couche' | 'for
   })
 }
 
+
+/* ------------------------------------------------------------ formation : commentaires et faciès condensés */
+
+const numFr = (s: string) => parseFloat(s.replace(/[\s\u202f\u00a0]/g, '').replace(',', '.'))
+const fmtFr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+
+/**
+ * Commentaires automatiques d'une formation : les lectures répétées d'un même indicateur (une par faciès, ex.
+ * « Guide ISO 22476, EM / p*LM ≈ 7 : … ») sont réunies en une ligne donnant la plage observée (min à max) et
+ * les classes rencontrées, avec leur nombre quand il y en a plusieurs. Les autres lignes sont gardées une fois.
+ */
+export function fusionLignes(lines: string[]): string[] {
+  const RE = /^(.+?) (≈|=) (.+?)(?: \(n = (\d+)\))? : (.+)$/
+  const grp = new Map<string, { lo: number; hi: number; unit: string; n: number; hasN: boolean; cls: Map<string, number>; nb: number }>()
+  const out: (string | { key: string })[] = [], seen = new Set<string>()
+  for (const l of lines) {
+    const m = RE.exec(l), nums = m ? [...m[3].matchAll(/-?\d[\d\s\u202f\u00a0]*(?:,\d+)?/g)].map((x) => numFr(x[0])).filter(Number.isFinite) : []
+    if (!m || !nums.length) { if (!seen.has(l)) { seen.add(l); out.push(l) } continue }
+    const key = m[1], unit = m[3].replace(/.*\d/, '').trim()
+    let g = grp.get(key)
+    if (!g) { g = { lo: Infinity, hi: -Infinity, unit, n: 0, hasN: false, cls: new Map(), nb: 0 }; grp.set(key, g); out.push({ key }) }
+    g.lo = Math.min(g.lo, ...nums); g.hi = Math.max(g.hi, ...nums); g.nb++
+    if (m[4]) { g.n += +m[4]; g.hasN = true }
+    g.cls.set(m[5], (g.cls.get(m[5]) ?? 0) + 1)
+  }
+  return out.map((o) => {
+    if (typeof o === 'string') return o
+    const g = grp.get(o.key)!, u = g.unit ? ' ' + g.unit : ''
+    const val = g.lo === g.hi ? `${o.key} ≈ ${fmtFr(g.lo)}${u}` : `${o.key} de ${fmtFr(g.lo)} à ${fmtFr(g.hi)}${u}`
+    const cls = g.cls.size === 1 ? [...g.cls.keys()][0] : [...g.cls].sort((a, b) => b[1] - a[1]).map(([t, k]) => `${t} pour ${k} faciès`).join(' ; ')
+    return `${val}${g.hasN ? ` (n = ${g.n})` : ''}${g.nb > 1 ? ` sur ${g.nb} faciès` : ''} : ${cls}`
+  })
+}
+
+const COULEURS = /^(brun|brune|brunâtre|marron|beige|orangé|orangée|orange|ocre|jaune|jaunâtre|gris|grise|grisâtre|noir|noire|noirâtre|blanc|blanche|blanchâtre|rouge|rougeâtre|roux|rousse|vert|verte|verdâtre|bleu|bleue|bleuté|bleutée|bariolé|bariolée|clair|claire|foncé|foncée|sombre)$/i
+const LIENS = new Set(['à', 'a', 'avec', 'de', 'du', 'des', 'et', 'en', 'peu', 'très', 'légèrement', 'localement', 'parfois'])
+
+/**
+ * Faciès d'une formation résumés sans répétition : regroupés par nature principale (premier mot : Sable, Craie,
+ * Remblais…), avec leurs qualificatifs distincts (fin, graveleux, à silex…) puis leurs teintes distinctes.
+ * Ex. « Sable fin à silex », « Sable à silex marron », « Sable graveleux marron-clair à orangé »
+ *  → « Sable fin, à silex, graveleux (marron, orangé) ».
+ */
+export function resumeFacies(couches: string[]): string {
+  const grp = new Map<string, { nom: string; q: string[]; c: string[] }>()
+  for (const f of couches) {
+    const w = f.trim().split(/\s+/).filter(Boolean)
+    if (!w.length) continue
+    const k = w[0].toLowerCase()
+    const g = grp.get(k) ?? { nom: w[0][0].toUpperCase() + w[0].slice(1), q: [], c: [] }
+    grp.set(k, g)
+    const add = (arr: string[], v: string) => { if (!arr.some((x) => x.toLowerCase() === v.toLowerCase())) arr.push(v) }
+    for (let i = 1; i < w.length; i++) {
+      const x = w[i].replace(/[,;.]$/, ''), lx = x.toLowerCase()
+      const parts = lx.split('-')
+      if (parts.every((p) => COULEURS.test(p))) { parts.filter((p) => !/^(clair|claire|foncé|foncée|sombre)$/.test(p) || parts.length === 1).forEach((p) => add(g.c, p)); continue }
+      if (LIENS.has(lx)) {
+        // « à silex », « avec cailloutis » : le lien reste attaché au mot suivant ; « marron à orangé » : simple plage de teintes
+        const nx = w[i + 1]?.toLowerCase()
+        if (nx && !nx.split('-').every((p) => COULEURS.test(p)) && !LIENS.has(nx)) { add(g.q, `${lx} ${w[i + 1]}`); i++ }
+        continue
+      }
+      add(g.q, lx)
+    }
+  }
+  return [...grp.values()].map((g) => `${g.nom}${g.q.length ? ' ' + g.q.join(', ') : ''}${g.c.length ? ` (${g.c.join(', ')})` : ''}`).join(' ; ')
+}
