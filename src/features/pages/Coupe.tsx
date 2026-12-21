@@ -23,6 +23,7 @@ import { actions, useProject } from '@/store/project'
 import { useUI } from '@/store/ui'
 import { nomCouche, type Layer } from '@/core/types'
 import { useProjetAffiche } from '@/lib/useAffiche'
+import { StratCell, unitesStrat } from '@/components/StratCell'
 import { NomCoucheToggle } from '@/components/NomCoucheToggle'
 
 /** nom de couche à afficher selon la bascule globale stratigraphie / lithologie */
@@ -564,10 +565,14 @@ function Inspector({ floating, project, sd, hoverZ, selId, setSelId, multi }: { 
       {sel && (
         <Card className="mb-3"><CardContent className="space-y-3 p-3">
           <div className="flex items-center justify-between"><span className="text-sm font-semibold">Strate · {sel.s.name}</span><Button variant="ghost" size="xs" onClick={() => setSelId(null)}>Fermer</Button></div>
+          <label className="block text-xs text-muted-foreground">Faciès
           <Select value={sel.t.layerId} onValueChange={(v) => actions.updateStratum(sel.s.id, sel.t.id, { layerId: v })}>
-            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="mt-1 h-9 text-foreground"><SelectValue>{(() => { const l = project.layers.find((q) => q.id === sel.t.layerId); return l ? <span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}</span> : '—' })()}</SelectValue></SelectTrigger>
             <SelectContent>{project.layers.map((l) => <SelectItem key={l.id} value={l.id}><span className="flex items-center gap-2"><Swatch color={l.color} />{l.name}{l.form?.trim() && <span className="text-muted-foreground">· {l.form.trim()}</span>}</span></SelectItem>)}</SelectContent>
-          </Select>
+          </Select></label>
+          <div className="text-xs text-muted-foreground">Stratigraphie
+            <StratCell className="mt-1 h-9 text-sm text-foreground" value={sel.t.strat ?? ''} options={unitesStrat(project)} auto={project.layers.find((l) => l.id === sel.t.layerId)?.form?.trim()} onChange={(v) => actions.updateStratum(sel.s.id, sel.t.id, { strat: v })} />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-muted-foreground">Toit (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.top} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { top: v })} /></label>
             <label className="text-xs text-muted-foreground">Base (m)<NumInput className="mt-1 h-8 border-input" value={sel.t.base} onCommit={(v) => v !== null && actions.updateStratum(sel.s.id, sel.t.id, { base: v })} /></label>
