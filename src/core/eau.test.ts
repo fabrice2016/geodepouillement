@@ -28,6 +28,19 @@ describe('Porchet à niveau variable', () => {
   })
 })
 
+describe('k retenu par défaut', () => {
+  it('moyenne des k depuis T₀ pour Porchet et Matsuo, essai neuf ou méthode non saisie', () => {
+    for (const type of ['porchet', 'matsuo'] as const) {
+      expect(blankEssai(type, 'e', null).opt.calc).toBe('t0')
+      const e = E({ type, g: { D: 10, l: 0.4, L: 1.2, P: 1 }, opt: { lecture: 'h', tu: 'min', hu: 'cm' }, pts: [[0, 50], [10, 40], [20, 34], [30, 30]] })
+      const r = chargeVariable(e)
+      expect(r.k!).toBeGreaterThan(0)
+      expect(r.k).toBe(r.kMoyT0)
+      expect(r.k).not.toBe(r.kMoy)
+    }
+  })
+})
+
 describe('Matsuo', () => {
   it('retrouve k par régression sur une décroissance exponentielle', () => {
     const C = (1.24 * 0.4) / (2 * 1.64), k = 2e-5

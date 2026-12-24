@@ -15,6 +15,7 @@ import type { Project, Sondage } from '@/core/types'
 import {
   EAU_TYPE, EAU_TYPES, blankEssai, chargeVariable, fmtKe, kClasse, kMmH, lefranc, lugeon, mariotte, piezo, resultat, syncEauMesures, unitsOf, zOf,
   type EauType, type EssaiEau,
+  CALC_DEF,
 } from '@/core/eau'
 import { readEauBooksEx, type Book, type EssaiLu } from '@/core/eauImport'
 import { parseNum } from '@/lib/io'
@@ -190,7 +191,7 @@ function paramsOf(e: EssaiEau): { params: Param[]; opts: Opt[] } {
     { k: 'hu', l: 'Unité des lectures', def: unitsOf(e).hu, items: [['mm', 'mm'], ['cm', 'cm'], ['m', 'm']] },
   ]
   const lecture: Opt = { k: 'lecture', l: 'Lecture', def: 'h', items: [['h', 'hauteur d’eau au-dessus du fond'], ['prof', 'profondeur du niveau d’eau sous le TN']] }
-  const calc: Opt = { k: 'calc', l: 'k retenu', def: e.type === 'matsuo' ? 'reg' : 'moy', items: [['moy', 'moyenne des k par intervalle (fiche)'], ['reg', 'régression ln(h + C) = f(t)'], ['t0', 'moyenne des k depuis T₀ sur [T₁ ; T₂]']] }
+  const calc: Opt = { k: 'calc', l: 'k retenu', def: CALC_DEF, items: [['moy', 'moyenne des k par intervalle (fiche)'], ['reg', 'régression ln(h + C) = f(t)'], ['t0', 'moyenne des k depuis T₀ sur [T₁ ; T₂]']] }
   const calcT0 = (e.opt.calc || calc.def) === 't0'
   const pT0: Param[] = [{ k: 'T0', l: calcT0 ? 'T₀ début de l’essai' : 'T₀ début de l’essai (méthode « depuis T₀ »)', u: unitsOf(e).tu }]
   switch (e.type) {
@@ -401,7 +402,7 @@ function CorpsChargeVar({ e, res }: { e: EssaiEau; res?: React.ReactNode }) {
   const pts = e.pts.filter((p) => isFinite(p[0]) && isFinite(p[1])).sort((a, b) => a[0] - b[0])
   const inW = (t: number) => t >= r.win[0] - 1e-9 && t <= r.win[1] + 1e-9
   const setWin = (i: 0 | 1) => (x: number) => editE(e.id, (q) => { const w: [number, number] = [...r.win]; w[i] = snap(x); q.win = w }, 'win')
-  const t0m = (e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')) === 't0'
+  const t0m = (e.opt.calc || CALC_DEF) === 't0'
   const setT0 = (x: number) => editE(e.id, (q) => { q.g.T0 = snap(x) }, 'T0')
   const sat = e.type === 'matsuo' && e.g.satDeb != null && e.g.satFin != null && isFinite(e.g.satDeb) && isFinite(e.g.satFin) ? [e.g.satDeb, e.g.satFin] as const : null
   const debut = e.type === 'matsuo' || t0m || e.g.T0 != null
@@ -639,7 +640,7 @@ function Resultat({ e, k, UL, methode, warn }: { e: EssaiEau; k: number | null; 
           <div>UL = Q / L × 10 / P<sub>eff</sub> (Q en L/min, L en m, P en bar)</div>
           <div>Régime : {lu.regime || '—'}</div>
         </>}
-        {e.kRef != null && <div className="sm:col-span-2 xl:col-span-3">Valeur de la fiche d’origine : <KVal v={e.kRef} /> m/s{k ? ` (rapport ${fmtNum(k / e.kRef, 2)})` : ''}{e.type === 'porchet' && (e.opt.lecture || 'h') === 'prof' && <span className="text-muted-foreground"> — la fiche emploie les lectures telles quelles ; ici, elles sont lues comme des profondeurs du niveau d’eau sous le TN (h = profondeur − lecture).</span>}</div>}
+        {e.kRef != null && <div className="sm:col-span-2 xl:col-span-3">Valeur de la fiche d’origine : <KVal v={e.kRef} /> m/s{k ? ` (rapport ${fmtNum(k / e.kRef, 2)})` : ''}{e.type === 'porchet' && (e.opt.calc || CALC_DEF) !== 'moy' && <span className="text-muted-foreground"> — la fiche retient la moyenne des k par intervalle : choisissez cette méthode dans « k retenu » pour comparer.</span>}{e.type === 'porchet' && (e.opt.lecture || 'h') === 'prof' && <span className="text-muted-foreground"> — la fiche emploie les lectures telles quelles ; ici, elles sont lues comme des profondeurs du niveau d’eau sous le TN (h = profondeur − lecture).</span>}</div>}
       </div>
       {warn.length > 0 && <ul className="mt-1.5 space-y-0.5 rounded-md bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-900 dark:text-amber-200">{warn.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</li>)}</ul>}
     </section>

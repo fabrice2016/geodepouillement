@@ -132,6 +132,9 @@ export function autoWin(ts: number[], h: number[]): [number, number] {
   return [ts[im], ts[Math.min(ie, ts.length - 1)]]
 }
 
+/** Méthode du k retenu par défaut (Porchet et Matsuo) : moyenne des k depuis T₀ sur [T₁ ; T₂] */
+export const CALC_DEF = 't0'
+
 export function chargeVariable(e: EssaiEau): ChargeVarRes {
   const warn: string[] = []
   const { tu, hu } = unitsOf(e)
@@ -183,7 +186,7 @@ export function chargeVariable(e: EssaiEau): ChargeVarRes {
   const monte = hw.length > 2 && hw[hw.length - 1] > hw[0] + 1e-9
   if (monte) warn.push(prof ? 'Le niveau d’eau remonte au cours de l’essai : vérifier les lectures.' : 'Les lectures croissent avec le temps : s’il s’agit de profondeurs du niveau d’eau sous le TN (sonde), choisir « profondeur du niveau d’eau / TN ».')
   if (C === null) warn.push('Dimensions de la cavité à renseigner.')
-  const meth = e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')
+  const meth = e.opt.calc || CALC_DEF
   const k = meth === 'reg' ? reg?.k ?? null : meth === 't0' ? kMoyT0 : kMoy
   if (meth === 't0' && win[0] < T0 - 1e-9) warn.push('L’intervalle [T₁ ; T₂] commence avant T₀ : seules les lectures postérieures à T₀ sont prises en compte.')
   if (k !== null && k <= 0) warn.push('k négatif ou nul sur l’intervalle retenu : ajuster l’intervalle de calcul.')
@@ -353,7 +356,7 @@ export function resultat(e: EssaiEau): EauRes {
   switch (e.type) {
     case 'porchet': case 'matsuo': {
       const r = chargeVariable(e)
-      const meth = e.opt.calc || (e.type === 'matsuo' ? 'reg' : 'moy')
+      const meth = e.opt.calc || CALC_DEF
       const methode = meth === 'reg' ? 'régression de ln(h + C) sur le temps' : meth === 't0' ? 'moyenne des k comptés depuis T₀ sur [T₁ ; T₂]' : 'moyenne des k par intervalle'
       const { tu, hu } = unitsOf(e)
       const auto: string[] = []
@@ -425,8 +428,8 @@ export function syncEauMesures(d: { sondages: SdLike[]; eau?: EssaiEau[] }) {
 export function blankEssai(type: EauType, id: string, sdId: string | null): EssaiEau {
   const base: EssaiEau = { id, type, sdId, g: {}, opt: {}, pts: [], report: true }
   switch (type) {
-    case 'porchet': return { ...base, g: { P: 1, D: 10 }, opt: { forme: 'circ', lecture: 'prof', calc: 'moy' } }
-    case 'matsuo': return { ...base, g: { L: null, l: null, P: null }, opt: { calc: 'reg' } }
+    case 'porchet': return { ...base, g: { P: 1, D: 10 }, opt: { forme: 'circ', lecture: 'prof', calc: CALC_DEF } }
+    case 'matsuo': return { ...base, g: { L: null, l: null, P: null }, opt: { calc: CALC_DEF } }
     case 'mariotte': return { ...base, g: { P: 1, D: 100, di: null, H: 15 } }
     case 'lefranc': return { ...base, g: { Ht: null, Hc: null, D: null, L: null, gam: null, bou: null, Q: null }, pts2: [] }
     case 'lugeon': return { ...base, g: { z1: null, z2: null, hm: 1, zw: null, pdc: 0 }, pts: [] }

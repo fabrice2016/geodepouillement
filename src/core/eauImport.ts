@@ -7,7 +7,7 @@
  *    relevés de l'enregistreur « Essai n° / Temps (min) / H eau »), un essai par ligne du tableau
  * Le classeur est lu par la bibliothèque xlsx ; ce module ne dépend que de sa structure (cellules { v }).
  */
-import type { EssaiEau } from './eau'
+import { CALC_DEF, type EssaiEau } from './eau'
 
 type Cell = { v?: unknown } | undefined
 export type Sheet = Record<string, Cell | unknown>
@@ -71,7 +71,7 @@ function readMatsuo(b: Book): EssaiLu | null {
   if (pts.length < 3) return null
   const fn = b.SheetNames.find((n) => n !== dn && /fiche/i.test(n)) ?? b.SheetNames.find((n) => n !== dn)
   const f = fn ? b.Sheets[fn] : null
-  const e: EssaiLu = { type: 'matsuo', g: { L: null, l: null, P: null }, opt: { calc: 'reg', tu: 's', hu: 'm' }, pts, report: true, imp: [`Relevés de la feuille « ${dn} » : temps en s, hauteur d’eau au-dessus du fond en m (${pts.length} lectures).`] }
+  const e: EssaiLu = { type: 'matsuo', g: { L: null, l: null, P: null }, opt: { calc: CALC_DEF, tu: 's', hu: 'm' }, pts, report: true, imp: [`Relevés de la feuille « ${dn} » : temps en s, hauteur d’eau au-dessus du fond en m (${pts.length} lectures).`] }
   if (f) {
     e.g.L = right(f, /^l = longueur/) as number | null
     e.g.l = right(f, /^l = largeur/) as number | null
@@ -96,7 +96,7 @@ function readPorchet(b: Book): EssaiLu | null {
   if (!n) return null
   const ws = b.Sheets[n]
   const rect = !!find(ws, /^largeur \(cm\)/, 20)
-  const e: EssaiLu = { type: 'porchet', g: {}, opt: { forme: rect ? 'rect' : 'circ', calc: 'moy', tu: 'min', hu: 'cm' }, pts: [], report: true }
+  const e: EssaiLu = { type: 'porchet', g: {}, opt: { forme: rect ? 'rect' : 'circ', calc: CALC_DEF, tu: 'min', hu: 'cm' }, pts: [], report: true }
   if (rect) { e.g.l = below(ws, /^largeur \(cm\)/) as number | null; e.g.L = below(ws, /^longueur \(cm\)/) as number | null }
   else e.g.D = below(ws, /^diametre \(cm\)/) as number | null
   e.g.P = right(ws, /^profondeur de l.essai/) as number | null
@@ -220,7 +220,7 @@ function readMatsuoMulti(b: Book, ignores: string[] = []): EssaiLu[] {
     const imp: string[] = [`Classeur Matsuo multi-essais, feuille « ${n} » : essai ${nom}, ${pts.length} relevés (n° ${id} de la base de l’enregistreur).`]
     if (/\(cm\)/.test(norm(str(val(ws, base.r, base.c + 1))))) imp.push('Colonne « H eau (cm) » lue en mètres : les valeurs (≤ 1) et le PV du classeur sont en m. Changez « Unité des lectures » si besoin.')
     imp.push('Méthode retenue : moyenne des k depuis T₀ sur [T₁ ; T₂], comme le classeur, mais avec S/P en mètres (le classeur l’emploie en cm, ce qui surestime k).')
-    const e: EssaiLu = { type: 'matsuo', sdNom: nom, g: { L: nv(c.L), l: nv(c.l), P: nv(c.P) }, opt: { calc: 't0', tu: 'min', hu: 'm' }, pts, report: true, imp }
+    const e: EssaiLu = { type: 'matsuo', sdNom: nom, g: { L: nv(c.L), l: nv(c.l), P: nv(c.P) }, opt: { calc: CALC_DEF, tu: 'min', hu: 'm' }, pts, report: true, imp }
     const T0 = nv(c.T0), T1 = nv(c.T1), T2 = nv(c.T2), sat = nv(c.sat)
     if (T0 !== null) e.g.T0 = T0; else imp.push('T₀ absent du classeur : placé au maximum de h.')
     if (T1 === null || T2 === null) imp.push('T₁ / T₂ absents du classeur : intervalle automatique.')
